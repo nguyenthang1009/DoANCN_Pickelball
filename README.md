@@ -45,7 +45,7 @@ Mở `http://localhost:5173`. Vite chuyển `/api` và `/socket.io` sang backend
 
 | Vai trò | Trang chính |
 | --- | --- |
-| Khách hàng | Trang chủ `/`, ma trận chọn sân `/dat-san`, thanh toán VietQR, vé QR, lịch đặt, hóa đơn của tôi |
+| Khách hàng | Trang chủ `/`, ma trận chọn sân `/dat-san`, thanh toán VietQR, vé QR, gọi món khi đang chơi, lịch đặt, hóa đơn, trang cá nhân `/tai-khoan` (sân yêu thích, đánh giá) |
 | Lễ tân | POS đặt tại quầy, check-in QR, bán dịch vụ (chỉ khi đang trong ca), đơn trong ngày, doanh thu ca, hóa đơn cơ sở, phiếu lương của mình, xem đèn sân, tự chấm công |
 | Quản lý | Như lễ tân + tổng quan doanh thu, sân & bảng giá, dịch vụ và ảnh món, hoàn tiền, tài chính, lập và xóa bảng lương nháp, điều khiển đèn, xếp ca và sửa chấm công (cơ sở của mình) |
 | Admin | Giám sát mọi cơ sở: cụm sân, tài khoản (tạo, sửa, khóa, đặt lại mật khẩu), phân quyền, xếp ca, duyệt lương, đối soát, tham số pháp lý, ảnh và nội dung, nhật ký hoạt động và cảnh báo bất thường. Không đặt sân, bán hàng, check-in, chấm công |
@@ -86,6 +86,17 @@ Các thao tác xóa, sửa của quản lý và Admin bị chặn ở backend kh
 | GET, POST | `/admin/users` | ADMIN |
 | PATCH | `/admin/users/:id` | ADMIN (khóa / mở khóa) |
 | PATCH | `/admin/users/:id/role` | ADMIN (đổi vai trò) |
+| GET, PUT | `/admin/configs` | ADMIN (tham số vận hành) |
+| GET, PATCH | `/account/profile`; PUT, DELETE `/account/avatar` | Đã đăng nhập (trang cá nhân, ảnh đại diện) |
+| GET; PUT, DELETE | `/account/favorites`, `/account/favorites/:courtId` | CUSTOMER (sân yêu thích) |
+| GET | `/reviews/highlights`, `/reviews/venues/:venueId` | Công khai |
+| GET, POST | `/reviews/pending`, `/reviews/mine`, `/reviews`, `/reviews/skip/:code` | CUSTOMER (đánh giá, bỏ qua) |
+| GET; PATCH; POST | `/reviews/manage`, `/reviews/:id/reply`, `/reviews/:id/hide`, `/reviews/:id/restore` | MANAGER (cơ sở mình), ADMIN |
+| PATCH | `/reviews/users/:userId/right` | ADMIN (khóa, mở quyền đánh giá) |
+| GET, POST | `/bookings/:code/menu`, `/bookings/:code/requests` | Chủ đơn đang chơi (gọi món) |
+| GET | `/venues/:venueId/service-requests` | STAFF, MANAGER của đúng cơ sở |
+| POST | `/service-requests/:id/cancel` | Chủ đơn (khi chưa giao) |
+| POST | `/service-requests/:id/deliver`, `/service-requests/:id/reject` | STAFF, MANAGER đang trong ca |
 | PATCH | `/admin/users/:id/profile` | ADMIN (sửa họ tên, SĐT, cơ sở; không chuyển cơ sở khi đang trong ca) |
 | POST | `/admin/users/:id/reset-password` | ADMIN (cấp mật khẩu tạm, đăng xuất mọi thiết bị) |
 | GET | `/admin/activity`, `/admin/activity/alerts` | ADMIN (nhật ký hoạt động, cảnh báo bất thường) |
@@ -154,9 +165,36 @@ Admin thay ảnh hệ thống, chọn điểm lấy nét khi cắt ảnh theo kh
 
 Dành cho Admin: dự báo doanh thu từng ngày và tăng trưởng 30 ngày tới bằng Holt-Winters theo mùa vụ tuần. Chọn mô hình bằng sai số trên các ngày cuối, kèm khoảng dự báo 80% và 95%. Doanh thu đọc từ sổ cái nên khớp báo cáo tài chính. Phương pháp, công thức, tài liệu tham khảo và kết quả đối chiếu với statsmodels: [docs/du-bao-doanh-thu.md](docs/du-bao-doanh-thu.md).
 
+## Thành viên
+
+- **Trang cá nhân** (`/tai-khoan`): ảnh đại diện, sửa họ tên và số điện thoại, thống kê số lần đặt, buổi đã chơi, giờ trên sân, tổng chi tiêu, biểu đồ 12 tháng, sân yêu thích, đánh giá của mình.
+- **Sân yêu thích:** bấm trái tim cạnh tên sân trên ma trận; ma trận có nút lọc "Yêu thích".
+- **Đánh giá sau buổi chơi:** chỉ đơn đã nhận sân, đã hết giờ chơi, trong 30 ngày, mỗi đơn một lần. Sao chung bắt buộc; sao cho sân, phục vụ và nhận xét không bắt buộc. Có nút "Bỏ qua" (không nhắc lại) và "Để sau". Nhận xét không được chứa đường link hay số điện thoại. Tên công khai rút gọn (VD "Hàng P.").
+- **Trang chủ:** dải đánh giá tích cực (từ 4 sao, có nhận xét) chạy ngang, dừng khi rê chuột; tắt hiệu ứng động thì cuộn tay.
+- **Kiểm duyệt:** Quản lý xem, trả lời công khai, tạm ẩn (chờ Admin xem lại) và gỡ lệnh tạm ẩn của mình. Admin ẩn hẳn, hiện lại, khóa hoặc mở quyền đánh giá của một tài khoản. Mọi thao tác ghi nhật ký.
+- **Gọi món khi đang chơi:** khách đã nhận sân, còn trong giờ chơi gọi nước, thuê vợt trên trang vé. Lễ tân đang trong ca thấy đơn ngay ở mục "Đơn gọi món", mang ra sân, thu tiền mặt hoặc chuyển khoản rồi bấm giao, lúc đó mới ghi hóa đơn bán hàng. Tối đa 3 đơn chờ mỗi buổi; khách hủy được khi chưa giao; lễ tân từ chối phải ghi lý do.
+
+## Số người chơi và phụ thu
+
+Giá sân tính theo sân và giờ, đã gồm 4 người (đánh đôi). Mỗi đơn khai số người chơi: thêm tối đa 2 người, mỗi người thêm phụ thu 20.000đ/giờ (VD 6 người chơi 2 giờ phụ thu 80.000đ); quá 6 người không nhận. Phụ thu cộng vào tiền sân, tách dòng trên hóa đơn; lễ tân đối chiếu số người khi check-in. Thuê vợt vẫn tính riêng từng cây, nên một người đặt sân rồi thuê thêm vợt cho nhiều người vào thay nhau không làm mất doanh thu sân, và số người trên sân luôn có giới hạn. Admin chỉnh cả ba con số ở **Tham số vận hành**.
+
+## Tham số vận hành
+
+Admin chỉnh trên giao diện (chỉ các khóa cho phép, có giới hạn hợp lệ, ghi nhật ký): đặt trước tối đa, thời lượng mỗi lượt, thời gian giữ chỗ, hạn tự hủy, nhận sân sớm, số người gồm trong giá, số người tối đa, phụ thu, vào ca sớm, ngưỡng đi trễ.
+
+## Xung đột khi nhiều người thao tác cùng lúc
+
+| Tình huống | Cách chặn |
+| --- | --- |
+| Nhiều khách (và lễ tân tại quầy) cùng bấm một ô | Khóa duy nhất `active_slot_lock` trên từng ô 30 phút của từng sân: CSDL chỉ nhận đúng một đơn, người sau nhận "Khung giờ vừa có người giữ chỗ" và ma trận tự tải lại |
+| Hai người cùng xếp người vào một ca đã đủ người | Mỗi mẫu ca có số người cần (`staff_needed`). Xếp ca khóa dòng mẫu ca (`SELECT … FOR UPDATE`) rồi mới đếm, người sau phải chờ và nhận `SHIFT_FULL` |
+| Hai nhân viên cùng bấm vào ca trực chỉ cần một người | Chỉ người đã được xếp mới vào ca được (`NO_ASSIGNED_SHIFT`); mỗi người một lượt mở nhờ khóa duy nhất `open_user_id` |
+| Hai lễ tân cùng bấm giao một đơn gọi món | Khóa dòng đơn gọi món; người sau thấy đơn đã xử lý, tiền chỉ ghi một lần |
+| Khách bấm gửi đơn gọi món dồn dập | Khóa đơn đặt sân ngay câu lệnh đầu tiên của transaction rồi mới đếm đơn chờ, nên không lọt quá 3 đơn |
+
 ## Ca làm và chấm công
 
-- **Xếp ca:** mẫu ca theo cơ sở (sáng, chiều, đêm trực), lịch tuần cho từng nhân sự, chặn xếp trùng giờ. Ca chốt giờ lúc xếp nên sửa mẫu ca không đổi lịch cũ.
+- **Xếp ca:** mẫu ca theo cơ sở (sáng, chiều, đêm trực) kèm số người cần, lịch tuần cho từng nhân sự, chặn xếp trùng giờ và chặn xếp dư người kể cả khi hai người xếp cùng lúc. Ca chốt giờ lúc xếp nên sửa mẫu ca không đổi lịch cũ.
 - **Chấm công:** nhân viên chỉ vào ca được khi đã được xếp ca hôm đó tại cơ sở của mình, từ 15 phút trước giờ bắt đầu ca (`CLOCK_IN_EARLY_MINUTES`) tới giờ hết ca. Chưa được xếp ca thì không vào được, tránh người khác vào làm thay. Giờ công tính từ giờ bắt đầu ca dù vào sớm; vào trễ quá 5 phút (`LATE_GRACE_MINUTES`) bị đánh dấu đi muộn. Mỗi người chỉ có một lượt đang mở; CSDL chặn bằng ràng buộc duy nhất nên bấm nhiều lần cùng lúc vẫn chỉ ghi một lượt.
 - **Tự kết thúc ca:** ra ca muộn chỉ tính tới giờ hết ca. Quên ra ca thì tác vụ nền (mỗi phút) tự kết thúc lượt đúng giờ hết ca và đánh dấu "Quên ra ca", nên lương không bị tính dư.
 - **Chỉ thao tác khi đang trong ca:** đặt sân tại quầy, bán dịch vụ, check-in, tạo link thu tiền chỉ làm được khi đang trong ca được phân công (quyền có cờ `requires_shift`). Ngoài ca, giao diện hiện thẻ "Bạn chưa vào ca" kèm giờ ca tới; hết giờ ca thì tự khóa lại.
@@ -238,6 +276,7 @@ DB_NAME=pickleball_booking IOT_DEVICE_KEY=<khóa> node scripts/lighting-test.js 
 DB_NAME=pickleball_booking node scripts/shift-test.js http://localhost:3000/api
 DB_NAME=pickleball_booking node scripts/forecast-test.js http://localhost:3000/api
 DB_NAME=pickleball_booking node scripts/operations-test.js http://localhost:3000/api
+DB_NAME=pickleball_booking node scripts/member-test.js http://localhost:3000/api
 ```
 
 Collection `pickleball-booking-pos` đặt sân tại quầy và check-in nên cần lễ tân, quản lý Quận 7 đang trong ca. Chạy `node scripts/setup-duty.js http://localhost:3000/api` trước khi chạy collection này.

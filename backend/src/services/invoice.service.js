@@ -92,14 +92,21 @@ async function issueForBooking(conn, bookingId, actorId) {
   );
   const rateBp = await legal.vatRateOn(nowInVietnam().date, conn);
   const court = slots[0];
+  const extra = Number(b.extra_player_amount || 0);
+  const rent = b.total_court_amount - extra;
   const lines = [{
     description: `Thuê ${court.name} ngày ${ddmmyyyy(b.booking_date)}, ${hhmm(court.first_slot)}–${hhmm(court.last_slot)}`,
     quantity: Number(court.n),
     unit: 'Ô 30 phút',
-    gross: b.total_court_amount,
-    ...splitVat(b.total_court_amount, rateBp),
+    gross: rent,
+    ...splitVat(rent, rateBp),
     account: COURT_REVENUE,
-  }, ...await serviceLines(conn, 'o.booking_id = ?', [bookingId], rateBp)];
+  }];
+  // Phụ thu người chơi thêm là tiền thuê sân, tách dòng để khách thấy rõ
+  if (extra > 0) {
+    lines.push({ description: `Phụ thu ${b.player_count} người chơi (giá sân gồm ít người hơn)`, quantity: 1, unit: 'Lượt', gross: extra, ...splitVat(extra, rateBp), account: COURT_REVENUE });
+  }
+  lines.push(...await serviceLines(conn, 'o.booking_id = ?', [bookingId], rateBp));
   return insertInvoice(conn, {
     type: 'SALE', venueId: b.venue_id, bookingId, customerId: b.customer_id, buyerName: b.customer_name || b.guest_name,
     buyerPhone: b.customer_phone || b.guest_phone, paymentMethod: b.payment_method, rateBp,

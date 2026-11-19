@@ -5,6 +5,7 @@ import { api } from '../../lib/api';
 import { fullDate, minutesOf, vnd } from '../../lib/format';
 import { useBookingWatch } from '../../lib/socket';
 import { Alert, Card, CheckinBadge, PaymentBadge, Spinner } from '../../components/ui';
+import OrderPanel from '../../components/OrderPanel';
 
 // Vé điện tử: mã QR chứa mã đơn + chữ ký HMAC (BR13), lễ tân quét để nhận sân
 export default function Ticket() {
@@ -38,10 +39,12 @@ export default function Ticket() {
         <p className="font-semibold">{booking.bookingCode}</p>
         <div className="flex w-full flex-col gap-2 border-t border-dashed border-slate-200 pt-3 text-sm">
           <div className="flex justify-between"><span className="text-slate-600">Khách hàng</span><span>{booking.customerName}</span></div>
+          <div className="flex justify-between"><span className="text-slate-600">Số người chơi</span><span>{booking.playerCount} người{booking.extraPlayerAmount > 0 ? ` · phụ thu ${vnd(booking.extraPlayerAmount)}` : ''}</span></div>
           <div className="flex justify-between"><span className="text-slate-600">Đã thanh toán</span><span>{vnd(booking.totalAmount)} · {booking.paymentMethod === 'CASH' ? 'Tiền mặt' : 'VietQR'}</span></div>
           <div className="flex items-center justify-between"><span className="text-slate-600">Check-in</span><CheckinBadge status={booking.checkinStatus} /></div>
         </div>
       </Card>
+      {booking.checkinStatus === 'CHECKED_IN' && <OrderPanel booking={booking} />}
       <p className="rounded-lg bg-white px-3 py-2 text-xs text-slate-600">Đưa mã QR cho lễ tân từ {opens}. Hủy online được đến trước giờ chơi {booking.cancelDeadlineHours} giờ, quản lý cơ sở sẽ xử lý hoàn tiền.</p>
       {booking.invoiceNo && <Link to={`/hoa-don/${booking.invoiceNo}`} className="text-center text-sm font-semibold text-teal-700">Xem hóa đơn {booking.invoiceNo}</Link>}
       <Link to="/lich-dat" className="text-center text-sm font-semibold text-teal-700">← Lịch đặt của tôi</Link>

@@ -31,5 +31,6 @@ router.post('/:venueId/services', ...inVenue('service.manage'), items.create);
 router.get('/:venueId/staff', ...inVenue('staff.view'), users.listVenueStaff);
 router.get('/:venueId/bookings', ...inVenue('booking.view_venue'), bookings.listByVenue);
 router.post('/:venueId/service-orders', ...inVenue('pos.sell'), onDuty, reports.sellServices);
+router.get('/:venueId/service-requests', ...inVenue('pos.sell'), async (req, res) => res.json({ requests: await require('../services/serviceRequest.service').listVenue(req.user, req.params.venueId) }));
 
 module.exports = router;

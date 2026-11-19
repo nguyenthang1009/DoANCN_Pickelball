@@ -37,7 +37,10 @@ export function AuthProvider({ children }) {
   // Chỉ để ẩn hiện giao diện; backend vẫn kiểm tra quyền ở mọi API
   const can = useCallback((...codes) => codes.some((code) => user?.permissions?.includes(code)), [user]);
 
-  const value = useMemo(() => ({ user, ready, login, register, changePassword, logout, can }), [user, ready, login, register, changePassword, logout, can]);
+  // Đọc lại tài khoản sau khi đổi thông tin cá nhân, ảnh đại diện
+  const refresh = useCallback(() => api('/auth/me').then((d) => setUser(d.user)).catch(() => {}), []);
+
+  const value = useMemo(() => ({ user, ready, login, register, changePassword, logout, can, refresh }), [user, ready, login, register, changePassword, logout, can, refresh]);
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 

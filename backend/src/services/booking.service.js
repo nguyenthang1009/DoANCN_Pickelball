@@ -41,6 +41,9 @@ function toBooking(row, slots = []) {
     isGuest: !row.customer_id,
     createdBy: row.created_by,
     totalCourtAmount: row.total_court_amount,
+    courtRentAmount: row.total_court_amount - (row.extra_player_amount || 0),
+    playerCount: row.player_count,
+    extraPlayerAmount: row.extra_player_amount || 0,
     totalServiceAmount: row.total_service_amount,
     totalAmount: row.total_amount,
     paymentMethod: row.payment_method,
@@ -215,6 +218,13 @@ async function createBooking(actor, body, { extra } = {}) {
   if (quote.date > addDays(now.date, maxDays - 1)) {
     throw new HttpError(400, 'TOO_FAR_AHEAD', `Chỉ nhận đặt trước tối đa ${maxDays} ngày`);
   }
+  // Giá sân tính theo sân và giờ, đã gồm số người đánh đôi. Thêm người thì phụ thu; quá số người tối đa thì không nhận
+  const players = await availabilityService.playerRules();
+  const playerCount = body.playerCount === undefined || body.playerCount === null || body.playerCount === '' ? players.included : Number(body.playerCount);
+  if (!Number.isInteger(playerCount) || playerCount < 1 || playerCount > players.max) {
+    throw new HttpError(400, 'INVALID_PLAYER_COUNT', `Mỗi sân nhận từ 1 đến ${players.max} người chơi`);
+  }
+  const extraPlayerAmount = availabilityService.extraPlayerFee(playerCount, players, quote.durationMinutes);
 
   let customer = { customerId: actor.id, guestName: null, guestPhone: null };
   let paymentMethod = 'VIETQR';
@@ -237,10 +247,10 @@ async function createBooking(actor, body, { extra } = {}) {
       try {
         const [res] = await conn.query(
           `INSERT INTO bookings (booking_code, venue_id, booking_date, booking_source, customer_id, guest_name, guest_phone, created_by,
-                                 total_court_amount, payment_method, payment_status, hold_expires_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ${paidNow ? 'NULL' : 'DATE_ADD(NOW(), INTERVAL ? MINUTE)'})`,
+                                 total_court_amount, player_count, extra_player_amount, payment_method, payment_status, hold_expires_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ${paidNow ? 'NULL' : 'DATE_ADD(NOW(), INTERVAL ? MINUTE)'})`,
           [bookingCode, venue.id, quote.date, isPos ? 'POS' : 'ONLINE', customer.customerId, customer.guestName, customer.guestPhone, actor.id,
-            quote.totalAmount, paymentMethod, paidNow ? 'PAID' : 'PENDING_PAYMENT', ...(paidNow ? [] : [holdMinutes])],
+            quote.totalAmount + extraPlayerAmount, playerCount, extraPlayerAmount, paymentMethod, paidNow ? 'PAID' : 'PENDING_PAYMENT', ...(paidNow ? [] : [holdMinutes])],
         );
         bookingId = res.insertId;
       } catch (err) {

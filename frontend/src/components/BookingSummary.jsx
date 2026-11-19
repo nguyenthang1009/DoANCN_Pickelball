@@ -21,6 +21,7 @@ export default function BookingSummary({ booking, showCheckin = false }) {
       <Row label="Ngày chơi">{fullDate(booking.bookingDate)}</Row>
       <Row label="Giờ chơi">{booking.startTime} – {booking.endTime} · {booking.slots.length} ô</Row>
       <Row label="Khách hàng">{booking.customerName}{booking.isGuest ? ' (vãng lai)' : ''}</Row>
+      {booking.playerCount && <Row label="Số người chơi">{booking.playerCount} người{booking.extraPlayerAmount > 0 ? ` · phụ thu ${vnd(booking.extraPlayerAmount)}` : ''}</Row>}
       {booking.totalServiceAmount > 0 && <Row label="Dịch vụ">{vnd(booking.totalServiceAmount)}</Row>}
       {showCheckin && <Row label="Check-in"><CheckinBadge status={booking.checkinStatus} /></Row>}
       {booking.cancelReason && <Row label="Lý do hủy">{booking.cancelReason}</Row>}

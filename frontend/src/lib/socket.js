@@ -49,3 +49,16 @@ export function useBookingWatch(code, onChange) {
     return () => { s.emit('unwatch-booking', code); s.off('connect', watch); s.off(event, onChange); };
   }, [code, onChange]);
 }
+
+// Màn đơn gọi món của lễ tân: có đơn mới, khách hủy, người khác vừa giao thì tải lại
+export function useRequestsWatch(venueId, onChange) {
+  useEffect(() => {
+    if (!venueId) return undefined;
+    const s = getSocket();
+    const watch = () => s.emit('watch-requests', venueId);
+    watch();
+    s.on('connect', watch);
+    s.on('requests:changed', onChange);
+    return () => { s.emit('unwatch-requests', venueId); s.off('connect', watch); s.off('requests:changed', onChange); };
+  }, [venueId, onChange]);
+}

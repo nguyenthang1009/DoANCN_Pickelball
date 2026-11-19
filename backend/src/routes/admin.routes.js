@@ -17,6 +17,10 @@ router.patch('/users/:id/profile', can('user.manage'), users.updateProfile);
 router.post('/users/:id/reset-password', can('user.manage'), users.resetPassword);
 
 // Nhật ký hoạt động và cảnh báo bất thường của nhân sự
+// Tham số vận hành: giới hạn đặt sân, số người chơi và phụ thu, ca trực
+const configs = require('../services/config.service');
+router.get('/configs', can('config.manage'), async (req, res) => res.json({ configs: await configs.list() }));
+router.put('/configs', can('config.manage'), async (req, res) => res.json({ configs: await configs.update(req.body?.changes, req.user) }));
 router.get('/activity', can('audit.view'), async (req, res) => res.json(await activity.list(req.query)));
 router.get('/activity/filters', can('audit.view'), async (req, res) => res.json(await activity.filters()));
 router.get('/activity/alerts', can('audit.view'), async (req, res) => res.json(await activity.alerts(req.query)));

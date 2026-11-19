@@ -254,9 +254,9 @@ INSERT INTO public_holidays (holiday_date, name, legal_ref) VALUES
 ('2026-09-02', 'Quốc khánh', 'Điểm đ khoản 1 Điều 112 Bộ luật Lao động 2019'),
 ('2026-11-24', 'Ngày Văn hóa Việt Nam', 'Nghị quyết 28/2026/QH16');
 
-INSERT INTO shift_templates (venue_id, name, start_time, end_time) VALUES
-(1, 'Ca sáng', '06:00:00', '14:00:00'), (1, 'Ca chiều', '14:00:00', '22:00:00'), (1, 'Ca đêm trực', '22:00:00', '06:00:00'),
-(2, 'Ca sáng', '06:00:00', '14:00:00'), (2, 'Ca chiều', '14:00:00', '22:00:00'), (2, 'Ca đêm trực', '22:00:00', '06:00:00');
+INSERT INTO shift_templates (venue_id, name, start_time, end_time, staff_needed) VALUES
+(1, 'Ca sáng', '06:00:00', '14:00:00', 2), (1, 'Ca chiều', '14:00:00', '22:00:00', 2), (1, 'Ca đêm trực', '22:00:00', '06:00:00', 1),
+(2, 'Ca sáng', '06:00:00', '14:00:00', 2), (2, 'Ca chiều', '14:00:00', '22:00:00', 2), (2, 'Ca đêm trực', '22:00:00', '06:00:00', 1);
 
 -- 16. Dự báo doanh thu cho Admin (Holt-Winters, xem docs/du-bao-doanh-thu.md)
 INSERT INTO permissions (code, module, description, admin_only, sort_order) VALUES
@@ -272,3 +272,19 @@ INSERT INTO role_permissions (role_id, permission_code) VALUES (1, 'audit.view')
 INSERT INTO system_configs (config_key, config_value, description) VALUES
 ('CLOCK_IN_EARLY_MINUTES', '15', 'Được vào ca sớm tối đa bao nhiêu phút trước giờ bắt đầu ca'),
 ('LATE_GRACE_MINUTES', '5', 'Vào ca trễ quá số phút này thì ghi nhận đi trễ');
+
+-- 18. Thành viên: số người chơi mỗi sân, trang cá nhân, đánh giá, gọi món khi đang chơi, tham số vận hành
+INSERT INTO system_configs (config_key, config_value, description) VALUES
+('INCLUDED_PLAYERS', '4', 'Số người chơi đã gồm trong giá sân (đánh đôi)'),
+('MAX_PLAYERS_PER_COURT', '6', 'Số người tối đa trên một sân cho một đơn'),
+('EXTRA_PLAYER_FEE_PER_HOUR', '20000', 'Phụ thu mỗi người thêm cho mỗi giờ chơi (VND)');
+INSERT INTO permissions (code, module, description, admin_only, sort_order) VALUES
+('review.write', 'Khách hàng', 'Đánh giá sau buổi chơi', 0, 4),
+('service.order_online', 'Khách hàng', 'Gọi nước, thuê vợt khi đang chơi', 0, 5),
+('review.manage', 'Vận hành', 'Xem, trả lời, tạm ẩn đánh giá của cơ sở', 0, 22),
+('review.moderate', 'Quản trị', 'Ẩn hẳn, khôi phục đánh giá; khóa quyền đánh giá của tài khoản', 1, 46),
+('config.manage', 'Quản trị', 'Chỉnh tham số vận hành (giới hạn đặt sân, số người chơi, phụ thu)', 1, 47);
+INSERT INTO role_permissions (role_id, permission_code) VALUES
+(1, 'review.manage'), (1, 'review.moderate'), (1, 'config.manage'),
+(2, 'review.manage'),
+(4, 'review.write'), (4, 'service.order_online');

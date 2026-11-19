@@ -43,7 +43,8 @@ export const LEGEND = ['FREE', 'SELECTED', 'HELD', 'BOOKED', 'PAST', 'MAINTENANC
 
 // Ma trận lịch: mỗi hàng một sân, mỗi cột một ô 30 phút. compact = bản thu nhỏ cho màn POS.
 // checkedIn: tập khóa `${courtId}_${HH:MM}` của các ô khách đã nhận sân.
-export default function SlotMatrix({ courts, selection, onCellClick, compact = false, checkedIn }) {
+// favorites: tập id sân yêu thích; onToggleFavorite có thì hiện nút trái tim cạnh tên sân. highlightId: sân cần làm nổi bật
+export default function SlotMatrix({ courts, selection, onCellClick, compact = false, checkedIn, favorites, onToggleFavorite, highlightId }) {
   if (!courts?.length) return <p className="py-6 text-center text-sm text-slate-600">Cơ sở chưa có sân nào.</p>;
   const slotsCount = courts[0].slots.length;
   const label = compact ? 76 : 112;
@@ -60,20 +61,28 @@ export default function SlotMatrix({ courts, selection, onCellClick, compact = f
           </div>
         ))}
         {courts.map((court) => (
-          <Row key={court.id} court={court} selection={selection} onCellClick={onCellClick} compact={compact} checkedIn={checkedIn} />
+          <Row key={court.id} court={court} selection={selection} onCellClick={onCellClick} compact={compact} checkedIn={checkedIn} favorite={favorites?.has(court.id)} onToggleFavorite={onToggleFavorite} highlight={highlightId === court.id} />
         ))}
       </div>
     </div>
   );
 }
 
-function Row({ court, selection, onCellClick, compact, checkedIn }) {
+function Row({ court, selection, onCellClick, compact, checkedIn, favorite, onToggleFavorite, highlight }) {
   const height = compact ? 'h-9' : 'h-12';
+  const name = court.name.replace(/\s*\(.*\)/, '');
   return (
     <>
-      <div className={`sticky left-0 z-10 flex ${height} flex-col justify-center bg-white pr-2`} role="rowheader">
-        <span className={`${compact ? 'text-sm' : ''} font-semibold leading-tight`}>{court.name.replace(/\s*\(.*\)/, '')}</span>
-        <span className="text-xs text-slate-600">{court.status === 'ACTIVE' ? (court.courtType === 'INDOOR' ? 'Trong nhà' : 'Ngoài trời') : compact ? 'Bảo trì' : 'Đang bảo trì'}</span>
+      <div className={`sticky left-0 z-10 flex ${height} items-center gap-1 bg-white pr-2 ${highlight ? 'rounded-md ring-2 ring-rose-300' : ''}`} role="rowheader">
+        <span className="flex min-w-0 flex-col justify-center">
+          <span className={`${compact ? 'text-sm' : ''} truncate font-semibold leading-tight`}>{name}</span>
+          <span className="text-xs text-slate-600">{court.status === 'ACTIVE' ? (court.courtType === 'INDOOR' ? 'Trong nhà' : 'Ngoài trời') : compact ? 'Bảo trì' : 'Đang bảo trì'}</span>
+        </span>
+        {onToggleFavorite && (
+          <button type="button" onClick={() => onToggleFavorite(court)} className={`fav-btn ml-auto shrink-0 ${favorite ? 'fav-btn-on' : ''}`} aria-pressed={Boolean(favorite)} aria-label={favorite ? `Bỏ ${name} khỏi sân yêu thích` : `Lưu ${name} vào sân yêu thích`} title={favorite ? 'Bỏ yêu thích' : 'Lưu sân yêu thích'}>
+            <svg viewBox="0 0 24 24" className="h-4 w-4" fill={favorite ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="M12 20s-7-4.4-9-9a4.8 4.8 0 0 1 9-2.5A4.8 4.8 0 0 1 21 11c-2 4.6-9 9-9 9z" /></svg>
+          </button>
+        )}
       </div>
       {court.slots.map((slot, i) => {
         const selected = selection && selection.courtId === court.id && i >= selection.startIdx && i <= selection.endIdx;

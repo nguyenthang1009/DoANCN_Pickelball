@@ -37,6 +37,24 @@ export default function Home() {
   const [selection, setSelection] = useState(null);
   const [error, setError] = useState('');
   const [holding, setHolding] = useState(false);
+  const [favorites, setFavorites] = useState(null);
+  const [players, setPlayers] = useState(null);
+  const highlightId = Number(params.get('court')) || null;
+  const isCustomer = user?.role === 'CUSTOMER';
+
+  // Sân yêu thích của khách: hiện trái tim cạnh tên sân và nút lọc
+  useEffect(() => {
+    if (!isCustomer) { setFavorites(null); return; }
+    api('/account/favorites').then((d) => setFavorites(new Set(d.favorites.map((f) => f.courtId)))).catch(() => {});
+  }, [isCustomer]);
+  const toggleFavorite = useCallback(async (c) => {
+    const on = favorites?.has(c.id);
+    try {
+      const d = await api(`/account/favorites/${c.id}`, { method: on ? 'DELETE' : 'PUT' });
+      setFavorites(new Set(d.favorites.map((f) => f.courtId)));
+      notify.success(on ? `Đã bỏ ${c.name.replace(/\s*\(.*\)/, '')} khỏi sân yêu thích` : `Đã lưu ${c.name.replace(/\s*\(.*\)/, '')} vào sân yêu thích`);
+    } catch (e) { notify.error(e.message); }
+  }, [favorites, notify]);
 
   useEffect(() => {
     api('/venues').then((d) => { setVenues(d.venues); setVenueId((id) => (d.venues.some((v) => v.id === id) ? id : d.venues[0]?.id ?? null)); }).catch((e) => setError(e.message));
@@ -60,12 +78,15 @@ export default function Home() {
   }, [data, selection, notify]);
 
   const limits = data?.limits;
-  const courts = data?.courts.filter((c) => courtType === 'ALL' || c.courtType === courtType);
+  const courts = data?.courts.filter((c) => courtType === 'ALL' || (courtType === 'FAV' ? favorites?.has(c.id) : c.courtType === courtType));
   const court = data?.courts.find((c) => c.id === selection?.courtId);
   const picked = court ? court.slots.slice(selection.startIdx, selection.endIdx + 1) : [];
   const minutes = picked.length * 30;
   const total = picked.reduce((s, x) => s + x.price, 0);
   const tooShort = limits && minutes > 0 && minutes < limits.minMinutes;
+  // Giá sân đã gồm includedPlayers người (đánh đôi); thêm người thì phụ thu theo giờ, tối đa maxPlayers người
+  const playerCount = players ?? limits?.includedPlayers ?? 4;
+  const extraFee = limits ? Math.round((Math.max(0, playerCount - limits.includedPlayers) * limits.extraPlayerFeePerHour * minutes) / 60 / 1000) * 1000 : 0;
 
   // Chọn một ô bắt đầu, bấm ô khác cùng sân để mở rộng; ô xen giữa phải trống, không vượt thời lượng tối đa
   const onCellClick = useCallback((c, idx) => {
@@ -90,7 +111,7 @@ export default function Home() {
     if (user.role !== 'CUSTOMER') { navigate(homeFor(user)); return; }
     setHolding(true);
     try {
-      const { booking } = await api('/bookings', { method: 'POST', body: { courtId: court.id, date, start: picked[0].start, end: picked.at(-1).end } });
+      const { booking } = await api('/bookings', { method: 'POST', body: { courtId: court.id, date, start: picked[0].start, end: picked.at(-1).end, playerCount } });
       notify.success(`Đã giữ ${court.name.replace(/\s*\(.*\)/, '')} cho bạn, thanh toán để chốt sân nhé`);
       navigate(`/thanh-toan/${booking.bookingCode}`);
     } catch (err) {
@@ -126,8 +147,8 @@ export default function Home() {
         {data ? (
           <>
             <div className="mb-3 flex flex-wrap gap-2" role="group" aria-label="Lọc loại sân">
-              {COURT_TYPES.map(([value, label]) => {
-                const count = value === 'ALL' ? data.courts.length : data.courts.filter((c) => c.courtType === value).length;
+              {[...COURT_TYPES, ...(favorites?.size ? [['FAV', '♥ Yêu thích']] : [])].map(([value, label]) => {
+                const count = value === 'ALL' ? data.courts.length : value === 'FAV' ? data.courts.filter((c) => favorites.has(c.id)).length : data.courts.filter((c) => c.courtType === value).length;
                 return (
                   <button key={value} type="button" aria-pressed={courtType === value} onClick={() => { setCourtType(value); setSelection(null); }} className={`rounded-full px-4 py-1.5 text-sm font-semibold transition active:scale-95 ${courtType === value ? 'bg-teal-700 text-white' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'}`}>
                     {label} · {count}
@@ -139,7 +160,7 @@ export default function Home() {
               <span className="font-semibold">{fullDate(date)}</span>
               <span className="text-slate-600">{data.holiday ? `Ngày lễ: ${data.holiday} · ` : ''}{data.dayType === 'WEEKEND' ? 'Giá cuối tuần' : 'Giá ngày thường'} · giá mỗi ô 30 phút</span>
             </div>
-            <SlotMatrix courts={courts} selection={selection} onCellClick={onCellClick} />
+            <SlotMatrix courts={courts} selection={selection} onCellClick={onCellClick} favorites={favorites} onToggleFavorite={isCustomer ? toggleFavorite : undefined} highlightId={highlightId} />
           </>
         ) : <Spinner />}
       </Card>
@@ -168,10 +189,19 @@ export default function Home() {
                 {internal && <span className="ml-2 block text-amber-700 sm:inline">Tài khoản nội bộ chỉ xem lịch. Đặt cho khách ở mục Đặt tại quầy, trong ca trực.</span>}
               </p>
             </div>
+            {limits && (
+              <div className="flex items-center gap-2" role="group" aria-label="Số người chơi">
+                <span className="text-sm text-slate-600">Số người</span>
+                <button type="button" className="h-8 w-8 rounded-lg border border-slate-200 font-semibold disabled:opacity-40" onClick={() => setPlayers(Math.max(1, playerCount - 1))} disabled={playerCount <= 1} aria-label="Bớt một người">−</button>
+                <span className="w-6 text-center font-semibold" aria-live="polite">{playerCount}</span>
+                <button type="button" className="h-8 w-8 rounded-lg border border-slate-200 font-semibold disabled:opacity-40" onClick={() => setPlayers(Math.min(limits.maxPlayers, playerCount + 1))} disabled={playerCount >= limits.maxPlayers} aria-label="Thêm một người">+</button>
+                <span className="max-w-48 text-xs text-slate-600">{extraFee ? `Phụ thu ${vnd(extraFee)} (giá sân gồm ${limits.includedPlayers} người)` : `Giá sân gồm tối đa ${limits.includedPlayers} người, tối đa ${limits.maxPlayers} người/sân`}</span>
+              </div>
+            )}
             <div className="flex items-center gap-6">
               <div className="text-right">
                 <p className="text-xs text-slate-600">Tạm tính</p>
-                <p className="text-xl font-semibold">{vnd(total)}</p>
+                <p className="text-xl font-semibold">{vnd(total + extraFee)}</p>
               </div>
               <Button kind="ghost" onClick={() => setSelection(null)}>Bỏ chọn</Button>
               <Button onClick={hold} loading={holding} disabled={tooShort || internal}>Giữ chỗ {limits?.holdMinutes} phút</Button>

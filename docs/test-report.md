@@ -296,7 +296,44 @@ Lỗi phát hiện và đã sửa:
 | Admin gỡ quyền chấm công của vai trò khi người đó đang trong ca: người đó không ra ca được (403) | `security-test.js` | Ra ca chỉ cần đang có lượt mở |
 | Nút ✕ xóa khung giá chỉ bỏ dòng, để hở giờ nên lưu bị lỗi; nút "Thêm khung giờ" tạo khung trùng cả ngày; hộp lưu giá dùng `confirm` của trình duyệt; dòng khung giá tràn khỏi thẻ khi ô giờ hiện AM/PM | Thử giao diện | Xóa thì gộp vào khung bên cạnh, thêm thì chia đôi khung dài nhất, dùng hộp xác nhận của hệ thống, dòng tự xuống hàng |
 
-## 11. Chưa kiểm thử được
+## 11. Thành viên, đánh giá, gọi món, số người chơi, xung đột đồng thời
+
+`scripts/member-test.js`: 76 kiểm tra, đạt hết. Chạy lại toàn bộ trên CSDL vừa khởi tạo: Postman 28 + 66 + 86, race 2 vòng, payment 16, security 65, finance 130, lighting 55, shift 85, forecast 30, operations 63, member 76, đạt hết.
+
+| Kịch bản | Kỳ vọng | Kết quả |
+| --- | --- | --- |
+| Quản lý và Admin cùng lúc xếp hai người vào ca cần 1 người | Đúng 1 thành công, người sau `409 SHIFT_FULL`; CSDL có 1 người | Đạt |
+| Giảm số người cần thấp hơn số đã xếp | `409 SHIFT_OVER_CAPACITY` | Đạt |
+| Lễ tân (được xếp) và quản lý (không được xếp) cùng bấm vào ca | Lễ tân vào được; quản lý `NO_ASSIGNED_SHIFT` | Đạt |
+| Hai khách và lễ tân tại quầy cùng bấm một ô | Đúng 1 đơn, 2 người nhận `SLOT_TAKEN` | Đạt |
+| 4 người; 6 người 2 giờ; 7 người; tại quầy 5 người 1 giờ | Không phụ thu; phụ thu 80.000đ; `INVALID_PLAYER_COUNT`; phụ thu 20.000đ | Đạt |
+| Hóa đơn đơn 6 người | Tách dòng phụ thu, tổng dòng bằng tiền khách trả | Đạt |
+| Tham số vận hành: quản lý sửa; phụ thu lẻ bước; số người gồm trong giá > tối đa; khóa lạ | `403`; `400`; `400`; `400` | Đạt |
+| Admin đổi phụ thu | Màn đặt sân nhận ngay; ghi nhật ký | Đạt |
+| Trang cá nhân: thống kê, SĐT sai, SĐT trùng, ảnh giả, đổi và gỡ ảnh | 12 tháng; `400`; `409`; `415`; đổi, gỡ được | Đạt |
+| Sân yêu thích: lưu, lưu lại, sân không có, nhân sự dùng, bỏ | Lưu 1 lần; `404`; `403`; bỏ được | Đạt |
+| Đánh giá: buổi chưa chơi, có link, 6 sao, khách khác, lần hai | `409`; `400`; `400`; `409`; `409 ALREADY_REVIEWED` | Đạt |
+| Bỏ qua đánh giá | Không nhắc lại | Đạt |
+| Trang chủ | Có đánh giá tích cực, tên rút gọn, không lộ số điện thoại | Đạt |
+| Kiểm duyệt: lễ tân xem; quản lý trả lời, tạm ẩn, gỡ; Admin ẩn; quản lý hiện lại cái Admin ẩn | `403`; được; `PENDING_REVIEW` (khỏi trang chủ); gỡ được; `HIDDEN`; `403` | Đạt |
+| Khóa quyền đánh giá: quản lý khóa; Admin khóa kèm ẩn; tài khoản bị khóa viết đánh giá | `403`; ẩn 1 đánh giá; `403 REVIEW_LOCKED` | Đạt |
+| Gọi món: chưa nhận sân; khách khác; món cơ sở khác | `NOT_PLAYING`; `404`; `400` | Đạt |
+| Gửi 3 đơn dồn dập khi đã có 1 đơn chờ | Chỉ thêm 2, đơn thừa `TOO_MANY_PENDING` | Đạt (sau khi sửa lỗi) |
+| Quản lý chưa vào ca giao món | `403 NOT_ON_DUTY` | Đạt |
+| Lễ tân và quản lý cùng bấm giao một đơn | 1 lần ghi tiền, người sau `REQUEST_HANDLED`; có hóa đơn đúng tiền | Đạt |
+| Khách hủy đơn đã giao; từ chối không lý do; khách gọi API giao | `409`; `400`; `403` | Đạt |
+| Giao diện: trang chủ, trang cá nhân, gửi đánh giá, vé có gọi món, trái tim và số người trên ma trận, đơn gọi món tự hiện, kiểm duyệt, tham số vận hành, số người trong ca | Hiển thị đúng, không lỗi console; đơn mới tự hiện kèm thông báo không cần tải lại | Đạt khi thử thật |
+
+Lỗi phát hiện và đã sửa:
+
+| Lỗi | Phát hiện bởi | Cách sửa |
+| --- | --- | --- |
+| Gửi đơn gọi món dồn dập lọt quá giới hạn 3 đơn chờ dù đã khóa dòng: lần đọc thường đầu tiên trong transaction đã chụp ảnh dữ liệu (REPEATABLE READ) trước khi khóa, nên phép đếm không thấy đơn người khác vừa thêm | `member-test.js` | Khóa đơn đặt sân là câu lệnh đầu tiên của transaction rồi mới đọc |
+| Chưa có chỗ quy định ca cần mấy người, hai người xếp cùng lúc có thể xếp dư | Rà soát nghiệp vụ | Thêm số người cần cho mẫu ca, khóa theo mẫu ca khi xếp |
+| Món trong đơn gọi hiện biểu tượng giỏ hàng thay vì hình theo loại | Thử giao diện | Trả về loại món |
+| Lưới món ở trang vé quá chật (3 cột trong thẻ hẹp) | Thử giao diện | 2 cột ở trang vé |
+
+## 12. Chưa kiểm thử được
 
 - **PayOS thật**: chưa có `PAYOS_CLIENT_ID`, `PAYOS_API_KEY`, `PAYOS_CHECKSUM_KEY`. Cách ký chữ ký làm theo SDK chính thức của payOS; cần chạy thử với tài khoản PayOS sandbox trước khi demo.
 - **Quét QR bằng camera**: trình duyệt kiểm thử không có camera; đã kiểm luồng nhập mã tay và API quét QR (`/checkin/lookup` với chuỗi QR).

@@ -38,6 +38,10 @@ const ShiftPlanner = lazy(() => import('./pages/manager/ShiftPlanner'));
 const Forecast = lazy(() => import('./pages/finance/Forecast'));
 const Activity = lazy(() => import('./pages/admin/Activity'));
 const MyAttendance = lazy(() => import('./pages/staff/MyAttendance'));
+const Account = lazy(() => import('./pages/customer/Account'));
+const OnlineOrders = lazy(() => import('./pages/staff/OnlineOrders'));
+const Reviews = lazy(() => import('./pages/manager/Reviews'));
+const Configs = lazy(() => import('./pages/admin/Configs'));
 
 // Phân quyền giao diện theo mã chức năng; backend vẫn kiểm tra lại mọi API
 const guard = (any, el) => <RequireAccess any={any}><Suspense fallback={<PageLoader />}>{el}</Suspense></RequireAccess>;
@@ -58,17 +62,21 @@ export default function App() {
         <Route path="/lich-dat" element={guard(['booking.view_own'], <MyBookings />)} />
         <Route path="/ve/:code" element={guard(['booking.view_own'], <Ticket />)} />
         <Route path="/hoa-don" element={guard(['invoice.view_own'], <MyInvoices />)} />
+        <Route path="/tai-khoan" element={guard(['booking.view_own'], <Account />)} />
       </Route>
       <Route element={<RequireAccess internal><StaffLayout /></RequireAccess>}>
         <Route path="/pos" element={guard(['pos.create'], <DutyGate><Pos /></DutyGate>)} />
         <Route path="/check-in" element={guard(['checkin.perform'], <DutyGate><CheckIn /></DutyGate>)} />
         <Route path="/ban-dich-vu" element={guard(['pos.sell'], <DutyGate><SellServices /></DutyGate>)} />
+        <Route path="/don-goi-mon" element={guard(['pos.sell'], <DutyGate><OnlineOrders /></DutyGate>)} />
         <Route path="/don-hom-nay" element={guard(['booking.view_venue'], <DayBookings />)} />
         <Route path="/doanh-thu-ca" element={guard(['report.shift'], <Shift />)} />
         <Route path="/quan-ly/tong-quan" element={guard(['report.revenue'], <Dashboard />)} />
         <Route path="/quan-ly/san" element={guard(['court.manage', 'price.manage'], <Courts />)} />
         <Route path="/quan-ly/dich-vu" element={guard(['service.manage'], <Services />)} />
         <Route path="/quan-ly/hoan-tien" element={guard(['booking.refund'], <Refunds />)} />
+        <Route path="/quan-ly/danh-gia" element={guard(['review.manage'], <Reviews />)} />
+        <Route path="/quan-tri/van-hanh" element={guard(['config.manage'], <Configs />)} />
         <Route path="/quan-tri/co-so" element={guard(['venue.manage'], <Venues />)} />
         <Route path="/quan-tri/tai-khoan" element={guard(['user.view'], <Users />)} />
         <Route path="/quan-tri/phan-quyen" element={guard(['role.manage'], <Roles />)} />

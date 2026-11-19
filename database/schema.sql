@@ -38,6 +38,8 @@ CREATE TABLE users (
     venue_id INT UNSIGNED NULL,                  -- G7, BR15: Cơ sở được gán cho Staff/Manager
     is_active BOOLEAN NOT NULL DEFAULT TRUE,     -- G7, US-A03: Khóa/Mở khóa tài khoản
     must_change_password BOOLEAN NOT NULL DEFAULT FALSE, -- US-S10: Đổi MK lần đầu với nội bộ
+    avatar_url VARCHAR(255) NULL,                -- Ảnh đại diện trên trang cá nhân
+    can_review BOOLEAN NOT NULL DEFAULT TRUE,    -- Admin khóa quyền đánh giá khi vi phạm tiêu chuẩn cộng đồng
     password_reset_token VARCHAR(255) NULL,      -- US-C03: Đặt lại mật khẩu
     password_reset_expires TIMESTAMP NULL,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -107,6 +109,10 @@ CREATE TABLE bookings (
     total_service_amount INT UNSIGNED NOT NULL DEFAULT 0,
     total_amount INT UNSIGNED GENERATED ALWAYS AS (total_court_amount + total_service_amount) STORED,
     payment_method ENUM('VIETQR', 'CASH') NOT NULL DEFAULT 'VIETQR',
+    -- Số người chơi: giá sân đã gồm INCLUDED_PLAYERS người, người thêm phụ thu (đã cộng vào total_court_amount)
+    player_count TINYINT UNSIGNED NOT NULL DEFAULT 4,
+    extra_player_amount INT UNSIGNED NOT NULL DEFAULT 0,
+    review_skipped BOOLEAN NOT NULL DEFAULT FALSE, -- Khách bấm bỏ qua đánh giá: không nhắc nữa
     
     -- Hai chiều trạng thái độc lập theo Sơ đồ Vòng đời đơn 6.3 (G4)
     payment_status ENUM(
@@ -658,9 +664,11 @@ CREATE TABLE shift_templates (
     name VARCHAR(50) NOT NULL,
     start_time TIME NOT NULL,
     end_time TIME NOT NULL,                       -- Nhỏ hơn giờ bắt đầu: ca qua nửa đêm
+    staff_needed TINYINT UNSIGNED NOT NULL DEFAULT 2, -- Số người cần cho ca: xếp đủ thì không xếp thêm được
     is_active BOOLEAN NOT NULL DEFAULT TRUE,
     CONSTRAINT uq_shift_name UNIQUE (venue_id, name),
     CONSTRAINT chk_shift_times CHECK (start_time <> end_time),
+    CONSTRAINT chk_shift_staff CHECK (staff_needed BETWEEN 1 AND 20),
     CONSTRAINT fk_shift_venue FOREIGN KEY (venue_id) REFERENCES venues(id) ON DELETE RESTRICT
 ) ENGINE=InnoDB;
 
@@ -705,4 +713,81 @@ CREATE TABLE attendance_records (
     CONSTRAINT fk_att_updater FOREIGN KEY (updated_by) REFERENCES users(id) ON DELETE SET NULL,
     INDEX idx_att_user_time (user_id, clock_in),
     INDEX idx_att_venue_time (venue_id, clock_in)
+) ENGINE=InnoDB;
+
+-- ----------------------------------------------------------------------------
+-- 19. THÀNH VIÊN - Sân yêu thích, đánh giá sau buổi chơi, gọi món khi đang chơi
+-- ----------------------------------------------------------------------------
+CREATE TABLE favorite_courts (
+    user_id INT UNSIGNED NOT NULL,
+    court_id INT UNSIGNED NOT NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (user_id, court_id),
+    CONSTRAINT fk_fav_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+    CONSTRAINT fk_fav_court FOREIGN KEY (court_id) REFERENCES courts(id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+-- Mỗi đơn đã chơi xong được đánh giá một lần. Quản lý tạm ẩn chờ Admin xem lại; chỉ Admin ẩn hẳn
+CREATE TABLE reviews (
+    id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    booking_id INT UNSIGNED NOT NULL UNIQUE,
+    venue_id INT UNSIGNED NOT NULL,
+    court_id INT UNSIGNED NOT NULL,
+    customer_id INT UNSIGNED NOT NULL,
+    rating TINYINT UNSIGNED NOT NULL,             -- Đánh giá chung 1-5 sao
+    court_rating TINYINT UNSIGNED NULL,           -- Chất lượng sân (không bắt buộc)
+    service_rating TINYINT UNSIGNED NULL,         -- Phục vụ, dịch vụ (không bắt buộc)
+    comment VARCHAR(500) NULL,
+    status ENUM('VISIBLE', 'PENDING_REVIEW', 'HIDDEN') NOT NULL DEFAULT 'VISIBLE',
+    moderation_reason VARCHAR(255) NULL,
+    moderated_by INT UNSIGNED NULL,
+    moderated_at TIMESTAMP NULL,
+    reply VARCHAR(500) NULL,                      -- Trả lời công khai của cơ sở
+    replied_by INT UNSIGNED NULL,
+    replied_at TIMESTAMP NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT chk_review_rating CHECK (rating BETWEEN 1 AND 5 AND (court_rating IS NULL OR court_rating BETWEEN 1 AND 5) AND (service_rating IS NULL OR service_rating BETWEEN 1 AND 5)),
+    CONSTRAINT fk_review_booking FOREIGN KEY (booking_id) REFERENCES bookings(id) ON DELETE RESTRICT,
+    CONSTRAINT fk_review_venue FOREIGN KEY (venue_id) REFERENCES venues(id) ON DELETE RESTRICT,
+    CONSTRAINT fk_review_court FOREIGN KEY (court_id) REFERENCES courts(id) ON DELETE RESTRICT,
+    CONSTRAINT fk_review_customer FOREIGN KEY (customer_id) REFERENCES users(id) ON DELETE RESTRICT,
+    CONSTRAINT fk_review_moderator FOREIGN KEY (moderated_by) REFERENCES users(id) ON DELETE SET NULL,
+    CONSTRAINT fk_review_replier FOREIGN KEY (replied_by) REFERENCES users(id) ON DELETE SET NULL,
+    INDEX idx_review_venue (venue_id, status, created_at),
+    INDEX idx_review_public (status, rating, created_at)
+) ENGINE=InnoDB;
+
+-- Khách đang chơi gọi nước, thuê vợt từ điện thoại; lễ tân giao ra sân, thu tiền rồi mới thành hóa đơn bán hàng
+CREATE TABLE service_requests (
+    id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    booking_id INT UNSIGNED NOT NULL,
+    venue_id INT UNSIGNED NOT NULL,
+    court_id INT UNSIGNED NOT NULL,
+    customer_id INT UNSIGNED NOT NULL,
+    status ENUM('PENDING', 'DELIVERED', 'REJECTED', 'CANCELLED') NOT NULL DEFAULT 'PENDING',
+    note VARCHAR(200) NULL,
+    total_amount INT UNSIGNED NOT NULL,           -- Tạm tính theo giá lúc gọi; hóa đơn chốt lại giá lúc giao
+    handled_by INT UNSIGNED NULL,
+    handled_at TIMESTAMP NULL,
+    reject_reason VARCHAR(255) NULL,
+    service_order_id INT UNSIGNED NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT fk_sreq_booking FOREIGN KEY (booking_id) REFERENCES bookings(id) ON DELETE RESTRICT,
+    CONSTRAINT fk_sreq_venue FOREIGN KEY (venue_id) REFERENCES venues(id) ON DELETE RESTRICT,
+    CONSTRAINT fk_sreq_court FOREIGN KEY (court_id) REFERENCES courts(id) ON DELETE RESTRICT,
+    CONSTRAINT fk_sreq_customer FOREIGN KEY (customer_id) REFERENCES users(id) ON DELETE RESTRICT,
+    CONSTRAINT fk_sreq_handler FOREIGN KEY (handled_by) REFERENCES users(id) ON DELETE SET NULL,
+    CONSTRAINT fk_sreq_order FOREIGN KEY (service_order_id) REFERENCES service_orders(id) ON DELETE SET NULL,
+    INDEX idx_sreq_venue (venue_id, status, created_at)
+) ENGINE=InnoDB;
+
+CREATE TABLE service_request_items (
+    request_id INT UNSIGNED NOT NULL,
+    service_id INT UNSIGNED NOT NULL,
+    quantity TINYINT UNSIGNED NOT NULL,
+    unit_price INT UNSIGNED NOT NULL,
+    PRIMARY KEY (request_id, service_id),
+    CONSTRAINT chk_sreq_qty CHECK (quantity BETWEEN 1 AND 20),
+    CONSTRAINT fk_sreqi_request FOREIGN KEY (request_id) REFERENCES service_requests(id) ON DELETE CASCADE,
+    CONSTRAINT fk_sreqi_service FOREIGN KEY (service_id) REFERENCES services(id) ON DELETE RESTRICT
 ) ENGINE=InnoDB;

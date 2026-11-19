@@ -13,13 +13,13 @@ export function ServiceThumb({ item, className = 'h-12 w-12' }) {
 
 // Lưới thẻ món có ảnh để bấm thêm vào giỏ + danh sách món trong giỏ có tăng/giảm số lượng.
 // onChange nhận hàm cập nhật (setState) để bấm nhanh nhiều món liên tiếp không ghi đè nhau.
-export default function ServiceCart({ services, cart, onChange }) {
+export default function ServiceCart({ services, cart, onChange, columns = 'grid-cols-2 sm:grid-cols-3' }) {
   const add = (s) => onChange((c) => ({ ...c, [s.id]: (c[s.id] || 0) + 1 }));
   const dec = (id) => onChange((c) => { const next = { ...c, [id]: (c[id] || 0) - 1 }; if (next[id] <= 0) delete next[id]; return next; });
   const lines = services.filter((s) => cart[s.id]);
   return (
     <div className="flex flex-col gap-3">
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+      <div className={`grid gap-3 ${columns}`}>
         {services.map((s) => (
           <button key={s.id} type="button" onClick={() => add(s)} className={`service-tile ${cart[s.id] ? 'service-tile-active' : ''}`}>
             <span className="relative block">

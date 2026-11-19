@@ -19,5 +19,10 @@ router.post('/:code/move', can('booking.move'), bookings.move);
 // Tuần 8: link VietQR cho đơn đang giữ chỗ; lễ tân xác nhận nhận sân
 router.post('/:code/payment-link', can(), onDuty, payments.createLink);
 router.post('/:code/check-in', can('checkin.perform'), onDuty, payments.checkIn);
+// Khách đang chơi gọi nước, thuê vợt từ điện thoại
+const requests = require('../services/serviceRequest.service');
+router.get('/:code/menu', can('service.order_online'), async (req, res) => res.json(await requests.menu(req.user, req.params.code)));
+router.get('/:code/requests', can('service.order_online'), async (req, res) => res.json({ requests: await requests.listForBooking(req.user, req.params.code) }));
+router.post('/:code/requests', can('service.order_online'), async (req, res) => res.status(201).json({ request: await requests.create(req.user, req.params.code, req.body || {}) }));
 
 module.exports = router;

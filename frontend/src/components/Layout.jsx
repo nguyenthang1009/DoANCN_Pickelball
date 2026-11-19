@@ -8,6 +8,7 @@ import { Ball } from './motion';
 import { RouteProgress } from './RouteProgress';
 import { Spinner } from './ui';
 import { DutyBar, DutyProvider } from '../lib/duty';
+import ReviewPrompt from './ReviewPrompt';
 
 function Brand({ to = '/', light = false }) {
   return (
@@ -35,7 +36,15 @@ export function CustomerLayout({ fullBleed = false }) {
             <NavLink to="/" end className={(s) => `hidden sm:inline ${link(s)}`}>Trang chủ</NavLink>
             <NavLink to="/dat-san" className={link}>Đặt sân</NavLink>
             {can('booking.view_own') && <NavLink to="/lich-dat" className={link}>Lịch đặt</NavLink>}
-            {can('invoice.view_own') && <NavLink to="/hoa-don" className={link}>Hóa đơn</NavLink>}
+            {can('invoice.view_own') && <NavLink to="/hoa-don" className={(s) => `hidden sm:inline ${link(s)}`}>Hóa đơn</NavLink>}
+            {user?.role === 'CUSTOMER' && (
+              <NavLink to="/tai-khoan" className={({ isActive }) => `flex items-center gap-2 ${isActive ? 'font-semibold text-slate-900' : 'text-slate-600'}`} aria-label="Trang cá nhân">
+                {user.avatarUrl
+                  ? <img src={user.avatarUrl} alt="" className="h-8 w-8 rounded-full object-cover ring-2 ring-teal-700/20" />
+                  : <span className="flex h-8 w-8 items-center justify-center rounded-full bg-teal-700 text-sm font-semibold text-white" aria-hidden="true">{user.fullName.slice(0, 1)}</span>}
+                <span className="hidden lg:inline">Tài khoản</span>
+              </NavLink>
+            )}
             {user && user.role !== 'CUSTOMER' && <Link to={homeFor(user)} className="text-slate-600">Trang quản lý</Link>}
             {user ? (
               <button type="button" onClick={() => logout().then(() => { notify.info('Đã đăng xuất, hẹn gặp lại trên sân!'); navigate('/'); })} className="text-slate-600 hover:text-slate-900">Đăng xuất</button>
@@ -50,6 +59,7 @@ export function CustomerLayout({ fullBleed = false }) {
           <Outlet />
         </main>
       )}
+      <ReviewPrompt />
     </div>
   );
 }
@@ -60,6 +70,7 @@ const MENU = [
     { to: '/pos', label: 'Đặt tại quầy', icon: 'pos', any: ['pos.create'] },
     { to: '/check-in', label: 'Check-in QR', icon: 'qr', any: ['checkin.perform'] },
     { to: '/ban-dich-vu', label: 'Bán dịch vụ', icon: 'cart', any: ['pos.sell'] },
+    { to: '/don-goi-mon', label: 'Đơn gọi món', icon: 'bell', any: ['pos.sell'] },
     { to: '/don-hom-nay', label: 'Đơn trong ngày', icon: 'list', any: ['booking.view_venue'] },
     { to: '/doanh-thu-ca', label: 'Doanh thu ca', icon: 'clock', any: ['report.shift'] },
     { to: '/hoa-don-co-so', label: 'Hóa đơn', icon: 'invoice', any: ['invoice.view_venue'] },
@@ -70,6 +81,7 @@ const MENU = [
     { to: '/quan-ly/san', label: 'Sân & bảng giá', icon: 'court', any: ['court.manage', 'price.manage'] },
     { to: '/quan-ly/dich-vu', label: 'Dịch vụ', icon: 'drink', any: ['service.manage'] },
     { to: '/quan-ly/hoan-tien', label: 'Hoàn tiền', icon: 'refund', any: ['booking.refund'] },
+    { to: '/quan-ly/danh-gia', label: 'Đánh giá', icon: 'star', any: ['review.manage'] },
     { to: '/ca-lam', label: 'Ca làm & chấm công', icon: 'calendar', any: ['shift.manage'] },
     { to: '/chieu-sang', label: 'Chiếu sáng thông minh', icon: 'bulb', any: ['lighting.view'] },
   ]],
@@ -85,6 +97,7 @@ const MENU = [
     { to: '/quan-tri/phan-quyen', label: 'Phân quyền', icon: 'shield', any: ['role.manage'] },
     { to: '/quan-tri/noi-dung', label: 'Ảnh & nội dung', icon: 'image', any: ['site.manage'] },
     { to: '/quan-tri/tham-so', label: 'Tham số pháp lý', icon: 'scale', any: ['legal.manage'] },
+    { to: '/quan-tri/van-hanh', label: 'Tham số vận hành', icon: 'sliders', any: ['config.manage'] },
     { to: '/quan-tri/nhat-ky', label: 'Nhật ký hoạt động', icon: 'history', any: ['audit.view'] },
   ]],
 ];

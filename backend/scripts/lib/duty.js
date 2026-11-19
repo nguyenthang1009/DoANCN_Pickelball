@@ -13,7 +13,7 @@ async function liveTemplate(base, assignerToken, venueId) {
   const list = (await api(base, `/shifts/templates${query}`, { token: assignerToken })).data?.templates ?? [];
   const found = list.find((t) => t.name === name);
   if (found) return found.id;
-  const created = await api(base, '/shifts/templates', { method: 'POST', token: assignerToken, body: { name, start: `${String(hour).padStart(2, '0')}:00`, end: `${String((hour + 4) % 24).padStart(2, '0')}:00`, venueId } });
+  const created = await api(base, '/shifts/templates', { method: 'POST', token: assignerToken, body: { name, start: `${String(hour).padStart(2, '0')}:00`, end: `${String((hour + 4) % 24).padStart(2, '0')}:00`, venueId, staffNeeded: 6 } });
   if (created.status !== 200) throw new Error(`Không tạo được mẫu ca: ${JSON.stringify(created.data)}`);
   return created.data.templates.find((t) => t.name === name).id;
 }

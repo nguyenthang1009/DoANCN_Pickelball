@@ -28,8 +28,13 @@ const ACTIONS = {
   SYNC_ATTENDANCE: ['Tính lương từ chấm công', 'slate', 'money'], APPROVE_PAYROLL: ['Duyệt bảng lương', 'teal', 'money'], PAY_PAYROLL: ['Chi trả lương', 'teal', 'money'],
   ADD_LEGAL_PARAMETER: ['Đổi tham số pháp lý', 'amber', 'money'], UPDATE_SITE_SETTINGS: ['Sửa thông tin website', 'slate', 'catalog'],
   REPLACE_SITE_IMAGE: ['Đổi ảnh website', 'slate', 'catalog'], RESET_SITE_IMAGE: ['Khôi phục ảnh website', 'slate', 'catalog'],
+  UPDATE_CONFIG: ['Đổi tham số vận hành', 'amber', 'money'],
+  DELIVER_ONLINE_ORDER: ['Giao món khách gọi', 'teal', 'booking'], REJECT_ONLINE_ORDER: ['Từ chối món khách gọi', 'amber', 'booking'],
+  REVIEW_REPLY: ['Trả lời đánh giá', 'slate', 'review'], REVIEW_REPLY_REMOVE: ['Gỡ trả lời đánh giá', 'slate', 'review'],
+  REVIEW_HIDE_TEMP: ['Tạm ẩn đánh giá', 'amber', 'review'], REVIEW_HIDE: ['Ẩn đánh giá', 'red', 'review'], REVIEW_RESTORE: ['Hiện lại đánh giá', 'green', 'review'],
+  LOCK_REVIEW_RIGHT: ['Khóa quyền đánh giá', 'red', 'review'], UNLOCK_REVIEW_RIGHT: ['Mở quyền đánh giá', 'green', 'review'],
 };
-const GROUPS = [['', 'Mọi thao tác'], ['booking', 'Đặt sân, hủy, hoàn tiền'], ['shift', 'Ca làm, chấm công'], ['account', 'Tài khoản, phân quyền'], ['catalog', 'Sân, giá, dịch vụ'], ['money', 'Lương, tham số']];
+const GROUPS = [['', 'Mọi thao tác'], ['booking', 'Đặt sân, hủy, hoàn tiền'], ['shift', 'Ca làm, chấm công'], ['account', 'Tài khoản, phân quyền'], ['catalog', 'Sân, giá, dịch vụ'], ['money', 'Lương, tham số'], ['review', 'Đánh giá của khách']];
 const ROLE = { ADMIN: 'Admin', MANAGER: 'Quản lý', STAFF: 'Lễ tân' };
 const SEVERITY = { high: ['red', 'Cao'], medium: ['amber', 'Trung bình'], low: ['slate', 'Thấp'] };
 const FIELD = {

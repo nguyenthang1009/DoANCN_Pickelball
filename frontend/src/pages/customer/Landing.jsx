@@ -5,6 +5,7 @@ import { useSite } from '../../lib/site';
 import { addDays, dayMonth, todayVN, vnd, weekdayShort } from '../../lib/format';
 import HeroSlider from '../../components/HeroSlider';
 import { Ball, CountUp, Reveal } from '../../components/motion';
+import ReviewSlider from '../../components/ReviewSlider';
 import { Button, Select } from '../../components/ui';
 
 const SLIDES = [
@@ -296,6 +297,11 @@ export default function Landing() {
             </div>
           </Reveal>
         </div>
+      </Section>
+
+      <Section id="danh-gia" eyebrow="Khách nói gì" title="Đánh giá thật từ người đã chơi">
+        <ReviewSlider />
+        <p className="mt-4 text-xs text-slate-500">Chỉ khách đã nhận sân và chơi xong mới đánh giá được, mỗi buổi chơi một lần.</p>
       </Section>
 
       <Section id="hoi-dap" eyebrow="Câu hỏi thường gặp" title="Trước khi đặt sân" className="bg-white">
