@@ -6,6 +6,9 @@ import { FeedbackProvider } from './lib/feedback';
 import { SiteProvider } from './lib/site';
 import App from './App';
 import './index.css';
+import { installGlassHover } from './lib/glass';
+
+installGlassHover();
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>

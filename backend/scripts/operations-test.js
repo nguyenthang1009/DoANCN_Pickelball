@@ -155,7 +155,7 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR
   const nowMin = vnNow().getUTCHours() * 60 + vnNow().getUTCMinutes();
   const f = Math.floor(nowMin / 30) * 30;
   const hm = (m) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}:00`;
-  if (f + 60 > 24 * 60) {
+  if (f + 60 >= 24 * 60) {
     console.log('Bỏ qua phần khách đang chơi vì gần nửa đêm');
   } else {
     const [slotRows] = await db.query('SELECT id FROM booking_slots WHERE booking_id = (SELECT id FROM bookings WHERE booking_code = ?) ORDER BY start_time', [live.data.booking.bookingCode]);

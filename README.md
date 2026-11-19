@@ -258,7 +258,7 @@ Khi triển khai thật: chạy sau HTTPS, đặt `NODE_ENV=production` (bật c
 
 ## Kiểm thử
 
-Trong `backend/postman/` có ba collection: `pickleball-auth-rbac` (tuần 4), `pickleball-venues-pricing` (tuần 5), `pickleball-booking-pos` (tuần 6–9). Import vào Postman và chọn Run collection, hoặc chạy bằng Newman khi server đang chạy:
+Trong `backend/postman/` có bốn collection: `pickleball-auth-rbac` (tuần 4), `pickleball-venues-pricing` (tuần 5), `pickleball-booking-pos` (tuần 6–9), `pickleball-operations-member` (kiểm soát thao tác, ca trực, số người chơi, tham số vận hành, trang cá nhân, đánh giá, gọi món, xóa khung giá, nhật ký). Bộ thứ tư tự cho lễ tân vào ca; các kịch bản bấm đồng thời và kịch bản cần dời giờ trong CSDL nằm ở `scripts/operations-test.js` và `scripts/member-test.js`. Import vào Postman và chọn Run collection, hoặc chạy bằng Newman khi server đang chạy:
 
 ```bash
 npx newman run backend/postman/pickleball-booking-pos.postman_collection.json

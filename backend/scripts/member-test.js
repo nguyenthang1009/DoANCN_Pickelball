@@ -170,7 +170,7 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR
   const playing = await paidBooking(customer, { courtId: 3, date: vnDate(7), start: '08:00', end: '09:00' });
   const nowMin = vnNow().getUTCHours() * 60 + vnNow().getUTCMinutes();
   const startMin = Math.floor(nowMin / 30) * 30;
-  if (startMin + 60 > 24 * 60) {
+  if (startMin + 60 >= 24 * 60) {
     console.log('Bỏ qua phần gọi món vì gần nửa đêm');
   } else {
     expectError('Chưa nhận sân thì chưa gọi món được', await call(`/bookings/${playing.bookingCode}/requests`, { method: 'POST', token: customer, body: { items: [{ serviceId: 1, quantity: 1 }] } }), 409, 'NOT_PLAYING');

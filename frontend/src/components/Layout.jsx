@@ -25,31 +25,31 @@ export function CustomerLayout({ fullBleed = false }) {
   const { notify } = useFeedback();
   const navigate = useNavigate();
   const { pathname } = useLocation();
-  const link = ({ isActive }) => `nav-link ${isActive ? 'font-semibold text-slate-900' : 'text-slate-600'}`;
+  const link = ({ isActive }) => `nav-link ${isActive ? 'active font-semibold text-slate-900' : 'text-slate-600'}`;
   return (
     <div className="min-h-screen">
       <RouteProgress />
       <header className="sticky top-0 z-20 border-b border-slate-200 bg-white/90 backdrop-blur">
         <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 lg:px-8">
           <Brand />
-          <nav className="flex items-center gap-4 text-sm sm:gap-5">
+          <nav className="flex items-center gap-0.5 text-sm sm:gap-1">
             <NavLink to="/" end className={(s) => `hidden sm:inline ${link(s)}`}>Trang chủ</NavLink>
             <NavLink to="/dat-san" className={link}>Đặt sân</NavLink>
             {can('booking.view_own') && <NavLink to="/lich-dat" className={link}>Lịch đặt</NavLink>}
             {can('invoice.view_own') && <NavLink to="/hoa-don" className={(s) => `hidden sm:inline ${link(s)}`}>Hóa đơn</NavLink>}
             {user?.role === 'CUSTOMER' && (
-              <NavLink to="/tai-khoan" className={({ isActive }) => `flex items-center gap-2 ${isActive ? 'font-semibold text-slate-900' : 'text-slate-600'}`} aria-label="Trang cá nhân">
+              <NavLink to="/tai-khoan" className={({ isActive }) => `nav-link !py-1 !pl-1 ${isActive ? 'active font-semibold text-slate-900' : 'text-slate-600'}`} aria-label="Trang cá nhân">
                 {user.avatarUrl
                   ? <img src={user.avatarUrl} alt="" className="h-8 w-8 rounded-full object-cover ring-2 ring-teal-700/20" />
                   : <span className="flex h-8 w-8 items-center justify-center rounded-full bg-teal-700 text-sm font-semibold text-white" aria-hidden="true">{user.fullName.slice(0, 1)}</span>}
                 <span className="hidden lg:inline">Tài khoản</span>
               </NavLink>
             )}
-            {user && user.role !== 'CUSTOMER' && <Link to={homeFor(user)} className="text-slate-600">Trang quản lý</Link>}
+            {user && user.role !== 'CUSTOMER' && <Link to={homeFor(user)} className="nav-link text-slate-600">Trang quản lý</Link>}
             {user ? (
-              <button type="button" onClick={() => logout().then(() => { notify.info('Đã đăng xuất, hẹn gặp lại trên sân!'); navigate('/'); })} className="text-slate-600 hover:text-slate-900">Đăng xuất</button>
+              <button type="button" onClick={() => logout().then(() => { notify.info('Đã đăng xuất, hẹn gặp lại trên sân!'); navigate('/'); })} className="nav-link text-slate-600">Đăng xuất</button>
             ) : (
-              <Link to="/dang-nhap" className="rounded-lg bg-teal-700 px-4 py-2 font-semibold text-white transition hover:-translate-y-px hover:bg-teal-800">Đăng nhập</Link>
+              <Link to="/dang-nhap" className="nav-cta ml-2 rounded-full bg-teal-700 px-4 py-2 font-semibold text-white hover:-translate-y-px hover:bg-teal-800">Đăng nhập</Link>
             )}
           </nav>
         </div>

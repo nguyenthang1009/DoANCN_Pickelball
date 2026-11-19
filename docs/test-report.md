@@ -11,6 +11,7 @@ Toàn bộ bộ kiểm thử tự động đạt trên một CSDL tạo mới t�
 | `postman/pickleball-auth-rbac` | Tuần 4: đăng ký, đăng nhập, JWT, `verifyToken`, `authorize`, đổi mật khẩu lần đầu | 27 request · 28 assertion | Đạt hết |
 | `postman/pickleball-venues-pricing` | Tuần 5: cơ sở, sân con, bảng giá động, báo giá, dịch vụ, bảo trì | 54 request · 66 assertion | Đạt hết |
 | `postman/pickleball-booking-pos` | Tuần 6–9: lịch trống, giữ chỗ, thanh toán, check-in, hủy/hoàn tiền, POS, báo cáo, quản trị tài khoản | 64 request · 86 assertion | Đạt hết |
+| `postman/pickleball-operations-member` | Admin chỉ giám sát, chỉ thao tác khi đang trong ca, số người cần cho ca, số người chơi và phụ thu, tham số vận hành, trang cá nhân, sân yêu thích, đánh giá và kiểm duyệt, gọi món, chặn thao tác ảnh hưởng đơn đã đặt, xóa khung giá, nhật ký | 81 request · 156 assertion | Đạt hết |
 | `scripts/race-test.js` | Tuần 7: 20 khách cùng giữ một khung; khung chồng lấn 30 phút | 2 vòng | Mỗi vòng đúng 1 đơn thắng, 19 nhận `409 SLOT_TAKEN` |
 | `scripts/payment-test.js` | Tuần 8: webhook PayOS và check-in QR | 20 kịch bản | Đạt hết |
 | Kiểm thử giao diện theo vai trò | Tuần 6–9: trình duyệt thật, 4 vai trò | 30 thao tác | Đạt sau khi sửa 5 lỗi (mục 4) |
@@ -332,6 +333,8 @@ Lỗi phát hiện và đã sửa:
 | Chưa có chỗ quy định ca cần mấy người, hai người xếp cùng lúc có thể xếp dư | Rà soát nghiệp vụ | Thêm số người cần cho mẫu ca, khóa theo mẫu ca khi xếp |
 | Món trong đơn gọi hiện biểu tượng giỏ hàng thay vì hình theo loại | Thử giao diện | Trả về loại món |
 | Lưới món ở trang vé quá chật (3 cột trong thẻ hẹp) | Thử giao diện | 2 cột ở trang vé |
+
+Bộ Postman `pickleball-operations-member` (81 request, 156 assertion) đạt hết trên CSDL vừa khởi tạo, chạy cùng toàn bộ bộ kiểm thử (Postman 28 + 66 + 86 + 156). Phần gọi món khi đang chơi trong `member-test.js` và phần khách đang chơi trong `operations-test.js` tạo đơn kéo dài tới 1 giờ sau giờ hiện tại, nên tự bỏ qua khi chạy sau 23 giờ (không có khung giờ hợp lệ trước nửa đêm); chạy trước 23 giờ thì đủ 76 và 63 kiểm tra.
 
 ## 12. Chưa kiểm thử được
 

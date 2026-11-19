@@ -317,22 +317,33 @@ html {
 
 .staff-link {
   position: relative;
+  isolation: isolate;
+  overflow: hidden;
   display: flex;
   align-items: center;
   gap: 0.75rem;
   margin-top: 2px;
-  border-radius: 0.625rem;
+  border: 1px solid transparent;
+  border-radius: 0.75rem;
   padding: 0.5rem 0.75rem;
   font-size: 0.875rem;
   color: #cbd5e1;
-  transition: background 0.2s, color 0.2s, transform 0.2s;
+  transition: background 0.2s, color 0.2s, transform 0.2s, border-color 0.2s, box-shadow 0.25s, text-shadow 0.2s;
 }
 
-.staff-link:hover {
+/* Menu nội bộ: kính mờ tối, viền xanh chuối, chữ và biểu tượng sáng lên */
+.staff-link:hover, .staff-link:focus-visible {
   background: rgb(255 255 255 / 0.07);
+  border-color: rgb(190 242 100 / 0.3);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.08), 0 10px 24px -14px rgb(190 242 100 / 0.6);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
   color: #fff;
+  text-shadow: 0 0 12px rgb(190 242 100 / 0.55);
   transform: translateX(2px);
+  outline: none;
 }
+.staff-link:hover svg, .staff-link:focus-visible svg { color: #d9f99d; filter: drop-shadow(0 0 6px rgb(190 242 100 / 0.7)); }
 
 .staff-link-active {
   background: linear-gradient(90deg, rgb(190 242 100 / 0.2), rgb(190 242 100 / 0.04));
@@ -369,8 +380,12 @@ html {
   transition: background 0.2s;
 }
 
-.staff-action:hover {
-  background: rgb(255 255 255 / 0.14);
+.staff-action:hover, .staff-action:focus-visible {
+  background: rgb(255 255 255 / 0.12);
+  box-shadow: inset 0 0 0 1px rgb(190 242 100 / 0.35), 0 8px 18px -12px rgb(190 242 100 / 0.6);
+  color: #fff;
+  text-shadow: 0 0 10px rgb(190 242 100 / 0.5);
+  outline: none;
 }
 
 .page-hero {
@@ -453,25 +468,37 @@ main table tbody tr:hover {
   background: rgb(240 253 250 / 0.7);
 }
 
+/* Thanh điều hướng của khách: rê chuột thì chữ sáng lên, hiện viên kính mờ bo tròn có viền và quầng sáng chạy theo con trỏ */
 .nav-link {
   position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  border: 1px solid transparent;
+  border-radius: 9999px;
+  padding: 0.375rem 0.85rem;
+  transition: color 0.2s, background-color 0.2s, border-color 0.2s, box-shadow 0.25s, text-shadow 0.2s, transform 0.2s;
 }
+.nav-link:hover, .nav-link:focus-visible {
+  color: #0f766e;
+  background: rgb(255 255 255 / 0.55);
+  border-color: rgb(15 118 110 / 0.35);
+  box-shadow: 0 8px 22px -10px rgb(15 118 110 / 0.55), inset 0 1px 0 rgb(255 255 255 / 0.9);
+  -webkit-backdrop-filter: blur(10px) saturate(1.4);
+  backdrop-filter: blur(10px) saturate(1.4);
+  text-shadow: 0 0 14px rgb(20 184 166 / 0.55);
+  transform: translateY(-1px);
+  outline: none;
+}
+.nav-link.active {
+  color: #0f172a;
+  background: rgb(15 118 110 / 0.07);
+  border-color: rgb(15 118 110 / 0.18);
+}
+.nav-link.active:hover { color: #0f766e; }
 
-.nav-link::after {
-  content: "";
-  position: absolute;
-  inset: auto 0 -6px;
-  height: 2px;
-  background: #0f766e;
-  transform: scaleX(0);
-  transform-origin: left;
-  transition: transform 0.2s;
-}
-
-.nav-link:hover::after,
-.nav-link.active::after {
-  transform: scaleX(1);
-}
 
 /* Thanh tải trên cùng */
 .route-bar {
@@ -638,3 +665,31 @@ main table tbody tr:hover {
 .order-new { animation: order-flash 1.2s ease-in-out 3; }
 @keyframes order-flash { 0%, 100% { box-shadow: 0 0 0 0 rgba(15, 118, 110, 0); } 50% { box-shadow: 0 0 0 4px rgba(15, 118, 110, 0.35); } }
 @media (prefers-reduced-motion: reduce) { .order-new { animation: none; } }
+
+/* Quầng sáng chạy theo con trỏ bên trong các mục điều hướng (vị trí --mx, --my do lib/glass.js cập nhật) */
+.nav-link::after, .staff-link::after, .staff-action::after, .nav-cta::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.25s;
+  background: radial-gradient(120px circle at var(--mx, 50%) var(--my, 50%), rgb(45 212 191 / 0.28), transparent 70%);
+}
+.staff-link::after, .staff-action::after { background: radial-gradient(140px circle at var(--mx, 50%) var(--my, 50%), rgb(190 242 100 / 0.22), transparent 70%); }
+.nav-cta::after { background: radial-gradient(90px circle at var(--mx, 50%) var(--my, 50%), rgb(255 255 255 / 0.35), transparent 70%); }
+.staff-action, .nav-cta { position: relative; isolation: isolate; overflow: hidden; }
+@media (hover: hover) {
+  .nav-link:hover::after, .staff-link:hover::after, .staff-action:hover::after, .nav-cta:hover::after { opacity: 1; }
+}
+
+/* Nút Đăng nhập trên thanh trên cùng: viền sáng và bóng phát quang khi rê chuột */
+.nav-cta { transition: transform 0.2s, box-shadow 0.25s, background-color 0.2s; }
+.nav-cta:hover, .nav-cta:focus-visible { box-shadow: 0 0 0 3px rgb(190 242 100 / 0.45), 0 12px 24px -10px rgb(15 118 110 / 0.7); text-shadow: 0 0 10px rgb(255 255 255 / 0.6); outline: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  .nav-link, .nav-link:hover, .staff-link, .staff-link:hover, .nav-cta, .nav-cta:hover { transition: none; transform: none; }
+  .nav-link::after, .staff-link::after, .staff-action::after, .nav-cta::after { display: none; }
+}
