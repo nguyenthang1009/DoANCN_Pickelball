@@ -114,16 +114,20 @@ async function issueForBooking(conn, bookingId, actorId) {
 }
 
 // Bán lẻ tại quầy, không kèm đơn sân
-async function issueForServiceOrder(conn, order, actorId) {
+// buyer: khách có tài khoản (món gọi từ điện thoại) thì hóa đơn ghi đúng tên, số điện thoại và hiện trong "Hóa đơn của tôi"
+async function issueForServiceOrder(conn, order, actorId, buyer = null) {
   const rateBp = await legal.vatRateOn(nowInVietnam().date, conn);
   const lines = await serviceLines(conn, 'o.id = ?', [order.id], rateBp);
   return insertInvoice(conn, {
-    type: 'SALE', venueId: order.venueId, serviceOrderId: order.id, buyerName: 'Khách lẻ', paymentMethod: order.paymentMethod === 'VIETQR' ? 'VIETQR' : 'CASH', rateBp,
+    type: 'SALE', venueId: order.venueId, serviceOrderId: order.id, customerId: buyer?.customerId ?? null, buyerName: buyer?.name || 'Khách lẻ',
+    buyerPhone: buyer?.phone ?? null, paymentMethod: order.paymentMethod === 'VIETQR' ? 'VIETQR' : 'CASH', rateBp,
   }, lines, actorId);
 }
 
 // Hoàn tiền: phát hành hóa đơn điều chỉnh giảm toàn bộ, giữ đúng thuế suất của hóa đơn gốc
-async function issueCredit(conn, booking, actorId) {
+// amount: số tiền hoàn theo chính sách hủy (bỏ trống = hoàn đủ). Hoàn một phần thì dịch vụ hoàn đủ, tiền sân hoàn phần còn lại;
+// phần giữ lại (phí hủy) vẫn nằm trong hóa đơn bán ban đầu nên vẫn là doanh thu
+async function issueCredit(conn, booking, actorId, amount = null) {
   const [sale] = await conn.query("SELECT * FROM invoices WHERE booking_id = ? AND invoice_type = 'SALE'", [booking.id]);
   if (!sale[0]) {
     // Tiền về trễ khi ô đã có người: chưa từng bán nên chỉ trả lại khoản đang giữ hộ khách
@@ -135,6 +139,26 @@ async function issueCredit(conn, booking, actorId) {
   }
   const original = sale[0];
   const [lines] = await conn.query('SELECT * FROM invoice_lines WHERE invoice_id = ? ORDER BY id', [original.id]);
+  const refund = amount === null || amount === undefined ? Number(original.total) : Number(amount);
+  if (refund <= 0) return null;
+  if (refund < Number(original.total)) {
+    const serviceLines = lines.filter((l) => l.revenue_account === SERVICE_REVENUE);
+    const courtLines = lines.filter((l) => l.revenue_account !== SERVICE_REVENUE);
+    const serviceTotal = serviceLines.reduce((s, l) => s + Number(l.gross_amount), 0);
+    const courtGross = courtLines.reduce((s, l) => s + Number(l.gross_amount), 0);
+    const courtRefund = refund - serviceTotal;
+    const partial = [
+      ...(courtRefund > 0 ? [{
+        description: `Hoàn ${Math.round((courtRefund / courtGross) * 100)}% tiền sân theo chính sách hủy (giữ lại ${(courtGross - courtRefund).toLocaleString('vi-VN')}đ phí hủy): ${courtLines[0].description}`.slice(0, 255),
+        quantity: 1, unit: 'Lượt', gross: courtRefund, ...splitVat(courtRefund, original.vat_rate_bp), account: COURT_REVENUE,
+      }] : []),
+      ...serviceLines.map((l) => ({ description: `Hoàn: ${l.description}`, quantity: l.quantity, unit: l.unit, gross: l.gross_amount, net: l.net_amount, vat: l.vat_amount, account: l.revenue_account })),
+    ];
+    return insertInvoice(conn, {
+      type: 'CREDIT', originalId: original.id, venueId: original.venue_id, bookingId: booking.id, customerId: original.customer_id, buyerName: original.buyer_name,
+      buyerPhone: original.buyer_phone, paymentMethod: original.payment_method, rateBp: original.vat_rate_bp,
+    }, partial, actorId);
+  }
   return insertInvoice(conn, {
     type: 'CREDIT', originalId: original.id, venueId: original.venue_id, bookingId: booking.id, customerId: original.customer_id, buyerName: original.buyer_name,
     buyerPhone: original.buyer_phone, paymentMethod: original.payment_method, rateBp: original.vat_rate_bp,

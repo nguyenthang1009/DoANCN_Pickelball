@@ -693,3 +693,19 @@ main table tbody tr:hover {
   .nav-link, .nav-link:hover, .staff-link, .staff-link:hover, .nav-cta, .nav-cta:hover { transition: none; transform: none; }
   .nav-link::after, .staff-link::after, .staff-action::after, .nav-cta::after { display: none; }
 }
+
+/* Mục điều hướng không bị bẻ đôi chữ */
+.nav-link { white-space: nowrap; }
+
+/* Menu thả xuống trên điện thoại */
+.mobile-menu { animation: menu-drop 0.22s ease-out both; }
+.mobile-menu-link { display: block; border-radius: 0.75rem; padding: 0.75rem 0.85rem; font-weight: 500; color: #334155; transition: background 0.15s, color 0.15s; }
+.mobile-menu-link:hover, .mobile-menu-link:focus-visible { background: rgb(15 118 110 / 0.08); color: #0f766e; outline: none; }
+.mobile-menu-link-active { background: rgb(15 118 110 / 0.1); color: #0f766e; font-weight: 600; }
+@keyframes menu-drop { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
+
+/* Nút nổi gọi món khi đang chơi */
+.order-fab { animation: prompt-in 0.45s cubic-bezier(0.2, 0.9, 0.3, 1.2) both; box-shadow: 0 14px 30px -12px rgb(15 118 110 / 0.75); }
+.order-fab::before { content: ''; position: absolute; inset: -4px; border-radius: 9999px; border: 2px solid rgb(190 242 100 / 0.7); animation: fab-ring 2.2s ease-out infinite; pointer-events: none; }
+@keyframes fab-ring { 0% { opacity: 0.9; transform: scale(0.96); } 100% { opacity: 0; transform: scale(1.12); } }
+@media (prefers-reduced-motion: reduce) { .mobile-menu, .order-fab { animation: none; } .order-fab::before { display: none; } }

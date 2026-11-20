@@ -28,16 +28,26 @@ export default function MyAttendance() {
   }, []);
 
   async function punch(kind) {
+    let body = {};
     if (kind === 'out') {
-      const ok = await confirm({ title: 'Ra ca?', message: `Bạn đã làm ${duration(elapsedFrom(data.open.clockIn, now))}. Sau khi ra ca, muốn sửa giờ phải nhờ quản lý.`, confirmText: 'Ra ca' });
-      if (!ok) return;
+      // Kết ca đếm mù: nhân viên nhập số tiền mặt đang giữ mà không thấy số hệ thống ghi, sau đó mới biết có lệch không
+      const counted = await confirm({
+        title: 'Kết ca, đếm tiền mặt',
+        message: `Bạn đã làm ${duration(elapsedFrom(data.open.clockIn, now))}. Đếm tiền mặt đã thu trong ca rồi nhập số. Không thu tiền mặt thì nhập 0. Sau khi ra ca, muốn sửa giờ phải nhờ quản lý.`,
+        confirmText: 'Ra ca',
+        input: { label: 'Tiền mặt đang giữ (đ)', type: 'text', inputMode: 'numeric', placeholder: 'VD: 350000', validate: (v) => (/^\d[\d.,\s]*$/.test(v) ? '' : 'Chỉ nhập số tiền') },
+      });
+      if (counted === false || counted === null || counted === undefined) return;
+      body = { cashCounted: Number(String(counted).replace(/[^\d]/g, '')) };
     }
     setBusy(true);
     try {
-      const d = await api(`/shifts/me/clock-${kind}`, { method: 'POST', body: {} });
+      const d = await api(`/shifts/me/clock-${kind}`, { method: 'POST', body });
       setData(d);
       duty.refresh();
-      notify.success(kind === 'in' ? `Đã vào ca lúc ${clock(d.open.clockIn)}. Các thao tác tại quầy đã mở.` : 'Đã ra ca. Các thao tác tại quầy đã khóa.');
+      if (kind === 'in') notify.success(`Đã vào ca lúc ${clock(d.open.clockIn)}. Các thao tác tại quầy đã mở.`);
+      else if (d.cash && d.cash.diff !== 0) notify.warning(`Đã ra ca. Tiền mặt ${d.cash.diff > 0 ? 'thừa' : 'thiếu'} ${Math.abs(d.cash.diff).toLocaleString('vi-VN')}đ so với hệ thống (${d.cash.expected.toLocaleString('vi-VN')}đ). Quản lý sẽ đối chiếu.`);
+      else notify.success('Đã ra ca, tiền mặt khớp. Các thao tác tại quầy đã khóa.');
     } catch (e) { (e.code === 'NO_ASSIGNED_SHIFT' ? notify.warning : notify.error)(e.message); load(); } finally { setBusy(false); }
   }
 

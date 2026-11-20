@@ -9,6 +9,7 @@ import { RouteProgress } from './RouteProgress';
 import { Spinner } from './ui';
 import { DutyBar, DutyProvider } from '../lib/duty';
 import ReviewPrompt from './ReviewPrompt';
+import { PlayingProvider, usePlaying } from '../lib/playing';
 
 function Brand({ to = '/', light = false }) {
   return (
@@ -20,46 +21,104 @@ function Brand({ to = '/', light = false }) {
 }
 
 // Khung trang dành cho khách: thanh trên + nội dung. fullBleed cho trang chủ dùng hết bề ngang.
-export function CustomerLayout({ fullBleed = false }) {
+export function CustomerLayout(props) {
+  return <PlayingProvider><CustomerShell {...props} /></PlayingProvider>;
+}
+
+function Avatar({ user, size = 'h-8 w-8' }) {
+  return user.avatarUrl
+    ? <img src={user.avatarUrl} alt="" className={`${size} rounded-full object-cover ring-2 ring-teal-700/20`} />
+    : <span className={`${size} flex shrink-0 items-center justify-center rounded-full bg-teal-700 text-sm font-semibold text-white`} aria-hidden="true">{user.fullName.slice(0, 1)}</span>;
+}
+
+// Nút nổi "Gọi món" khi khách đang chơi: bấm một lần là tới thực đơn, không phải vào vé
+function OrderFab({ playing }) {
+  const { pathname } = useLocation();
+  // Trang đặt sân, thanh toán có thanh tạm tính ở đáy màn hình: không che nút giữ chỗ; thanh trên cùng vẫn có nút Gọi món
+  if (!playing || pathname === '/goi-mon' || pathname === '/dat-san' || pathname.startsWith('/thanh-toan')) return null;
+  return (
+    <Link to="/goi-mon" className="order-fab fixed bottom-5 right-4 z-30 flex items-center gap-2 rounded-full bg-teal-700 py-3 pl-4 pr-5 font-semibold text-white shadow-xl">
+      <Icon name="drink" className="h-5 w-5" />
+      <span className="flex flex-col leading-tight">
+        <span>Gọi nước, vợt</span>
+        <span className="text-[11px] font-normal text-teal-50">{playing.courtName.replace(/\s*\(.*\)/, '')} · tới {playing.endTime}</span>
+      </span>
+      {playing.pendingRequests > 0 && <span className="ml-1 flex h-6 min-w-6 items-center justify-center rounded-full bg-lime-300 px-1.5 text-xs font-bold text-slate-900" aria-label={`${playing.pendingRequests} đơn đang chờ giao`}>{playing.pendingRequests}</span>}
+    </Link>
+  );
+}
+
+function CustomerShell({ fullBleed = false }) {
   const { user, logout, can } = useAuth();
   const { notify } = useFeedback();
+  const { playing } = usePlaying();
   const navigate = useNavigate();
   const { pathname } = useLocation();
+  const [menuOpen, setMenuOpen] = useState(false);
+  useEffect(() => setMenuOpen(false), [pathname]);
   const link = ({ isActive }) => `nav-link ${isActive ? 'active font-semibold text-slate-900' : 'text-slate-600'}`;
+  const doLogout = () => logout().then(() => { notify.info('Đã đăng xuất, hẹn gặp lại trên sân!'); navigate('/'); });
+  // Cùng một danh sách mục cho thanh ngang (máy tính) và menu thả xuống (điện thoại)
+  const items = [
+    ['/', 'Trang chủ', true],
+    ['/dat-san', 'Đặt sân', true],
+    ...(playing ? [['/goi-mon', 'Gọi món', true]] : []),
+    ...(can('booking.view_own') ? [['/lich-dat', 'Lịch đặt', true]] : []),
+    ...(can('invoice.view_own') ? [['/hoa-don', 'Hóa đơn', true]] : []),
+  ];
   return (
     <div className="min-h-screen">
       <RouteProgress />
-      <header className="sticky top-0 z-20 border-b border-slate-200 bg-white/90 backdrop-blur">
-        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 lg:px-8">
+      <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/90 backdrop-blur">
+        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-2 px-4 lg:px-8">
           <Brand />
-          <nav className="flex items-center gap-0.5 text-sm sm:gap-1">
-            <NavLink to="/" end className={(s) => `hidden sm:inline ${link(s)}`}>Trang chủ</NavLink>
-            <NavLink to="/dat-san" className={link}>Đặt sân</NavLink>
-            {can('booking.view_own') && <NavLink to="/lich-dat" className={link}>Lịch đặt</NavLink>}
-            {can('invoice.view_own') && <NavLink to="/hoa-don" className={(s) => `hidden sm:inline ${link(s)}`}>Hóa đơn</NavLink>}
+          <nav className="hidden items-center gap-1 text-sm md:flex" aria-label="Điều hướng chính">
+            {items.map(([to, label]) => (
+              <NavLink key={to} to={to} end={to === '/'} className={link}>
+                {to === '/goi-mon' && <span className="h-2 w-2 rounded-full bg-lime-500 shadow-[0_0_8px_#84cc16]" aria-hidden="true" />}{label}
+              </NavLink>
+            ))}
             {user?.role === 'CUSTOMER' && (
               <NavLink to="/tai-khoan" className={({ isActive }) => `nav-link !py-1 !pl-1 ${isActive ? 'active font-semibold text-slate-900' : 'text-slate-600'}`} aria-label="Trang cá nhân">
-                {user.avatarUrl
-                  ? <img src={user.avatarUrl} alt="" className="h-8 w-8 rounded-full object-cover ring-2 ring-teal-700/20" />
-                  : <span className="flex h-8 w-8 items-center justify-center rounded-full bg-teal-700 text-sm font-semibold text-white" aria-hidden="true">{user.fullName.slice(0, 1)}</span>}
-                <span className="hidden lg:inline">Tài khoản</span>
+                <Avatar user={user} /><span className="hidden lg:inline">Tài khoản</span>
               </NavLink>
             )}
             {user && user.role !== 'CUSTOMER' && <Link to={homeFor(user)} className="nav-link text-slate-600">Trang quản lý</Link>}
-            {user ? (
-              <button type="button" onClick={() => logout().then(() => { notify.info('Đã đăng xuất, hẹn gặp lại trên sân!'); navigate('/'); })} className="nav-link text-slate-600">Đăng xuất</button>
-            ) : (
-              <Link to="/dang-nhap" className="nav-cta ml-2 rounded-full bg-teal-700 px-4 py-2 font-semibold text-white hover:-translate-y-px hover:bg-teal-800">Đăng nhập</Link>
-            )}
+            {user
+              ? <button type="button" onClick={doLogout} className="nav-link text-slate-600">Đăng xuất</button>
+              : <Link to="/dang-nhap" className="nav-cta ml-2 rounded-full bg-teal-700 px-4 py-2 font-semibold text-white hover:-translate-y-px hover:bg-teal-800">Đăng nhập</Link>}
           </nav>
+          {/* Điện thoại: chỉ giữ việc hay làm nhất trên thanh, phần còn lại trong menu */}
+          <div className="flex items-center gap-1 md:hidden">
+            {playing
+              ? <Link to="/goi-mon" className="nav-cta rounded-full bg-lime-300 px-3 py-1.5 text-sm font-semibold text-slate-900">Gọi món</Link>
+              : <Link to="/dat-san" className="nav-cta rounded-full bg-teal-700 px-3 py-1.5 text-sm font-semibold text-white">Đặt sân</Link>}
+            {user?.role === 'CUSTOMER' && <Link to="/tai-khoan" className="p-1" aria-label="Trang cá nhân"><Avatar user={user} /></Link>}
+            <button type="button" onClick={() => setMenuOpen((v) => !v)} className="nav-link !px-2.5 text-slate-700" aria-expanded={menuOpen} aria-controls="customer-menu" aria-label={menuOpen ? 'Đóng menu' : 'Mở menu'}>
+              <Icon name={menuOpen ? 'close' : 'menu'} />
+            </button>
+          </div>
         </div>
+        {menuOpen && (
+          <nav id="customer-menu" className="mobile-menu border-t border-slate-200 bg-white/95 px-4 pb-4 pt-2 backdrop-blur md:hidden" aria-label="Menu">
+            {items.map(([to, label]) => (
+              <NavLink key={to} to={to} end={to === '/'} className={({ isActive }) => `mobile-menu-link ${isActive ? 'mobile-menu-link-active' : ''}`}>{label}</NavLink>
+            ))}
+            {user?.role === 'CUSTOMER' && <NavLink to="/tai-khoan" className={({ isActive }) => `mobile-menu-link ${isActive ? 'mobile-menu-link-active' : ''}`}>Trang cá nhân</NavLink>}
+            {user && user.role !== 'CUSTOMER' && <Link to={homeFor(user)} className="mobile-menu-link">Trang quản lý</Link>}
+            {user
+              ? <button type="button" onClick={doLogout} className="mobile-menu-link w-full text-left text-red-700">Đăng xuất</button>
+              : <Link to="/dang-nhap" className="mt-2 block rounded-xl bg-teal-700 py-3 text-center font-semibold text-white">Đăng nhập</Link>}
+          </nav>
+        )}
       </header>
       {fullBleed ? <main><Outlet /></main> : (
         <main key={pathname} className="page-enter mx-auto max-w-7xl px-4 py-8 lg:px-8">
           <Outlet />
         </main>
       )}
-      <ReviewPrompt />
+      <OrderFab playing={playing} />
+      {!playing && <ReviewPrompt />}
     </div>
   );
 }

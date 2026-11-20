@@ -9,14 +9,15 @@ import { Badge, Button, Card, Spinner } from './ui';
 const STATUS = { PENDING: ['amber', 'Đang chờ giao'], DELIVERED: ['green', 'Đã giao'], REJECTED: ['red', 'Cơ sở từ chối'], CANCELLED: ['slate', 'Đã hủy'] };
 
 // Khách đang chơi gọi nước, thuê thêm vợt: lễ tân mang ra sân và thu tiền (tiền mặt hoặc chuyển khoản) khi giao
-export default function OrderPanel({ booking }) {
+// standalone: trang Gọi món riêng, mở sẵn thực đơn và lưới món rộng hơn
+export default function OrderPanel({ booking, standalone = false }) {
   const { notify, confirm } = useFeedback();
   const [menu, setMenu] = useState(null);
   const [requests, setRequests] = useState([]);
   const [cart, setCart] = useState({});
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(standalone);
 
   const load = useCallback(() => {
     api(`/bookings/${booking.bookingCode}/menu`).then(setMenu).catch(() => setMenu({ canOrder: false, items: [] }));
@@ -39,13 +40,14 @@ export default function OrderPanel({ booking }) {
     try {
       await api(`/bookings/${booking.bookingCode}/requests`, { method: 'POST', body: { items: cartItems(cart), note: note.trim() || undefined } });
       notify.success('Đã gửi đơn, lễ tân sẽ mang ra sân ngay');
-      setCart({}); setNote(''); setOpen(false); load();
+      setCart({}); setNote(''); setOpen(standalone); load();
+      window.dispatchEvent(new Event('pkb:playing-refresh'));
     } catch (e) { notify.error(e.message); } finally { setBusy(false); }
   }
 
   async function cancel(r) {
     if (!(await confirm({ title: 'Hủy đơn gọi món?', message: 'Chỉ hủy được khi lễ tân chưa giao.', confirmText: 'Hủy đơn', tone: 'warning', cancelText: 'Giữ đơn' }))) return;
-    try { await api(`/service-requests/${r.id}/cancel`, { method: 'POST' }); load(); } catch (e) { notify.error(e.message); }
+    try { await api(`/service-requests/${r.id}/cancel`, { method: 'POST' }); load(); window.dispatchEvent(new Event('pkb:playing-refresh')); } catch (e) { notify.error(e.message); }
   }
 
   if (!menu) return <Spinner />;
@@ -62,12 +64,15 @@ export default function OrderPanel({ booking }) {
       </div>
       {open && menu.canOrder && (
         <div className="flex flex-col gap-3 border-t border-slate-200 pt-3">
-          {menu.items.length === 0 ? <p className="text-sm text-slate-600">Cơ sở chưa có món nào.</p> : <ServiceCart services={menu.items} cart={cart} onChange={setCart} columns="grid-cols-2" />}
+          {menu.items.length === 0 ? <p className="text-sm text-slate-600">Cơ sở chưa có món nào.</p> : <ServiceCart services={menu.items} cart={cart} onChange={setCart} columns={standalone ? 'grid-cols-2 sm:grid-cols-3 lg:grid-cols-4' : 'grid-cols-2'} />}
           <input value={note} onChange={(e) => setNote(e.target.value.slice(0, 200))} placeholder="Ghi chú (VD: nước lạnh, vợt nhẹ)" className="h-10 rounded-lg border border-slate-200 px-3 text-sm" aria-label="Ghi chú cho lễ tân" />
-          <div className="flex items-center justify-between gap-2">
+          {/* Trang Gọi món: thanh gửi đơn bám đáy màn hình để trên điện thoại không phải cuộn xuống */}
+          <div className={`flex items-center justify-between gap-2 ${standalone ? 'sticky bottom-3 z-10 rounded-xl border border-teal-700/30 bg-white/90 p-3 shadow-lg backdrop-blur' : ''}`}>
             <span className="text-sm">Tạm tính <b>{vnd(cartTotal(menu.items, cart))}</b></span>
             <div className="flex gap-2">
-              <Button kind="ghost" onClick={() => { setOpen(false); setCart({}); }}>Đóng</Button>
+              {standalone
+                ? <Button kind="ghost" onClick={() => setCart({})} disabled={!count}>Xóa giỏ</Button>
+                : <Button kind="ghost" onClick={() => { setOpen(false); setCart({}); }}>Đóng</Button>}
               <Button onClick={send} loading={busy} disabled={!count}>Gửi đơn ({count})</Button>
             </div>
           </div>

@@ -127,7 +127,7 @@ export default function Landing() {
   const faqs = [
     ['Xem lịch sân có cần tài khoản không?', 'Không. Ai cũng xem được lịch và giá. Bạn chỉ cần đăng nhập ở bước giữ chỗ để hệ thống gửi vé đúng tài khoản.'],
     ['Giữ chỗ rồi mà chưa thanh toán thì sao?', limits ? `Ô được giữ cho bạn trong ${limits.holdMinutes} phút. Hết thời gian mà chưa thanh toán, ô tự mở lại cho người khác.` : 'Ô được giữ trong một khoảng thời gian ngắn, hết hạn sẽ tự mở lại cho người khác.'],
-    ['Tôi có thể hủy đơn không?', limits ? `Đơn đã thanh toán được hủy online nếu còn ít nhất ${limits.cancelDeadlineHours} giờ trước giờ chơi. Quản lý cơ sở sẽ xử lý hoàn tiền cho bạn.` : 'Đơn đã thanh toán được hủy online trong thời hạn quy định trước giờ chơi.'],
+    ['Tôi có thể hủy đơn không?', limits?.cancelPolicy ? `Hủy được tới trước giờ chơi ở mục Lịch đặt, hủy càng sớm hoàn càng nhiều: ${limits.cancelPolicy.slice(0, 4).map((p) => `${p.label.toLowerCase()}: ${p.refund.toLowerCase()}`).join('; ')}. Cơ sở hủy (bảo trì, sự cố) luôn hoàn 100%.` : 'Hủy được tới trước giờ chơi, hủy càng sớm hoàn càng nhiều.'],
     ['Có đặt trực tiếp tại quầy được không?', 'Được. Lễ tân đặt sân, nhận tiền mặt hoặc VietQR và bán kèm dịch vụ ngay tại quầy.'],
   ];
 

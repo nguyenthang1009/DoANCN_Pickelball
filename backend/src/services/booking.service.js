@@ -3,12 +3,13 @@ const pool = require('../config/db');
 const HttpError = require('../utils/httpError');
 const withTransaction = require('../utils/transaction');
 const { toMinutes, toTime, hhmm, nowInVietnam } = require('../utils/time');
-const { isPhone } = require('../utils/validators');
+const { isPhone, isSuspiciousPhone } = require('../utils/validators');
 const { qrSecret } = require('../config/env');
 const realtime = require('../realtime');
 const audit = require('./audit.service');
 const configService = require('./config.service');
 const courtService = require('./court.service');
+const cancelPolicy = require('./cancelPolicy.service');
 const venueService = require('./venue.service');
 const priceRuleService = require('./priceRule.service');
 const availabilityService = require('./availability.service');
@@ -56,6 +57,9 @@ function toBooking(row, slots = []) {
     cancelReason: row.cancel_reason,
     refundedAt: row.refunded_at,
     refundNote: row.refund_note,
+    refundAmount: row.refund_amount ?? (['REFUND_PENDING', 'CONFLICT_REFUND_PENDING', 'REFUNDED'].includes(row.payment_status) ? row.total_amount : null),
+    retainedAmount: row.retained_amount ?? 0,
+    cancelPolicy: row.cancel_policy ?? null,
     createdAt: row.created_at,
     courtId: first ? first.courtId : null,
     courtName: first ? first.courtName : null,
@@ -115,17 +119,26 @@ async function withRules(bookings) {
   const ids = bookings.map((b) => b.id);
   const [invoices] = ids.length ? await pool.query("SELECT booking_id, invoice_no FROM invoices WHERE invoice_type = 'SALE' AND booking_id IN (?)", [ids]) : [[]];
   const invoiceNoOf = new Map(invoices.map((i) => [i.booking_id, i.invoice_no]));
-  return bookings.map((b) => {
+  const out = [];
+  for (const b of bookings) {
     const hoursLeft = b.startTime ? (vnTimestamp(b.bookingDate, b.startTime) - Date.now()) / 3600000 : 0;
-    const paidInTime = b.paymentStatus === 'PAID' && b.checkinStatus === 'PENDING' && hoursLeft >= cancelDeadlineHours;
-    return { ...b, invoiceNo: invoiceNoOf.get(b.id) ?? null, cancelDeadlineHours, checkinEarlyMinutes, canCancelOnline: b.paymentStatus === 'PENDING_PAYMENT' || paidInTime };
-  });
+    // Đơn đã thanh toán hủy được tới trước giờ chơi; số tiền hoàn theo chính sách (hủy càng sớm hoàn càng nhiều)
+    const paidCancellable = b.paymentStatus === 'PAID' && b.checkinStatus === 'PENDING' && hoursLeft > 0;
+    const cancelQuote = paidCancellable ? await cancelPolicy.quote(b) : null;
+    out.push({
+      ...b, invoiceNo: invoiceNoOf.get(b.id) ?? null, cancelDeadlineHours, checkinEarlyMinutes,
+      canCancelOnline: b.paymentStatus === 'PENDING_PAYMENT' || paidCancellable,
+      cancelQuote: cancelQuote && { policy: cancelQuote.policy, percent: cancelQuote.percent, refundAmount: cancelQuote.refundAmount, retainedAmount: cancelQuote.retainedAmount, title: cancelQuote.title },
+    });
+  }
+  return out;
 }
 
 async function getForUser(code, user) {
   const booking = await findByCode(code);
   assertCanView(booking, user);
-  return (await withRules([booking]))[0];
+  // Kèm chính sách hủy để trang thanh toán, vé cho khách đọc trước khi trả tiền
+  return { ...(await withRules([booking]))[0], cancelPolicySummary: await cancelPolicy.summary() };
 }
 
 async function listMine(user) {
@@ -183,9 +196,45 @@ async function resolvePosCustomer(body) {
   const guestPhone = typeof body.guestPhone === 'string' ? body.guestPhone.trim() : '';
   if (!guestName) throw new HttpError(400, 'VALIDATION_ERROR', 'Cần nhập tên khách');
   if (!isPhone(guestPhone)) throw new HttpError(400, 'VALIDATION_ERROR', 'Số điện thoại khách phải gồm 10 chữ số, bắt đầu bằng 0');
+  // Nhân sự nhập số bịa để tạo đơn ảo (giữ sân, đẩy doanh số): chặn ngay, khách thật luôn có số di động thật
+  if (isSuspiciousPhone(guestPhone)) throw new HttpError(400, 'SUSPICIOUS_PHONE', 'Số điện thoại khách có vẻ không có thật (sai đầu số di động hoặc dãy số lặp). Hỏi lại số của khách');
   // Khách đã có tài khoản thì gắn đơn vào tài khoản để họ thấy trong lịch sử
   const [users] = await pool.query("SELECT id FROM users WHERE phone = ? AND role = 'CUSTOMER'", [guestPhone]);
   return { customerId: users[0] ? users[0].id : null, guestName, guestPhone };
+}
+
+// Người giữ chỗ: khách online theo tài khoản, khách tại quầy theo số điện thoại (định dạng kiểm tra lại ở resolvePosCustomer)
+const customer0 = (body, actor, isPos) => (isPos ? { phone: typeof body.guestPhone === 'string' ? body.guestPhone.trim() : '' } : { customerId: actor.id });
+
+// Chống thao tác dồn dập và đơn ảo:
+// - Nhân sự tạo quá nhiều đơn tại quầy trong 15 phút: chặn, ghi nhật ký để Admin xem (thường là nhập thử, nhập khống)
+// - Khách giữ quá nhiều chỗ chưa thanh toán cùng lúc: chặn (giữ ảo làm người khác không đặt được)
+// - Một khách (một tài khoản hoặc một số điện thoại) giữ quá nhiều sân trong cùng khung giờ: chặn
+async function assertNotSpam(actor, isPos, who, quote) {
+  if (isPos) {
+    const limit = await configService.getNumber('POS_BOOKINGS_PER_15_MIN', 20);
+    const [[{ n }]] = await pool.query("SELECT COUNT(*) AS n FROM bookings WHERE created_by = ? AND booking_source = 'POS' AND created_at >= NOW() - INTERVAL 15 MINUTE", [actor.id]);
+    if (n >= limit) {
+      await audit.log(pool, { actorId: actor.id, venueId: actor.venueId ?? null, actionType: 'POS_RATE_LIMITED', entityType: 'USER', entityId: actor.id, newValues: { kind: 'booking', count: Number(n), limit } });
+      throw new HttpError(429, 'POS_RATE_LIMIT', `Bạn đã tạo ${n} đơn tại quầy trong 15 phút, vượt mức cho phép (${limit}). Nhờ quản lý kiểm tra nếu đây là khách thật`);
+    }
+  } else {
+    const limit = await configService.getNumber('MAX_PENDING_HOLDS', 3);
+    const [[{ n }]] = await pool.query("SELECT COUNT(*) AS n FROM bookings WHERE customer_id = ? AND payment_status = 'PENDING_PAYMENT' AND hold_expires_at > NOW()", [actor.id]);
+    if (n >= limit) throw new HttpError(409, 'TOO_MANY_HOLDS', `Bạn đang giữ ${n} chỗ chưa thanh toán. Thanh toán hoặc hủy bớt rồi đặt tiếp`);
+  }
+  const maxCourts = await configService.getNumber('MAX_PARALLEL_COURTS', 2);
+  const start = quote.slots[0].startTime;
+  const end = quote.slots[quote.slots.length - 1].endTime;
+  const [rows] = await pool.query(
+    `SELECT COUNT(DISTINCT s.court_id) AS courts FROM booking_slots s JOIN bookings b ON b.id = s.booking_id
+      WHERE s.booking_date = ? AND s.start_time < ? AND s.end_time > ? AND s.slot_status IN ('HELD', 'CONFIRMED')
+        AND b.payment_status IN ('PAID', 'PENDING_PAYMENT') AND ${who.customerId ? 'b.customer_id = ?' : 'b.guest_phone = ?'}`,
+    [quote.date, `${end}:00`, `${start}:00`, who.customerId ?? who.phone],
+  );
+  if (Number(rows[0].courts) >= maxCourts) {
+    throw new HttpError(409, 'PARALLEL_LIMIT', `Khách này đã giữ ${rows[0].courts} sân trong khung ${start}–${end}. Mỗi khách giữ tối đa ${maxCourts} sân cùng lúc`);
+  }
 }
 
 // US-C04, G9: giữ chỗ một khung giờ liền nhau trên một sân.
@@ -225,6 +274,7 @@ async function createBooking(actor, body, { extra } = {}) {
     throw new HttpError(400, 'INVALID_PLAYER_COUNT', `Mỗi sân nhận từ 1 đến ${players.max} người chơi`);
   }
   const extraPlayerAmount = availabilityService.extraPlayerFee(playerCount, players, quote.durationMinutes);
+  await assertNotSpam(actor, isPos, customer0(body, actor, isPos), quote);
 
   let customer = { customerId: actor.id, guestName: null, guestPhone: null };
   let paymentMethod = 'VIETQR';
@@ -282,10 +332,21 @@ async function createBooking(actor, body, { extra } = {}) {
   return findByCode(code);
 }
 
-// BR11, US-C05: khách hủy đơn. Chưa thanh toán -> hủy ngay. Đã thanh toán -> chỉ hủy online trước giờ chơi >= 24 giờ, chờ hoàn tiền.
-// Manager/Admin hủy được đơn đã thanh toán bất kỳ lúc nào trước khi nhận sân (cần lý do), đơn chuyển chờ hoàn tiền.
-async function cancelBooking(code, user, { reason } = {}) {
-  const deadlineHours = await configService.getNumber('ONLINE_CANCEL_DEADLINE_HOURS', 24);
+// Xem trước khi hủy: khách thấy được hoàn bao nhiêu; nhân sự thấy cả hai trường hợp (khách yêu cầu / lỗi từ cơ sở)
+async function cancelQuote(code, user) {
+  const booking = await findByCode(code);
+  assertCanView(booking, user);
+  if (booking.paymentStatus === 'PENDING_PAYMENT') return { booking: { bookingCode: code }, unpaid: true, customer: { policy: 'UNPAID', percent: 0, refundAmount: 0, retainedAmount: 0, title: 'Chưa thanh toán', detail: 'Đơn chưa thanh toán, hủy là trả chỗ ngay.' } };
+  if (booking.paymentStatus !== 'PAID' || booking.checkinStatus !== 'PENDING') throw new HttpError(409, 'CANNOT_CANCEL', 'Đơn ở trạng thái hiện tại không hủy được');
+  const customer = await cancelPolicy.quote(booking);
+  const venue = user.role === 'CUSTOMER' ? null : await cancelPolicy.quote(booking, { venueFault: true });
+  return { bookingCode: code, totalAmount: booking.totalAmount, customer, venue };
+}
+
+// BR11, US-C05: hủy đơn. Chưa thanh toán -> hủy ngay, trả chỗ. Đã thanh toán -> hủy được tới trước giờ chơi, số tiền hoàn
+// theo chính sách mốc thời gian (cancelPolicy.service). Khách phải xác nhận khi bị giữ phí hủy. Nhân sự hủy phải ghi lý do và
+// chọn nguyên nhân: khách yêu cầu (áp dụng chính sách như khách tự hủy) hoặc lỗi từ cơ sở (hoàn 100%).
+async function cancelBooking(code, user, { reason, reasonType, acceptPolicy } = {}) {
   const result = await withTransaction(async (conn) => {
     const booking = await findByCode(code, conn);
     assertCanView(booking, user);
@@ -295,30 +356,35 @@ async function cancelBooking(code, user, { reason } = {}) {
     await conn.query('SELECT id FROM bookings WHERE id = ? FOR UPDATE', [booking.id]);
 
     let newStatus;
+    let q = null;
     if (booking.paymentStatus === 'PENDING_PAYMENT') newStatus = 'CANCELLED';
     else if (booking.paymentStatus === 'PAID' && booking.checkinStatus === 'PENDING') {
-      if (user.role === 'CUSTOMER') {
-        const hoursLeft = (vnTimestamp(booking.bookingDate, booking.startTime) - Date.now()) / 3600000;
-        if (hoursLeft < deadlineHours) {
-          throw new HttpError(409, 'CANCEL_DEADLINE_PASSED', `Chỉ hủy online được trước giờ chơi ít nhất ${deadlineHours} giờ, vui lòng liên hệ cơ sở`);
-        }
-      } else if (vnTimestamp(booking.bookingDate, booking.startTime) <= Date.now()) {
+      if (vnTimestamp(booking.bookingDate, booking.startTime) <= Date.now()) {
         throw new HttpError(409, 'BOOKING_STARTED', 'Đơn đã tới giờ chơi, không hủy được vì khách có thể đang ở trên sân. Khách không đến thì hệ thống tự ghi nhận vắng mặt sau giờ kết thúc');
-      } else if (typeof reason !== 'string' || !reason.trim()) {
-        throw new HttpError(400, 'VALIDATION_ERROR', 'Cần nhập lý do hủy đơn đã thanh toán');
       }
-      newStatus = 'REFUND_PENDING';
+      const staff = user.role !== 'CUSTOMER';
+      if (staff && (typeof reason !== 'string' || !reason.trim())) throw new HttpError(400, 'VALIDATION_ERROR', 'Cần nhập lý do hủy đơn đã thanh toán');
+      if (staff && reasonType !== undefined && !['CUSTOMER', 'VENUE'].includes(reasonType)) throw new HttpError(400, 'VALIDATION_ERROR', 'Nguyên nhân hủy phải là CUSTOMER (khách yêu cầu) hoặc VENUE (lỗi từ cơ sở)');
+      q = await cancelPolicy.quote(booking, { venueFault: staff && reasonType === 'VENUE', db: conn });
+      // Bị giữ phí hủy thì phải xác nhận đã đọc số tiền hoàn, tránh khách bấm nhầm
+      if (q.percent < 100 && acceptPolicy !== true) {
+        throw new HttpError(409, 'CANCEL_FEE_CONFIRM', `${q.title}. ${q.detail} Bạn được hoàn ${q.refundAmount.toLocaleString('vi-VN')}đ. Xác nhận để hủy.`);
+      }
+      newStatus = q.refundAmount > 0 ? 'REFUND_PENDING' : 'CANCELLED';
     } else {
       throw new HttpError(409, 'CANNOT_CANCEL', 'Đơn ở trạng thái hiện tại không hủy được');
     }
 
     const why = (reason && reason.trim()) || (user.role === 'CUSTOMER' ? 'Khách tự hủy' : 'Quản lý hủy');
     await conn.query(
-      'UPDATE bookings SET payment_status = ?, cancelled_at = NOW(), cancelled_by = ?, cancel_reason = ? WHERE id = ?',
-      [newStatus, user.id, why.slice(0, 255), booking.id],
+      'UPDATE bookings SET payment_status = ?, cancelled_at = NOW(), cancelled_by = ?, cancel_reason = ?, refund_amount = ?, retained_amount = ?, cancel_policy = ? WHERE id = ?',
+      [newStatus, user.id, why.slice(0, 255), q ? q.refundAmount : null, q ? q.retainedAmount : 0, q ? q.policy : null, booking.id],
     );
     await conn.query("UPDATE booking_slots SET slot_status = 'CANCELLED' WHERE booking_id = ?", [booking.id]);
-    await audit.log(conn, { actorId: user.id, venueId: booking.venueId, actionType: 'CANCEL_BOOKING', entityType: 'BOOKING', entityId: booking.id, oldValues: { paymentStatus: booking.paymentStatus }, newValues: { paymentStatus: newStatus }, reason: why });
+    await audit.log(conn, {
+      actorId: user.id, venueId: booking.venueId, actionType: 'CANCEL_BOOKING', entityType: 'BOOKING', entityId: booking.id, oldValues: { paymentStatus: booking.paymentStatus },
+      newValues: { paymentStatus: newStatus, ...(q && { policy: q.policy, refundAmount: q.refundAmount, retainedAmount: q.retainedAmount }) }, reason: why,
+    });
     return { booking, newStatus };
   });
   notify([{ bookingCode: code, venueId: result.booking.venueId, date: result.booking.bookingDate, status: result.newStatus }], 'cancel');
@@ -397,7 +463,7 @@ async function confirmRefund(code, user, { note } = {}) {
     if (!['REFUND_PENDING', 'CONFLICT_REFUND_PENDING'].includes(booking.paymentStatus)) {
       throw new HttpError(409, 'NOT_REFUNDABLE', 'Đơn không ở trạng thái chờ hoàn tiền');
     }
-    await invoiceService.issueCredit(conn, booking, user.id);
+    await invoiceService.issueCredit(conn, booking, user.id, booking.refundAmount);
     const memo = (typeof note === 'string' && note.trim()) || 'Đã hoàn tiền';
     await conn.query("UPDATE bookings SET payment_status = 'REFUNDED', refunded_at = NOW(), refunded_by = ?, refund_note = ? WHERE id = ?", [user.id, memo.slice(0, 255), booking.id]);
     await audit.log(conn, { actorId: user.id, venueId: booking.venueId, actionType: 'CONFIRM_REFUND', entityType: 'BOOKING', entityId: booking.id, oldValues: { paymentStatus: booking.paymentStatus }, newValues: { paymentStatus: 'REFUNDED' }, reason: memo });
@@ -423,6 +489,7 @@ async function runHousekeeping() {
 }
 
 module.exports = {
+  cancelQuote,
   createBooking, cancelBooking, confirmRefund, moveBooking, courtImpact, getForUser, findByCode, listMine, listByVenueDate, listRefunds,
   runHousekeeping, expireHolds, signBookingCode, qrPayloadOf, assertCanView, vnTimestamp, toTime, toMinutes,
 };

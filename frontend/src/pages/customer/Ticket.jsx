@@ -6,6 +6,7 @@ import { fullDate, minutesOf, vnd } from '../../lib/format';
 import { useBookingWatch } from '../../lib/socket';
 import { Alert, Card, CheckinBadge, PaymentBadge, Spinner } from '../../components/ui';
 import OrderPanel from '../../components/OrderPanel';
+import CancelPolicy from '../../components/CancelPolicy';
 
 // Vé điện tử: mã QR chứa mã đơn + chữ ký HMAC (BR13), lễ tân quét để nhận sân
 export default function Ticket() {
@@ -45,7 +46,8 @@ export default function Ticket() {
         </div>
       </Card>
       {booking.checkinStatus === 'CHECKED_IN' && <OrderPanel booking={booking} />}
-      <p className="rounded-lg bg-white px-3 py-2 text-xs text-slate-600">Đưa mã QR cho lễ tân từ {opens}. Hủy online được đến trước giờ chơi {booking.cancelDeadlineHours} giờ, quản lý cơ sở sẽ xử lý hoàn tiền.</p>
+      <p className="rounded-lg bg-white px-3 py-2 text-xs text-slate-600">Đưa mã QR cho lễ tân từ {opens}. Hủy được tới trước giờ chơi ở mục Lịch đặt, số tiền hoàn theo chính sách bên dưới.</p>
+      {booking.checkinStatus === 'PENDING' && <CancelPolicy items={booking.cancelPolicySummary} compact />}
       {booking.invoiceNo && <Link to={`/hoa-don/${booking.invoiceNo}`} className="text-center text-sm font-semibold text-teal-700">Xem hóa đơn {booking.invoiceNo}</Link>}
       <Link to="/lich-dat" className="text-center text-sm font-semibold text-teal-700">← Lịch đặt của tôi</Link>
     </div>

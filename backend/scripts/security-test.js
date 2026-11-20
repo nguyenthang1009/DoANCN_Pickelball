@@ -201,11 +201,12 @@ async function testMoveBooking(db) {
   check('Đổi sân được ghi nhật ký', log[0].n === 1);
 
   console.log('\n--- Quy tắc hủy đơn (BR11)');
-  check('Còn đủ thời gian thì khách hủy được', paid.canCancelOnline === true && paid.cancelDeadlineHours === 24, JSON.stringify(paid));
-  await db.query("UPDATE system_configs SET config_value = '1000' WHERE config_key = 'ONLINE_CANCEL_DEADLINE_HOURS'");
+  check('Còn đủ thời gian thì khách hủy được, hoàn đủ', paid.canCancelOnline === true && paid.cancelQuote?.percent === 100 && paid.cancelDeadlineHours === 24, JSON.stringify(paid));
+  // Chính sách hủy theo mốc: sát giờ vẫn hủy được (trả sân cho người khác) nhưng không hoàn tiền sân, đọc theo cấu hình
+  await db.query("UPDATE system_configs SET config_value = CASE config_key WHEN 'ONLINE_CANCEL_DEADLINE_HOURS' THEN '1000' WHEN 'CANCEL_PARTIAL_HOURS' THEN '999' WHEN 'CANCEL_GRACE_MINUTES' THEN '0' END WHERE config_key IN ('ONLINE_CANCEL_DEADLINE_HOURS', 'CANCEL_PARTIAL_HOURS', 'CANCEL_GRACE_MINUTES')");
   const late = (await call(`/bookings/${online.bookingCode}`, { token: customer })).data.booking;
-  check('Sát giờ thì ẩn nút hủy, đọc theo cấu hình', late.canCancelOnline === false && late.cancelDeadlineHours === 1000, JSON.stringify(late));
-  await db.query("UPDATE system_configs SET config_value = '24' WHERE config_key = 'ONLINE_CANCEL_DEADLINE_HOURS'");
+  check('Sát giờ: vẫn hủy được nhưng không hoàn tiền sân, đọc theo cấu hình', late.canCancelOnline === true && late.cancelQuote?.policy === 'LATE' && late.cancelQuote.refundAmount === 0 && late.cancelDeadlineHours === 1000, JSON.stringify(late.cancelQuote));
+  await db.query("UPDATE system_configs SET config_value = CASE config_key WHEN 'ONLINE_CANCEL_DEADLINE_HOURS' THEN '24' WHEN 'CANCEL_PARTIAL_HOURS' THEN '6' WHEN 'CANCEL_GRACE_MINUTES' THEN '30' END WHERE config_key IN ('ONLINE_CANCEL_DEADLINE_HOURS', 'CANCEL_PARTIAL_HOURS', 'CANCEL_GRACE_MINUTES')");
   check('Đơn trả về mốc check-in theo cấu hình', paid.checkinEarlyMinutes === 30);
 }
 

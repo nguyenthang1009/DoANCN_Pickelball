@@ -153,9 +153,11 @@ async function deliver(user, id, { paymentMethod }) {
   if (!method) throw new HttpError(400, 'VALIDATION_ERROR', 'Chọn hình thức thu tiền: tiền mặt hoặc chuyển khoản');
   const q = await withTransaction(async (conn) => {
     const req = await lockForStaff(conn, user, id);
+    await serviceOrderService.assertSalesRate(user);
     const [items] = await conn.query('SELECT service_id, quantity FROM service_request_items WHERE request_id = ?', [req.id]);
+    const [[buyer]] = await conn.query('SELECT id, full_name, phone FROM users WHERE id = ?', [req.customer_id]);
     const order = await serviceOrderService.createOrder(conn, { venueId: req.venue_id, soldBy: user.id, paymentMethod: method, items: items.map((i) => ({ serviceId: i.service_id, quantity: i.quantity })) });
-    const invoice = await invoiceService.issueForServiceOrder(conn, order, user.id);
+    const invoice = await invoiceService.issueForServiceOrder(conn, order, user.id, { customerId: buyer.id, name: buyer.full_name, phone: buyer.phone });
     await conn.query("UPDATE service_requests SET status = 'DELIVERED', handled_by = ?, handled_at = NOW(), service_order_id = ? WHERE id = ?", [user.id, order.id, req.id]);
     await audit.log(conn, { actorId: user.id, venueId: req.venue_id, actionType: 'DELIVER_ONLINE_ORDER', entityType: 'BOOKING', entityId: req.booking_id, newValues: { requestId: req.id, serviceOrderId: order.id, total: order.totalServiceAmount, paymentMethod: method, invoiceNo: invoice.invoiceNo } });
     return req;
@@ -177,4 +179,21 @@ async function reject(user, id, { reason }) {
   return getOne(q.id);
 }
 
-module.exports = { menu, create, listForBooking, cancel, listVenue, deliver, reject };
+// Buổi khách đang chơi (đã nhận sân, còn trong giờ) và buổi sắp tới gần nhất: nút "Gọi món" trên mọi trang của khách dựa vào đây
+async function current(user) {
+  const now = nowInVietnam();
+  const [rows] = await pool.query(
+    `SELECT b.booking_code, b.checkin_status, v.name AS venue_name, MIN(c.name) AS court_name, DATE_FORMAT(b.booking_date, '%Y-%m-%d') AS booking_date,
+            TIME_FORMAT(MIN(s.start_time), '%H:%i') AS start_time, TIME_FORMAT(MAX(s.end_time), '%H:%i') AS end_time,
+            (SELECT COUNT(*) FROM service_requests q WHERE q.booking_id = b.id AND q.status = 'PENDING') AS pending
+       FROM bookings b JOIN booking_slots s ON s.booking_id = b.id JOIN courts c ON c.id = s.court_id JOIN venues v ON v.id = b.venue_id
+      WHERE b.customer_id = ? AND b.payment_status = 'PAID' AND b.booking_date >= ? AND b.checkin_status IN ('PENDING', 'CHECKED_IN')
+      GROUP BY b.id HAVING booking_date > ? OR end_time > ? ORDER BY booking_date, start_time LIMIT 5`,
+    [user.id, now.date, now.date, now.time],
+  );
+  const view = (r) => r && { bookingCode: r.booking_code, venueName: r.venue_name, courtName: r.court_name, date: r.booking_date, startTime: r.start_time, endTime: r.end_time, pendingRequests: Number(r.pending) };
+  const playing = rows.find((r) => r.checkin_status === 'CHECKED_IN' && r.booking_date === now.date);
+  return { playing: view(playing) ?? null, next: view(rows.find((r) => r !== playing && r.checkin_status === 'PENDING')) ?? null };
+}
+
+module.exports = { menu, create, listForBooking, cancel, listVenue, deliver, reject, current };

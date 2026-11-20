@@ -144,6 +144,10 @@ CREATE TABLE bookings (
     refunded_at TIMESTAMP NULL,
     refunded_by INT UNSIGNED NULL,
     refund_note VARCHAR(255) NULL,
+    -- Chính sách hủy: số tiền hoàn cho khách (NULL = hoàn đủ), phần giữ lại làm phí hủy (vẫn là doanh thu), quy tắc đã áp dụng
+    refund_amount INT UNSIGNED NULL,
+    retained_amount INT UNSIGNED NOT NULL DEFAULT 0,
+    cancel_policy VARCHAR(20) NULL,             -- GRACE, FULL, PARTIAL, LATE, VENUE
     
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
@@ -700,6 +704,8 @@ CREATE TABLE attendance_records (
     clock_out DATETIME NULL,                      -- NULL: đang trong ca
     source ENUM('SELF', 'MANAGER') NOT NULL DEFAULT 'SELF',
     auto_closed BOOLEAN NOT NULL DEFAULT FALSE,   -- Hết giờ ca mà chưa ra ca: hệ thống tự kết thúc tại giờ hết ca
+    cash_expected INT UNSIGNED NULL,              -- Kết ca: tiền mặt hệ thống ghi nhận người này đã thu trong lượt
+    cash_counted INT UNSIGNED NULL,               -- Kết ca: tiền mặt nhân viên tự đếm (đếm mù, không thấy số hệ thống)
     note VARCHAR(255) NULL,
     updated_by INT UNSIGNED NULL,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,

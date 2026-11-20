@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "Pickleball Booking – Kiểm soát thao tác, ca trực, thành viên",
-    "description": "Admin chỉ giám sát; nhân sự chỉ thao tác khi đang trong ca được xếp; ca có số người cần; số người chơi và phụ thu; tham số vận hành; trang cá nhân, sân yêu thích; đánh giá và kiểm duyệt; gọi món khi đang chơi; chặn thao tác ảnh hưởng đơn đã đặt; xóa khung giá; nhật ký hoạt động. Tự cho lễ tân vào ca bằng một mẫu ca đang diễn ra nên không cần chạy setup-duty.js. Chạy trên CSDL vừa khởi tạo, server chế độ mock PayOS. Kịch bản bấm đồng thời và kịch bản cần dời giờ trong CSDL (đánh giá sau buổi chơi, gọi món khi đang chơi, tự kết thúc ca) nằm ở scripts/member-test.js và scripts/operations-test.js vì Postman chạy tuần tự và không sửa CSDL được.",
+    "description": "Admin chỉ giám sát; nhân sự chỉ thao tác khi đang trong ca được xếp; ca có số người cần; số người chơi và phụ thu; tham số vận hành; trang cá nhân, sân yêu thích; đánh giá và kiểm duyệt; gọi món khi đang chơi; chặn thao tác ảnh hưởng đơn đã đặt; xóa khung giá; nhật ký hoạt động; chống dữ liệu giả (số điện thoại bịa, giữ nhiều sân cùng giờ), kết ca đếm tiền mặt. Tự cho lễ tân vào ca bằng một mẫu ca đang diễn ra nên không cần chạy setup-duty.js. Chạy trên CSDL vừa khởi tạo, server chế độ mock PayOS. Kịch bản bấm đồng thời và kịch bản cần dời giờ trong CSDL (đánh giá sau buổi chơi, gọi món khi đang chơi, tự kết thúc ca) nằm ở scripts/member-test.js và scripts/operations-test.js vì Postman chạy tuần tự và không sửa CSDL được.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
@@ -2499,6 +2499,617 @@
                 "exec": [
                   "pm.test('200', () => pm.response.to.have.status(200));",
                   "pm.test('Là danh sách', () => pm.expect(pm.response.json().alerts).to.be.an('array'));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "10. Chống dữ liệu giả, gọi món, kết ca",
+      "item": [
+        {
+          "name": "Số điện thoại dãy 0123456789 bị chặn",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/bookings",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{staffToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{ \"courtId\": 2, \"date\": \"{{bookDate}}\", \"start\": \"{{posStart}}\", \"end\": \"{{posEnd}}\", \"guestName\": \"Khách ảo\", \"guestPhone\": \"0123456789\", \"paymentMethod\": \"CASH\" }"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('400', () => pm.response.to.have.status(400));",
+                  "pm.test('Mã lỗi SUSPICIOUS_PHONE', () => pm.expect(pm.response.json().error.code).to.eql('SUSPICIOUS_PHONE'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Tám số giống nhau bị chặn",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/bookings",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{staffToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{ \"courtId\": 2, \"date\": \"{{bookDate}}\", \"start\": \"{{posStart}}\", \"end\": \"{{posEnd}}\", \"guestName\": \"Khách ảo\", \"guestPhone\": \"0999999999\", \"paymentMethod\": \"CASH\" }"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('400', () => pm.response.to.have.status(400));",
+                  "pm.test('Mã lỗi SUSPICIOUS_PHONE', () => pm.expect(pm.response.json().error.code).to.eql('SUSPICIOUS_PHONE'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Cùng số giữ sân thứ hai cùng giờ: được",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/bookings",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{staffToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{ \"courtId\": 2, \"date\": \"{{bookDate}}\", \"start\": \"{{posStart}}\", \"end\": \"{{posEnd}}\", \"guestName\": \"Nhóm năm người\", \"guestPhone\": \"0912333{{suffix3}}\", \"paymentMethod\": \"CASH\" }"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('201', () => pm.response.to.have.status(201));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Sân thứ ba cùng giờ bị chặn",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/bookings",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{staffToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{ \"courtId\": 3, \"date\": \"{{bookDate}}\", \"start\": \"{{posStart}}\", \"end\": \"{{posEnd}}\", \"guestName\": \"Nhóm năm người\", \"guestPhone\": \"0912333{{suffix3}}\", \"paymentMethod\": \"CASH\" }"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('409', () => pm.response.to.have.status(409));",
+                  "pm.test('Mã lỗi PARALLEL_LIMIT', () => pm.expect(pm.response.json().error.code).to.eql('PARALLEL_LIMIT'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Khách: chưa nhận sân thì chưa có buổi đang chơi",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/bookings/my/playing",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{customerToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));",
+                  "pm.test('Không có buổi đang chơi, có buổi sắp tới', () => { pm.expect(pm.response.json().playing).to.eql(null); pm.expect(pm.response.json().next).to.have.property('bookingCode'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Nhân sự không dùng API buổi đang chơi",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/bookings/my/playing",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{staffToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('403', () => pm.response.to.have.status(403));",
+                  "pm.test('Mã lỗi FORBIDDEN', () => pm.expect(pm.response.json().error.code).to.eql('FORBIDDEN'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Ngưỡng chống gian lận nằm trong tham số vận hành",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/admin/configs",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));",
+                  "pm.test('Đủ 5 ngưỡng', () => { const keys = pm.response.json().configs.filter((c) => c.group === 'Chống gian lận').map((c) => c.key); ['POS_BOOKINGS_PER_15_MIN','SALES_PER_15_MIN','MAX_PENDING_HOLDS','MAX_PARALLEL_COURTS','CASH_DIFF_ALERT'].forEach((k) => pm.expect(keys).to.include(k)); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Số đếm âm bị từ chối",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/shifts/me/clock-out",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{staffToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"cashCounted\": -1\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('400', () => pm.response.to.have.status(400));",
+                  "pm.test('Mã lỗi VALIDATION_ERROR', () => pm.expect(pm.response.json().error.code).to.eql('VALIDATION_ERROR'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Lễ tân kết ca, đếm tiền mặt",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/shifts/me/clock-out",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{staffToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"cashCounted\": 0\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));",
+                  "const c = pm.response.json().cash;",
+                  "pm.test('Hệ thống ghi nhận tiền mặt đã thu', () => pm.expect(c.expected).to.be.above(0));",
+                  "pm.test('Lệch = số đếm − số hệ thống', () => pm.expect(c.diff).to.eql(0 - c.expected));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Cảnh báo thiếu tiền mặt khi kết ca",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/admin/activity/alerts?from={{yesterday}}&to={{tomorrow}}",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));",
+                  "pm.test('Có CASH_MISMATCH mức cao', () => pm.expect(pm.response.json().alerts.some((a) => a.rule === 'CASH_MISMATCH' && a.severity === 'high')).to.eql(true));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "11. Hủy và hoàn tiền theo mốc thời gian",
+      "item": [
+        {
+          "name": "Bảng chính sách hủy công khai",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/venues/1/availability?date={{bookDate}}",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));",
+                  "pm.test('6 mức hoàn tiền', () => pm.expect(pm.response.json().limits.cancelPolicy).to.have.length(6));",
+                  "const s = pm.response.json().courts.find((c) => c.id === 3).slots; const i = s.findIndex((x, k) => x.state === 'FREE' && s[k + 1] && s[k + 1].state === 'FREE');",
+                  "pm.collectionVariables.set('rStart', s[i].start); pm.collectionVariables.set('rEnd', s[i + 1].end);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Khách đặt và giữ chỗ để thử hủy",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/bookings",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{customer2Token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{ \"courtId\": 3, \"date\": \"{{bookDate}}\", \"start\": \"{{rStart}}\", \"end\": \"{{rEnd}}\" }"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('201', () => pm.response.to.have.status(201));",
+                  "pm.collectionVariables.set('rCode', pm.response.json().booking.bookingCode);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Khách thanh toán (mock)",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/payments/mock/{{rCode}}/pay",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{customer2Token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Xem trước: vừa thanh toán nên đổi ý hoàn 100%",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/bookings/{{rCode}}/cancel-quote",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{customer2Token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));",
+                  "const q = pm.response.json().customer;",
+                  "pm.test('Đổi ý, hoàn đủ', () => { pm.expect(q.policy).to.eql('GRACE'); pm.expect(q.percent).to.eql(100); });",
+                  "pm.test('Khách không thấy phương án lỗi cơ sở', () => pm.expect(pm.response.json().venue).to.eql(null));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Nhân sự thấy cả phương án lỗi cơ sở",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/bookings/{{rCode}}/cancel-quote",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{managerToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));",
+                  "pm.test('Lỗi cơ sở hoàn 100%', () => pm.expect(pm.response.json().venue.policy).to.eql('VENUE'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Nguyên nhân hủy sai bị từ chối",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/bookings/{{rCode}}/cancel",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{managerToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"Thử\",\n  \"reasonType\": \"OTHER\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('400', () => pm.response.to.have.status(400));",
+                  "pm.test('Mã lỗi VALIDATION_ERROR', () => pm.expect(pm.response.json().error.code).to.eql('VALIDATION_ERROR'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Khách tự hủy: chờ hoàn đủ",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/bookings/{{rCode}}/cancel",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{customer2Token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));",
+                  "const b = pm.response.json().booking;",
+                  "pm.test('REFUND_PENDING, hoàn đủ, ghi quy tắc đổi ý', () => { pm.expect(b.paymentStatus).to.eql('REFUND_PENDING'); pm.expect(b.refundAmount).to.eql(b.totalAmount); pm.expect(b.cancelPolicy).to.eql('GRACE'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Quản lý thấy số tiền phải hoàn",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/bookings/refunds",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{managerToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));",
+                  "pm.test('Có đơn vừa hủy kèm số tiền hoàn', () => { const b = pm.response.json().bookings.find((x) => x.bookingCode === pm.collectionVariables.get('rCode')); pm.expect(b.refundAmount).to.eql(b.totalAmount); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Mốc hoàn một phần lớn hơn mốc hoàn đủ bị từ chối",
+          "request": {
+            "method": "PUT",
+            "url": "{{baseUrl}}/admin/configs",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"changes\": {\n    \"CANCEL_PARTIAL_HOURS\": 30\n  }\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('400', () => pm.response.to.have.status(400));",
+                  "pm.test('Mã lỗi VALIDATION_ERROR', () => pm.expect(pm.response.json().error.code).to.eql('VALIDATION_ERROR'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Tham số hủy nằm trong tham số vận hành",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/admin/configs",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));",
+                  "pm.test('Nhóm Hủy và hoàn tiền đủ 6 tham số', () => pm.expect(pm.response.json().configs.filter((c) => c.group === 'Hủy và hoàn tiền')).to.have.length(6));"
                 ]
               }
             }

@@ -117,7 +117,9 @@ async function hold(token, courtId, date, w) {
 
   // Đơn ở cơ sở Thủ Đức: lễ tân Quận 7 không được tra cứu
   const tdw = await freeWindow(2, 5, date, 2);
-  const td = (await hold(customer, 5, date, tdw)).data.booking;
+  // Khách thứ ba giữ chỗ: khách 1, 2 đã có chỗ giữ chưa thanh toán (mỗi khách tối đa MAX_PENDING_HOLDS chỗ)
+  const customer3 = (await call('/auth/register', { method: 'POST', body: { fullName: 'Khách thứ ba', email: `pay3${stamp}@test.vn`, phone: `07${stamp}0`, password: 'matkhau123' } })).data.token;
+  const td = (await hold(customer3, 5, date, tdw)).data.booking;
   r = await call('/checkin/lookup', { method: 'POST', token: staff, body: { code: td.bookingCode } });
   check('Lễ tân Quận 7 tra cứu đơn Thủ Đức -> 403', r.status === 403);
 

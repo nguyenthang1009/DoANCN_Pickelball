@@ -73,8 +73,10 @@ async function revenue(user, { from, to, venueId } = {}) {
   const v = (alias) => (scopeVenue ? `AND ${alias}.venue_id = ${pool.escape(scopeVenue)}` : '');
 
   const [court] = await pool.query(
-    `SELECT b.booking_date AS d, SUM(b.total_court_amount) AS amount, COUNT(*) AS bookings
-       FROM bookings b WHERE b.payment_status IN ${PAID} AND b.booking_date BETWEEN ? AND ? ${v('b')} GROUP BY b.booking_date`,
+    // Đơn đã hủy có giữ phí hủy: phần giữ lại vẫn là doanh thu tiền sân của ngày chơi
+    `SELECT b.booking_date AS d, SUM(CASE WHEN b.payment_status IN ${PAID} THEN b.total_court_amount ELSE b.retained_amount END) AS amount,
+            SUM(b.payment_status IN ${PAID}) AS bookings
+       FROM bookings b WHERE (b.payment_status IN ${PAID} OR b.retained_amount > 0) AND b.booking_date BETWEEN ? AND ? ${v('b')} GROUP BY b.booking_date`,
     [start, end],
   );
   const [service] = await pool.query(
@@ -114,14 +116,15 @@ async function revenue(user, { from, to, venueId } = {}) {
     [start, end],
   );
   const [[refund]] = await pool.query(
-    `SELECT COUNT(*) AS n, COALESCE(SUM(b.total_amount), 0) AS amount FROM bookings b
+    `SELECT COUNT(*) AS n, COALESCE(SUM(COALESCE(b.refund_amount, b.total_amount)), 0) AS amount FROM bookings b
       WHERE b.payment_status IN ('REFUND_PENDING', 'CONFLICT_REFUND_PENDING') ${v('b')}`,
   );
   let byVenue = [];
   if (user.role === 'ADMIN' && !scopeVenue) {
     const [rows] = await pool.query(
-      `SELECT v.id, v.name, COALESCE(SUM(b.total_amount), 0) AS amount, COUNT(b.id) AS bookings
-         FROM venues v LEFT JOIN bookings b ON b.venue_id = v.id AND b.payment_status IN ${PAID} AND b.booking_date BETWEEN ? AND ?
+      `SELECT v.id, v.name, COALESCE(SUM(CASE WHEN b.payment_status IN ${PAID} THEN b.total_amount ELSE b.retained_amount END), 0) AS amount,
+              COALESCE(SUM(b.payment_status IN ${PAID}), 0) AS bookings
+         FROM venues v LEFT JOIN bookings b ON b.venue_id = v.id AND (b.payment_status IN ${PAID} OR b.retained_amount > 0) AND b.booking_date BETWEEN ? AND ?
         GROUP BY v.id, v.name ORDER BY v.id`,
       [start, end],
     );

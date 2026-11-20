@@ -171,6 +171,45 @@ async function alerts(query = {}) {
   );
   for (const r of failed) push('medium', 'LOGIN_FAILED', 'Đăng nhập sai nhiều lần', `Tài khoản ${r.full_name} bị nhập sai mật khẩu ${r.n} lần`, { at: toVN(r.at), actor: r.full_name });
 
+  // 8. Kết ca lệch tiền mặt, hoặc có thu tiền mặt mà không đếm khi ra ca (quên ra ca, ra ca không nhập số)
+  const diffLimit = await require('./config.service').getNumber('CASH_DIFF_ALERT', 20000);
+  const [cash] = await pool.query(
+    `SELECT u.full_name, v.name AS venue_name, r.cash_expected, r.cash_counted, r.auto_closed, DATE_FORMAT(r.clock_out, '%d/%m %H:%i') AS shift_end, UNIX_TIMESTAMP(r.clock_out) AS at
+       FROM attendance_records r JOIN users u ON u.id = r.user_id JOIN venues v ON v.id = r.venue_id
+      WHERE r.clock_out IS NOT NULL AND r.cash_expected > 0 AND (r.cash_counted IS NULL OR ABS(CAST(r.cash_counted AS SIGNED) - CAST(r.cash_expected AS SIGNED)) > ?)
+        AND r.clock_out BETWEEN ? AND ? ${venue ? 'AND r.venue_id = ?' : ''} ORDER BY r.clock_out DESC`,
+    [diffLimit, `${start} 00:00:00`, `${end} 23:59:59`, ...vp],
+  );
+  for (const r of cash) {
+    const money = (n) => `${Number(n).toLocaleString('vi-VN')}đ`;
+    if (r.cash_counted === null) {
+      push('medium', 'CASH_NOT_COUNTED', 'Ra ca không đếm tiền mặt', `${r.full_name} thu ${money(r.cash_expected)} tiền mặt nhưng ${r.auto_closed ? 'quên ra ca' : 'không nhập số đếm'} khi kết ca ${r.shift_end}`, { at: toVN(r.at), actor: r.full_name, venue: r.venue_name });
+    } else {
+      const diff = r.cash_counted - r.cash_expected;
+      push('high', 'CASH_MISMATCH', diff < 0 ? 'Thiếu tiền mặt khi kết ca' : 'Thừa tiền mặt khi kết ca (có thể thu mà không ghi đơn)',
+        `${r.full_name} kết ca ${r.shift_end}: hệ thống ghi ${money(r.cash_expected)}, đếm được ${money(r.cash_counted)}, lệch ${diff > 0 ? '+' : ''}${money(diff)}`, { at: toVN(r.at), actor: r.full_name, venue: r.venue_name });
+    }
+  }
+
+  // 10. Nhân sự hủy và hoàn đủ với lý do "lỗi từ cơ sở" nhiều lần: có thể lách phí hủy cho người quen
+  const [venueFault] = await pool.query(
+    `SELECT a.full_name, COUNT(*) AS n, SUM(CAST(JSON_EXTRACT(l.new_values, '$.refundAmount') AS UNSIGNED)) AS amount, MAX(UNIX_TIMESTAMP(l.created_at)) AS at, MAX(v.name) AS venue_name
+       FROM audit_logs l JOIN users a ON a.id = l.actor_id LEFT JOIN venues v ON v.id = l.venue_id
+      WHERE l.action_type = 'CANCEL_BOOKING' AND JSON_UNQUOTE(JSON_EXTRACT(l.new_values, '$.policy')) = 'VENUE' AND UNIX_TIMESTAMP(l.created_at) BETWEEN ? AND ? ${vl}
+      GROUP BY a.id HAVING n >= 3`,
+    [fromUnix, toUnix, ...vp],
+  );
+  for (const r of venueFault) push('medium', 'VENUE_FAULT_REFUNDS', 'Hủy hoàn đủ do "lỗi cơ sở" nhiều lần', `${r.full_name} hủy ${r.n} đơn với lý do lỗi từ cơ sở, hoàn đủ ${Number(r.amount || 0).toLocaleString('vi-VN')}đ (không thu phí hủy). Đối chiếu sự cố thực tế`, { at: toVN(r.at), actor: r.full_name, venue: r.venue_name });
+
+  // 9. Thao tác dồn dập bị chặn: tạo quá nhiều đơn tại quầy hoặc hóa đơn bán hàng trong 15 phút
+  const [burst] = await pool.query(
+    `SELECT u.full_name, COUNT(*) AS n, MAX(UNIX_TIMESTAMP(l.created_at)) AS at, MAX(v.name) AS venue_name
+       FROM audit_logs l JOIN users u ON u.id = l.actor_id LEFT JOIN venues v ON v.id = l.venue_id
+      WHERE l.action_type = 'POS_RATE_LIMITED' AND UNIX_TIMESTAMP(l.created_at) BETWEEN ? AND ? ${vl} GROUP BY u.id`,
+    [fromUnix, toUnix, ...vp],
+  );
+  for (const r of burst) push('high', 'POS_BURST', 'Tạo đơn, hóa đơn dồn dập', `${r.full_name} bị chặn ${r.n} lần vì tạo quá nhiều đơn hoặc hóa đơn trong 15 phút (nghi nhập khống)`, { at: toVN(r.at), actor: r.full_name, venue: r.venue_name });
+
   const order = { high: 0, medium: 1, low: 2 };
   out.sort((a, b) => order[a.severity] - order[b.severity] || String(b.at).localeCompare(String(a.at)));
   return {

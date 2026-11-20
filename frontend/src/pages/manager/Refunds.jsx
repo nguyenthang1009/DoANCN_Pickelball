@@ -22,7 +22,7 @@ export default function Refunds() {
     const note = await ask({
       title: 'Xác nhận đã hoàn tiền?',
       message: 'Chỉ xác nhận sau khi đã chuyển trả tiền cho khách. Thao tác này không hoàn tác được.',
-      details: [['Mã đơn', b.bookingCode], ['Khách', b.customerName], ['Số tiền hoàn', vnd(b.totalAmount)]],
+      details: [['Mã đơn', b.bookingCode], ['Khách', b.customerName], ['Đã thanh toán', vnd(b.totalAmount)], ['Số tiền hoàn', vnd(b.refundAmount ?? b.totalAmount)], ...(b.retainedAmount ? [['Phí hủy giữ lại', vnd(b.retainedAmount)]] : [])],
       tone: 'warning',
       confirmText: 'Đã hoàn tiền',
       input: { label: 'Ghi chú (VD: mã giao dịch chuyển khoản)', defaultValue: 'Đã chuyển khoản hoàn tiền' },
@@ -52,7 +52,7 @@ export default function Refunds() {
                   <td className="px-4 py-3">{fullDate(b.bookingDate)}</td>
                   <td className="px-4 py-3">{b.cancelReason || (b.paymentStatus === 'CONFLICT_REFUND_PENDING' ? 'Tiền về sau khi ô đã có người đặt' : '')}</td>
                   <td className="px-4 py-3">{dateTime(b.cancelledAt)}</td>
-                  <td className="px-4 py-3 font-medium">{vnd(b.totalAmount)}</td>
+                  <td className="px-4 py-3 font-medium">{vnd(b.refundAmount ?? b.totalAmount)}{b.retainedAmount ? <div className="text-xs font-normal text-slate-600">phí hủy {vnd(b.retainedAmount)} / {vnd(b.totalAmount)}</div> : null}</td>
                   <td className="px-4 py-3"><PaymentBadge status={b.paymentStatus} /></td>
                   <td className="px-4 py-3 text-right"><Button className="px-3 py-1 text-sm" onClick={() => confirm(b)}>Xác nhận đã hoàn</Button></td>
                 </tr>

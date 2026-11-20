@@ -6,6 +6,7 @@ import { useFeedback } from '../../lib/feedback';
 import { vnd } from '../../lib/format';
 import { useBookingWatch } from '../../lib/socket';
 import BookingSummary from '../../components/BookingSummary';
+import CancelPolicy from '../../components/CancelPolicy';
 import Countdown from '../../components/Countdown';
 import { Alert, Button, Card, Spinner } from '../../components/ui';
 
@@ -89,6 +90,8 @@ export default function Payment() {
         <Card>
           <BookingSummary booking={booking} />
           <p className="mt-4 rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-600">Trang tự chuyển sang vé điện tử ngay khi PayOS báo đã nhận tiền. Không cần tải lại trang.</p>
+          {/* Khách đọc chính sách hủy trước khi trả tiền */}
+          <div className="mt-4"><CancelPolicy items={booking.cancelPolicySummary} /></div>
           {pending && <Button kind="ghost" className="mt-4 w-full" loading={busy === 'cancel'} onClick={cancel}>Hủy giữ chỗ</Button>}
         </Card>
       </div>

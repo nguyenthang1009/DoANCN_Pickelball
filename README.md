@@ -121,7 +121,8 @@ Các thao tác xóa, sửa của quản lý và Admin bị chặn ở backend kh
 | POST | `/bookings` | CUSTOMER (online); STAFF, MANAGER đang trong ca (tại quầy, kèm `guestName`, `guestPhone`, `paymentMethod`, `services`) |
 | GET | `/bookings/my` | CUSTOMER |
 | GET | `/bookings/:code` | Chủ đơn, nhân sự cơ sở của đơn, ADMIN |
-| POST | `/bookings/:code/cancel` | Chủ đơn (trước 24 giờ nếu đã thanh toán); MANAGER, ADMIN (cần lý do) |
+| GET | `/bookings/:code/cancel-quote` | Chủ đơn, nhân sự cơ sở (xem trước số tiền hoàn) |
+| POST | `/bookings/:code/cancel` | Chủ đơn (tới trước giờ chơi, `acceptPolicy` khi bị giữ phí); MANAGER, ADMIN (lý do, `reasonType` CUSTOMER / VENUE) |
 | POST | `/bookings/:code/payment-link` | Chủ đơn, nhân sự cơ sở đang trong ca |
 | POST | `/bookings/:code/check-in` | STAFF, MANAGER của đúng cơ sở, đang trong ca |
 | GET | `/bookings/refunds`, POST `/bookings/:code/refund` | MANAGER, ADMIN |
@@ -172,7 +173,7 @@ Dành cho Admin: dự báo doanh thu từng ngày và tăng trưởng 30 ngày t
 - **Đánh giá sau buổi chơi:** chỉ đơn đã nhận sân, đã hết giờ chơi, trong 30 ngày, mỗi đơn một lần. Sao chung bắt buộc; sao cho sân, phục vụ và nhận xét không bắt buộc. Có nút "Bỏ qua" (không nhắc lại) và "Để sau". Nhận xét không được chứa đường link hay số điện thoại. Tên công khai rút gọn (VD "Hàng P.").
 - **Trang chủ:** dải đánh giá tích cực (từ 4 sao, có nhận xét) chạy ngang, dừng khi rê chuột; tắt hiệu ứng động thì cuộn tay.
 - **Kiểm duyệt:** Quản lý xem, trả lời công khai, tạm ẩn (chờ Admin xem lại) và gỡ lệnh tạm ẩn của mình. Admin ẩn hẳn, hiện lại, khóa hoặc mở quyền đánh giá của một tài khoản. Mọi thao tác ghi nhật ký.
-- **Gọi món khi đang chơi:** khách đã nhận sân, còn trong giờ chơi gọi nước, thuê vợt trên trang vé. Lễ tân đang trong ca thấy đơn ngay ở mục "Đơn gọi món", mang ra sân, thu tiền mặt hoặc chuyển khoản rồi bấm giao, lúc đó mới ghi hóa đơn bán hàng. Tối đa 3 đơn chờ mỗi buổi; khách hủy được khi chưa giao; lễ tân từ chối phải ghi lý do.
+- **Gọi món khi đang chơi:** khách đã nhận sân, còn trong giờ chơi gọi nước, thuê vợt ở trang **Gọi món** (`/goi-mon`). Hệ thống tự tìm buổi đang chơi của tài khoản: thanh trên cùng có nút "Gọi món" và mọi trang có nút nổi "Gọi nước, vợt" kèm số đơn chờ giao, không phải mở vé. Lễ tân đang trong ca thấy đơn ngay ở mục "Đơn gọi món", mang ra sân, thu tiền mặt hoặc chuyển khoản rồi bấm giao, lúc đó mới ghi hóa đơn bán hàng. Tối đa 3 đơn chờ mỗi buổi; khách hủy được khi chưa giao; lễ tân từ chối phải ghi lý do.
 
 ## Số người chơi và phụ thu
 
@@ -191,6 +192,37 @@ Admin chỉnh trên giao diện (chỉ các khóa cho phép, có giới hạn h�
 | Hai nhân viên cùng bấm vào ca trực chỉ cần một người | Chỉ người đã được xếp mới vào ca được (`NO_ASSIGNED_SHIFT`); mỗi người một lượt mở nhờ khóa duy nhất `open_user_id` |
 | Hai lễ tân cùng bấm giao một đơn gọi món | Khóa dòng đơn gọi món; người sau thấy đơn đã xử lý, tiền chỉ ghi một lần |
 | Khách bấm gửi đơn gọi món dồn dập | Khóa đơn đặt sân ngay câu lệnh đầu tiên của transaction rồi mới đếm đơn chờ, nên không lọt quá 3 đơn |
+
+## Chính sách hủy và hoàn tiền
+
+Hủy càng sớm hoàn càng nhiều: người hủy sớm không mất tiền, cơ sở kịp bán lại giờ sân cho người khác; hủy sát giờ thì cơ sở giữ một phần làm phí hủy vì giờ đó khó bán lại.
+
+| Trường hợp | Hoàn lại | Lý do |
+| --- | --- | --- |
+| Đổi ý trong 30 phút sau khi thanh toán, còn ít nhất 2 giờ tới giờ chơi (tối đa 2 lần / 30 ngày) | 100% | Bấm nhầm, chọn sai giờ. Giới hạn số lần để không lạm dụng giữ sân |
+| Hủy trước giờ chơi từ 24 giờ trở lên | 100% | Cơ sở kịp bán lại giờ sân |
+| Hủy trước giờ chơi từ 6 đến dưới 24 giờ | 50% tiền sân | Phần giữ lại bù cho giờ sân khó bán lại |
+| Hủy dưới 6 giờ trước giờ chơi | 0% tiền sân, vẫn cho hủy | Trả sân cho người khác đặt thay vì để trống |
+| Đã tới giờ chơi, đã nhận sân, không đến | Không hủy, không hoàn | |
+| Cơ sở hủy (bảo trì, sự cố, mất điện) | 100%, ưu tiên đổi sân | Lỗi không phải của khách |
+
+- Tiền dịch vụ trả kèm (nước, vợt chưa dùng) luôn hoàn đủ. Tiền hoàn làm tròn xuống tới nghìn đồng.
+- Khách đọc bảng chính sách ở trang thanh toán (trước khi trả tiền) và trên vé. Lịch đặt hiện "Hủy bây giờ: hoàn ..." cho từng đơn; hộp hủy ghi rõ đã trả, được hoàn, phí hủy. Bị giữ phí thì phải bấm "Đồng ý, hủy đơn" (API trả `409 CANCEL_FEE_CONFIRM` nếu chưa xác nhận).
+- Nhân sự hủy đơn đã thanh toán phải chọn nguyên nhân: **khách yêu cầu** (áp dụng chính sách như khách tự hủy) hoặc **lỗi từ cơ sở** (hoàn 100%), kèm lý do. Một người hủy hoàn đủ vì "lỗi cơ sở" từ 3 lần trở lên là cảnh báo cho Admin (chống lách phí hủy cho người quen).
+- Kế toán: quản lý xác nhận đã chuyển tiền thì hệ thống lập hóa đơn điều chỉnh giảm **đúng số tiền hoàn**; phí hủy giữ lại vẫn là doanh thu (nằm trong hóa đơn bán ban đầu, tính vào báo cáo doanh thu tiền sân của ngày chơi). Hủy không hoàn tiền thì không lập hóa đơn điều chỉnh.
+- Admin chỉnh mọi mốc ở **Tham số vận hành**, nhóm "Hủy và hoàn tiền" (mốc hoàn một phần phải nhỏ hơn mốc hoàn đủ). Đơn đã hủy lưu lại quy tắc đã áp dụng (`cancel_policy`), số tiền hoàn và phí hủy để tra cứu.
+
+## Chống dữ liệu giả và gian lận tại quầy
+
+| Rủi ro | Biện pháp |
+| --- | --- |
+| Lễ tân nhập số điện thoại bịa để tạo đơn ảo, giữ sân | Chặn số không đúng đầu số di động Việt Nam, 8 chữ số giống nhau liền nhau, dãy 0123456789 / 0987654321 (`SUSPICIOUS_PHONE`) |
+| Nhân sự tạo đơn tại quầy, hóa đơn bán hàng dồn dập (nhập khống doanh số, thử hệ thống) | Mỗi người tối đa 20 đơn tại quầy và 40 hóa đơn bán lẻ trong 15 phút; vượt thì chặn (`POS_RATE_LIMIT`), ghi nhật ký và hiện cảnh báo mức cao "Tạo đơn, hóa đơn dồn dập" |
+| Khách giữ nhiều chỗ chưa thanh toán làm người khác không đặt được | Mỗi tài khoản giữ tối đa 3 chỗ chưa thanh toán (`TOO_MANY_HOLDS`) |
+| Một khách (một tài khoản hoặc một số điện thoại) giữ nhiều sân cùng giờ | Tối đa 2 sân trong cùng khung giờ (`PARALLEL_LIMIT`) |
+| Ghi đơn tiền mặt ảo, hoặc thu tiền mà không ghi đơn | **Kết ca đếm mù:** khi ra ca nhân viên nhập số tiền mặt đang giữ mà không thấy số hệ thống ghi. Hệ thống so với tiền mặt đã ghi nhận trong lượt (đơn tại quầy tiền mặt + hóa đơn bán lẻ tiền mặt). Lệch quá 20.000đ là cảnh báo mức cao "Thiếu / thừa tiền mặt khi kết ca"; có thu tiền mặt mà không đếm (kể cả quên ra ca) là cảnh báo "Ra ca không đếm tiền". Quản lý thấy cột "Tiền mặt kết ca" trong bảng chấm công |
+
+Đơn tại quầy cho khách có tài khoản (cùng số điện thoại) được gắn vào tài khoản đó; món khách gọi từ điện thoại ghi hóa đơn đúng tên, số điện thoại khách và hiện trong "Hóa đơn của tôi". Admin chỉnh các ngưỡng trên ở **Tham số vận hành** (nhóm "Chống gian lận"). Các lớp sẵn có vẫn giữ: chỉ thao tác khi đang trong ca, nhật ký không sửa xóa được, cảnh báo đặt cho số điện thoại của nhân sự, hủy đơn đã thu tiền mặt.
 
 ## Ca làm và chấm công
 
@@ -258,7 +290,7 @@ Khi triển khai thật: chạy sau HTTPS, đặt `NODE_ENV=production` (bật c
 
 ## Kiểm thử
 
-Trong `backend/postman/` có bốn collection: `pickleball-auth-rbac` (tuần 4), `pickleball-venues-pricing` (tuần 5), `pickleball-booking-pos` (tuần 6–9), `pickleball-operations-member` (kiểm soát thao tác, ca trực, số người chơi, tham số vận hành, trang cá nhân, đánh giá, gọi món, xóa khung giá, nhật ký). Bộ thứ tư tự cho lễ tân vào ca; các kịch bản bấm đồng thời và kịch bản cần dời giờ trong CSDL nằm ở `scripts/operations-test.js` và `scripts/member-test.js`. Import vào Postman và chọn Run collection, hoặc chạy bằng Newman khi server đang chạy:
+Trong `backend/postman/` có bốn collection: `pickleball-auth-rbac` (tuần 4), `pickleball-venues-pricing` (tuần 5), `pickleball-booking-pos` (tuần 6–9), `pickleball-operations-member` (kiểm soát thao tác, ca trực, số người chơi, tham số vận hành, trang cá nhân, đánh giá, gọi món, xóa khung giá, nhật ký, chống dữ liệu giả, kết ca đếm tiền). Bộ thứ tư tự cho lễ tân vào ca; các kịch bản bấm đồng thời và kịch bản cần dời giờ trong CSDL nằm ở `scripts/operations-test.js` và `scripts/member-test.js`. Import vào Postman và chọn Run collection, hoặc chạy bằng Newman khi server đang chạy:
 
 ```bash
 npx newman run backend/postman/pickleball-booking-pos.postman_collection.json
@@ -277,6 +309,8 @@ DB_NAME=pickleball_booking node scripts/shift-test.js http://localhost:3000/api
 DB_NAME=pickleball_booking node scripts/forecast-test.js http://localhost:3000/api
 DB_NAME=pickleball_booking node scripts/operations-test.js http://localhost:3000/api
 DB_NAME=pickleball_booking node scripts/member-test.js http://localhost:3000/api
+DB_NAME=pickleball_booking node scripts/integrity-test.js http://localhost:3000/api
+DB_NAME=pickleball_booking node scripts/refund-test.js http://localhost:3000/api
 ```
 
 Collection `pickleball-booking-pos` đặt sân tại quầy và check-in nên cần lễ tân, quản lý Quận 7 đang trong ca. Chạy `node scripts/setup-duty.js http://localhost:3000/api` trước khi chạy collection này.

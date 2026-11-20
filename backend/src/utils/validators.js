@@ -20,4 +20,13 @@ function assertRequired(body, fields) {
   }
 }
 
-module.exports = { isEmail, isPhone, assertPassword, assertRequired };
+// Số điện thoại có dấu hiệu bịa: đầu số không phải di động Việt Nam, 8 chữ số giống nhau liền nhau, hoặc dãy 0123456789 / 0987654321
+const MOBILE_PREFIX = /^0(3[2-9]|5[2689]|7[06-9]|8[1-9]|9\d)/;
+function isSuspiciousPhone(phone) {
+  if (typeof phone !== 'string' || !PHONE_RE.test(phone)) return true;
+  if (!MOBILE_PREFIX.test(phone)) return true;
+  if (/(\d)\1{7}/.test(phone)) return true;
+  return ['0123456789', '0987654321'].includes(phone);
+}
+
+module.exports = { isEmail, isPhone, assertPassword, assertRequired, isSuspiciousPhone };

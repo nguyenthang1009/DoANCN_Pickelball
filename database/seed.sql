@@ -6,7 +6,7 @@ INSERT INTO system_configs (config_key, config_value, description) VALUES
 ('MAX_ADVANCE_BOOKING_DAYS', '14', 'Số ngày tối đa cho phép khách đặt trước - BR03'),
 ('MIN_BOOKING_MINUTES', '60', 'Thời lượng đặt sân tối thiểu (phút) - BR02'),
 ('MAX_BOOKING_MINUTES', '180', 'Thời lượng đặt liên tục tối đa trên 1 sân (phút) - BR02'),
-('ONLINE_CANCEL_DEADLINE_HOURS', '24', 'Số giờ tối thiểu trước giờ chơi được phép hủy online - BR11'),
+('ONLINE_CANCEL_DEADLINE_HOURS', '24', 'Hủy trước giờ chơi ít nhất số giờ này thì hoàn 100% - BR11'),
 ('CHECKIN_EARLY_WINDOW_MINUTES', '30', 'Số phút mở cửa sổ check-in trước giờ bắt đầu sớm nhất - BR12');
 
 -- 2. Nạp ngày lễ mẫu (US-A08)
@@ -288,3 +288,19 @@ INSERT INTO role_permissions (role_id, permission_code) VALUES
 (1, 'review.manage'), (1, 'review.moderate'), (1, 'config.manage'),
 (2, 'review.manage'),
 (4, 'review.write'), (4, 'service.order_online');
+
+-- 19. Chống dữ liệu giả, thao tác dồn dập: giới hạn tần suất của nhân sự, số chỗ giữ của khách, đếm tiền khi ra ca
+INSERT INTO system_configs (config_key, config_value, description) VALUES
+('POS_BOOKINGS_PER_15_MIN', '20', 'Số đơn đặt tại quầy tối đa một nhân sự tạo trong 15 phút'),
+('SALES_PER_15_MIN', '40', 'Số hóa đơn bán dịch vụ tối đa một nhân sự tạo trong 15 phút'),
+('MAX_PENDING_HOLDS', '3', 'Số đơn giữ chỗ chưa thanh toán tối đa của một khách cùng lúc'),
+('MAX_PARALLEL_COURTS', '2', 'Số sân tối đa một khách (một số điện thoại) giữ cùng một khung giờ'),
+('CASH_DIFF_ALERT', '20000', 'Tiền mặt đếm khi ra ca lệch quá số này thì cảnh báo (VND)');
+
+-- 20. Chính sách hủy và hoàn tiền theo mốc thời gian (Admin chỉnh ở Tham số vận hành)
+INSERT INTO system_configs (config_key, config_value, description) VALUES
+('CANCEL_PARTIAL_HOURS', '6', 'Hủy trước giờ chơi từ số giờ này đến dưới mốc hoàn đủ thì hoàn một phần tiền sân'),
+('CANCEL_PARTIAL_PERCENT', '50', 'Phần trăm tiền sân được hoàn khi hủy muộn'),
+('CANCEL_GRACE_MINUTES', '30', 'Đổi ý trong số phút này sau khi thanh toán thì hoàn 100%'),
+('CANCEL_GRACE_MIN_HOURS', '2', 'Đổi ý chỉ áp dụng khi còn ít nhất số giờ này tới giờ chơi'),
+('CANCEL_GRACE_PER_30_DAYS', '2', 'Số lần đổi ý được hoàn đủ tối đa của một khách trong 30 ngày');

@@ -197,10 +197,10 @@ function Records({ venueId, query }) {
       </div>
       {!records ? <Spinner /> : (
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[760px] text-sm">
-            <thead className="text-xs text-slate-600"><tr>{['Nhân sự', 'Ngày', 'Vào', 'Ra', 'Tính công', 'Ca', 'Ghi chú', ''].map((h) => <th key={h} className="px-4 py-2 text-left font-medium">{h}</th>)}</tr></thead>
+          <table className="w-full min-w-[880px] text-sm">
+            <thead className="text-xs text-slate-600"><tr>{['Nhân sự', 'Ngày', 'Vào', 'Ra', 'Tính công', 'Ca', 'Tiền mặt kết ca', 'Ghi chú', ''].map((h) => <th key={h} className="px-4 py-2 text-left font-medium">{h}</th>)}</tr></thead>
             <tbody>
-              {records.length === 0 && <tr><td colSpan={8} className="px-4 py-6 text-center text-slate-600">Chưa có chấm công trong tháng.</td></tr>}
+              {records.length === 0 && <tr><td colSpan={9} className="px-4 py-6 text-center text-slate-600">Chưa có chấm công trong tháng.</td></tr>}
               {records.map((r) => (
                 <tr key={r.id} className="border-t border-slate-200">
                   <td className="px-4 py-2 font-semibold">{r.fullName}</td>
@@ -209,6 +209,16 @@ function Records({ venueId, query }) {
                   <td className="px-4 py-2 tabular-nums">{r.clockOut ? `${clock(r.clockOut)}${r.clockOut.slice(0, 10) !== r.clockIn.slice(0, 10) ? ' (+1)' : ''}` : <Badge tone="green">Đang làm</Badge>}</td>
                   <td className="px-4 py-2">{r.minutes !== null ? duration(r.minutes) : '–'}</td>
                   <td className="px-4 py-2">{r.shiftName ?? 'Ngoài lịch'}</td>
+                  <td className="px-4 py-2 text-xs tabular-nums">
+                    {r.cashExpected === null ? '–' : (
+                      <div className="flex flex-col gap-0.5">
+                        <span>Hệ thống {r.cashExpected.toLocaleString('vi-VN')}đ</span>
+                        {r.cashCounted === null
+                          ? (r.cashExpected > 0 ? <Badge tone="amber">Chưa đếm</Badge> : null)
+                          : r.cashDiff === 0 ? <Badge tone="green">Khớp</Badge> : <Badge tone="red">{r.cashDiff > 0 ? 'Thừa' : 'Thiếu'} {Math.abs(r.cashDiff).toLocaleString('vi-VN')}đ</Badge>}
+                      </div>
+                    )}
+                  </td>
                   <td className="px-4 py-2 text-xs text-slate-600">
                     <div className="flex flex-wrap items-center gap-1">
                       {r.lateMinutes > 5 && <Badge tone="amber">Trễ {r.lateMinutes} phút</Badge>}

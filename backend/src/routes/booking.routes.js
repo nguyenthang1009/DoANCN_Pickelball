@@ -10,8 +10,12 @@ router.use(verifyToken);
 // Khách đặt online; Lễ tân/Quản lý/Admin đặt tại quầy cho khách vãng lai (quyền từng loại và phạm vi cơ sở kiểm tra trong service)
 router.post('/', can(), bookings.create);
 router.get('/my', can('booking.view_own'), bookings.mine);
+// Buổi đang chơi, buổi sắp tới: nút gọi món luôn có trên các trang của khách khi đang chơi
+router.get('/my/playing', can('service.order_online'), async (req, res) => res.json(await require('../services/serviceRequest.service').current(req.user)));
 router.get('/refunds', can('booking.refund'), bookings.refunds);
 router.get('/:code', can(), bookings.get);
+// Xem trước số tiền hoàn trước khi hủy (chính sách hủy theo mốc thời gian)
+router.get('/:code/cancel-quote', can(), async (req, res) => res.json(await require('../services/booking.service').cancelQuote(req.params.code, req.user)));
 router.post('/:code/cancel', can(), bookings.cancel);
 router.post('/:code/refund', can('booking.refund'), bookings.refund);
 // BR17: đổi khách sang sân khác cùng cơ sở trước khi khóa sân

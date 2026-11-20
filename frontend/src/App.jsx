@@ -39,6 +39,7 @@ const Forecast = lazy(() => import('./pages/finance/Forecast'));
 const Activity = lazy(() => import('./pages/admin/Activity'));
 const MyAttendance = lazy(() => import('./pages/staff/MyAttendance'));
 const Account = lazy(() => import('./pages/customer/Account'));
+const Order = lazy(() => import('./pages/customer/Order'));
 const OnlineOrders = lazy(() => import('./pages/staff/OnlineOrders'));
 const Reviews = lazy(() => import('./pages/manager/Reviews'));
 const Configs = lazy(() => import('./pages/admin/Configs'));
@@ -63,6 +64,7 @@ export default function App() {
         <Route path="/ve/:code" element={guard(['booking.view_own'], <Ticket />)} />
         <Route path="/hoa-don" element={guard(['invoice.view_own'], <MyInvoices />)} />
         <Route path="/tai-khoan" element={guard(['booking.view_own'], <Account />)} />
+        <Route path="/goi-mon" element={guard(['service.order_online'], <Order />)} />
       </Route>
       <Route element={<RequireAccess internal><StaffLayout /></RequireAccess>}>
         <Route path="/pos" element={guard(['pos.create'], <DutyGate><Pos /></DutyGate>)} />

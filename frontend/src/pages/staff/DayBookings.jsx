@@ -6,7 +6,7 @@ import { todayVN, vnd } from '../../lib/format';
 import { useSlotsWatch } from '../../lib/socket';
 import { useVenueScope } from '../../lib/useVenueScope';
 import PageHeader from '../../components/PageHeader';
-import { Alert, Button, Card, CheckinBadge, Input, PaymentBadge, Spinner } from '../../components/ui';
+import { Alert, Button, Card, CheckinBadge, Input, Modal, PaymentBadge, Spinner } from '../../components/ui';
 
 // Danh sách đơn trong ngày của cơ sở; Manager/Admin hủy được đơn (chuyển chờ hoàn tiền)
 export default function DayBookings() {
@@ -22,8 +22,15 @@ export default function DayBookings() {
   useEffect(() => { load(); }, [load]);
   useSlotsWatch(scope.venueId, date, load);
 
+  const [cancelling, setCancelling] = useState(null);
+
   async function cancel(b) {
     const paid = b.paymentStatus === 'PAID';
+    // Đơn đã thanh toán: mở hộp chọn nguyên nhân, hiện số tiền hoàn theo từng nguyên nhân
+    if (paid) {
+      try { setCancelling({ booking: b, quote: await api(`/bookings/${b.bookingCode}/cancel-quote`) }); } catch (e) { notify.error(e.message); load(); }
+      return;
+    }
     const answer = await confirm({
       title: paid ? 'Hủy đơn đã thanh toán?' : 'Hủy giữ chỗ?',
       message: paid ? 'Đơn chuyển sang chờ hoàn tiền. Thao tác này không hoàn tác được.' : 'Ô lịch sẽ mở lại ngay.',
@@ -78,6 +85,52 @@ export default function DayBookings() {
           </table>
         )}
       </Card>
+      {cancelling && <CancelDialog {...cancelling} onClose={() => setCancelling(null)} onDone={(msg) => { setCancelling(null); notify.success(msg); load(); }} />}
     </div>
+  );
+}
+
+// Nhân sự hủy đơn đã thanh toán: chọn khách yêu cầu (áp dụng chính sách hủy như khách tự hủy) hoặc lỗi từ cơ sở (hoàn 100%).
+// Chọn "lỗi từ cơ sở" được ghi nhật ký; hủy hoàn đủ kiểu này nhiều lần sẽ hiện cảnh báo cho Admin
+function CancelDialog({ booking, quote, onClose, onDone }) {
+  const { notify } = useFeedback();
+  const [type, setType] = useState('CUSTOMER');
+  const [reason, setReason] = useState('');
+  const [busy, setBusy] = useState(false);
+  const q = type === 'VENUE' ? quote.venue : quote.customer;
+  async function submit() {
+    setBusy(true);
+    try {
+      const { booking: b } = await api(`/bookings/${booking.bookingCode}/cancel`, { method: 'POST', body: { reason: reason.trim(), reasonType: type, acceptPolicy: true } });
+      onDone(b.paymentStatus === 'REFUND_PENDING' ? `Đã hủy ${b.bookingCode}, chờ hoàn ${vnd(b.refundAmount)}` : `Đã hủy ${b.bookingCode}, không hoàn tiền sân`);
+    } catch (e) { notify.error(e.message); setBusy(false); }
+  }
+  const option = (value, title, data) => (
+    <label className={`flex cursor-pointer items-start gap-3 rounded-xl border p-3 ${type === value ? 'border-teal-700 bg-teal-50' : 'border-slate-200'}`}>
+      <input type="radio" name="reasonType" value={value} checked={type === value} onChange={() => setType(value)} className="mt-1" />
+      <span className="flex-1">
+        <span className="block font-semibold">{title}</span>
+        <span className="block text-sm text-slate-600">{data.title}</span>
+      </span>
+      <span className="shrink-0 text-right"><span className="block font-semibold">{vnd(data.refundAmount)}</span><span className="text-xs text-slate-500">hoàn lại</span></span>
+    </label>
+  );
+  return (
+    <Modal
+      title={`Hủy đơn ${booking.bookingCode}`}
+      onClose={onClose}
+      footer={(<><Button kind="ghost" onClick={onClose}>Giữ lại</Button><Button kind="danger" loading={busy} disabled={reason.trim().length < 3} onClick={submit}>Hủy đơn, hoàn {vnd(q.refundAmount)}</Button></>)}
+    >
+      <div className="flex flex-col gap-3">
+        <p className="text-sm text-slate-600">{booking.customerName} · {booking.startTime}–{booking.endTime} · đã thanh toán {vnd(booking.totalAmount)}</p>
+        {option('CUSTOMER', 'Khách yêu cầu hủy', quote.customer)}
+        {option('VENUE', 'Lỗi từ cơ sở (sự cố sân, mất điện…)', quote.venue)}
+        <p className="rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-600">{q.detail}{type === 'VENUE' ? ' Lựa chọn này được ghi nhật ký; Admin đối chiếu với sự cố thực tế.' : ''}</p>
+        <label className="flex flex-col gap-1 text-sm">
+          <span className="font-medium">Lý do</span>
+          <input value={reason} onChange={(e) => setReason(e.target.value)} placeholder={type === 'VENUE' ? 'VD: Mất điện khu sân 3' : 'VD: Khách báo bận đột xuất'} className="h-11 rounded-lg border border-slate-200 px-3" />
+        </label>
+      </div>
+    </Modal>
   );
 }

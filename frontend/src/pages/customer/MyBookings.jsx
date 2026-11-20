@@ -16,18 +16,25 @@ export default function MyBookings() {
 
   async function cancel(b) {
     const paid = b.paymentStatus === 'PAID';
+    // Đơn đã thanh toán: lấy số tiền hoàn mới nhất theo chính sách (mốc giờ có thể đã đổi từ lúc mở trang)
+    let q = null;
+    if (paid) {
+      try { q = (await api(`/bookings/${b.bookingCode}/cancel-quote`)).customer; } catch (e) { notify.error(e.message); load(); return; }
+    }
     const ok = await confirm({
-      title: paid ? 'Hủy đơn đã thanh toán?' : 'Hủy giữ chỗ?',
-      message: paid ? 'Sau khi hủy, quản lý cơ sở sẽ xử lý hoàn tiền cho bạn. Thao tác này không hoàn tác được.' : 'Ô lịch sẽ mở lại cho người khác đặt.',
-      details: [['Mã đơn', b.bookingCode], ['Sân', b.courtName], ['Giờ chơi', `${b.startTime}–${b.endTime}`], ['Số tiền', vnd(b.totalAmount)]],
-      tone: 'danger',
-      confirmText: 'Hủy đơn',
+      title: paid ? (q.percent === 100 ? 'Hủy đơn, hoàn 100%?' : q.refundAmount > 0 ? `Hủy đơn, hoàn ${vnd(q.refundAmount)}?` : 'Hủy đơn, không hoàn tiền sân?') : 'Hủy giữ chỗ?',
+      message: paid ? `${q.title}. ${q.detail} Thao tác này không hoàn tác được.` : 'Ô lịch sẽ mở lại cho người khác đặt.',
+      details: paid
+        ? [['Mã đơn', b.bookingCode], ['Giờ chơi', `${b.startTime}–${b.endTime}`], ['Đã thanh toán', vnd(b.totalAmount)], ['Được hoàn', vnd(q.refundAmount)], ...(q.retainedAmount ? [['Phí hủy giữ lại', vnd(q.retainedAmount)]] : [])]
+        : [['Mã đơn', b.bookingCode], ['Sân', b.courtName], ['Giờ chơi', `${b.startTime}–${b.endTime}`]],
+      tone: paid && q.percent < 100 ? 'danger' : 'warning',
+      confirmText: paid && q.percent < 100 ? 'Đồng ý, hủy đơn' : 'Hủy đơn',
       cancelText: 'Giữ lại',
     });
     if (!ok) return;
     try {
-      const { booking } = await api(`/bookings/${b.bookingCode}/cancel`, { method: 'POST', body: {} });
-      notify.success(booking.paymentStatus === 'REFUND_PENDING' ? 'Đã hủy đơn, quản lý cơ sở sẽ xử lý hoàn tiền cho bạn' : 'Đã hủy giữ chỗ');
+      const { booking } = await api(`/bookings/${b.bookingCode}/cancel`, { method: 'POST', body: { acceptPolicy: true } });
+      notify.success(booking.paymentStatus === 'REFUND_PENDING' ? `Đã hủy đơn, cơ sở sẽ hoàn ${vnd(booking.refundAmount)} cho bạn` : paid ? 'Đã hủy đơn, sân được trả lại cho người khác đặt' : 'Đã hủy giữ chỗ');
       load();
     } catch (e) { notify.error(e.message); }
   }
@@ -59,8 +66,13 @@ export default function MyBookings() {
               {b.invoiceNo && <Link to={`/hoa-don/${b.invoiceNo}`} className="rounded-lg border border-slate-200 px-4 py-2 text-sm font-semibold">Hóa đơn</Link>}
               {b.canCancelOnline && <Button kind="ghost" className="px-4 py-2 text-sm" onClick={() => cancel(b)}>Hủy đơn</Button>}
             </div>
-            {b.paymentStatus === 'PAID' && b.checkinStatus === 'PENDING' && !b.canCancelOnline && (
-              <p className="w-full text-xs text-slate-600">Còn dưới {b.cancelDeadlineHours} giờ trước giờ chơi nên không hủy online được, vui lòng liên hệ cơ sở.</p>
+            {b.cancelQuote && (
+              <p className={`w-full text-xs ${b.cancelQuote.percent === 100 ? 'text-green-700' : b.cancelQuote.refundAmount > 0 ? 'text-amber-700' : 'text-red-700'}`}>
+                Hủy bây giờ: {b.cancelQuote.percent === 100 ? 'hoàn 100%' : b.cancelQuote.refundAmount > 0 ? `hoàn ${vnd(b.cancelQuote.refundAmount)}, phí hủy ${vnd(b.cancelQuote.retainedAmount)}` : 'không hoàn tiền sân'} ({b.cancelQuote.title.split(':')[0].toLowerCase()})
+              </p>
+            )}
+            {['REFUND_PENDING', 'REFUNDED'].includes(b.paymentStatus) && b.refundAmount !== null && (
+              <p className="w-full text-xs text-slate-600">{b.paymentStatus === 'REFUNDED' ? 'Đã hoàn' : 'Chờ hoàn'} {vnd(b.refundAmount)}{b.retainedAmount ? ` · phí hủy ${vnd(b.retainedAmount)}` : ''}</p>
             )}
           </Card>
         ))}

@@ -171,10 +171,12 @@ const toRecord = (r) => ({
   clockIn: r.clock_in, clockOut: r.clock_out, minutes: r.clock_out ? Math.max(0, minutesBetween(countedStart(r), r.clock_out)) : null,
   lateMinutes: r.source === 'SELF' && r.starts_at ? Math.max(0, minutesBetween(r.starts_at, r.clock_in)) : 0,
   autoClosed: Boolean(r.auto_closed), source: r.source, note: r.note,
+  cashExpected: r.cash_expected ?? null, cashCounted: r.cash_counted ?? null,
+  cashDiff: r.cash_expected === null || r.cash_expected === undefined || r.cash_counted === null || r.cash_counted === undefined ? null : r.cash_counted - r.cash_expected,
 });
 const RECORD_SELECT = `
   SELECT r.id, r.user_id, u.full_name, r.assignment_id, t.name AS shift_name, ${DT('r.clock_in')} AS clock_in, ${DT('r.clock_out')} AS clock_out,
-         ${DT('a.starts_at')} AS starts_at, ${DT('a.ends_at')} AS ends_at, r.source, r.auto_closed, r.note
+         ${DT('a.starts_at')} AS starts_at, ${DT('a.ends_at')} AS ends_at, r.source, r.auto_closed, r.note, r.cash_expected, r.cash_counted
     FROM attendance_records r JOIN users u ON u.id = r.user_id
     LEFT JOIN shift_assignments a ON a.id = r.assignment_id LEFT JOIN shift_templates t ON t.id = a.template_id`;
 
@@ -250,8 +252,26 @@ async function clockIn(user) {
   return myStatus(user);
 }
 
-async function clockOut(user) {
+// Tiền mặt người này thu trong lượt chấm công: đơn tại quầy trả tiền mặt (đã gồm dịch vụ bán kèm) và hóa đơn bán lẻ tiền mặt
+const vnEpoch = (dt) => Math.floor(Date.parse(`${dt.replace(' ', 'T')}+07:00`) / 1000);
+async function cashCollected(db, userId, from, to) {
+  const [[b]] = await db.query(
+    "SELECT COALESCE(SUM(total_amount), 0) AS n FROM bookings WHERE created_by = ? AND booking_source = 'POS' AND payment_method = 'CASH' AND UNIX_TIMESTAMP(created_at) BETWEEN ? AND ?",
+    [userId, vnEpoch(from), vnEpoch(to)],
+  );
+  const [[o]] = await db.query(
+    "SELECT COALESCE(SUM(total_service_amount), 0) AS n FROM service_orders WHERE sold_by = ? AND booking_id IS NULL AND payment_method = 'CASH' AND UNIX_TIMESTAMP(created_at) BETWEEN ? AND ?",
+    [userId, vnEpoch(from), vnEpoch(to)],
+  );
+  return Number(b.n) + Number(o.n);
+}
+
+// Kết ca: nhân viên tự đếm tiền mặt đang giữ (đếm mù), hệ thống so với số đã ghi nhận. Đơn ảo nhập khống sẽ làm lệch tiền
+async function clockOut(user, body = {}) {
   const now = nowVN();
+  const counted = body.cashCounted === undefined || body.cashCounted === null || body.cashCounted === '' ? null : Number(body.cashCounted);
+  if (counted !== null && !(Number.isInteger(counted) && counted >= 0 && counted <= 1e9)) throw new HttpError(400, 'VALIDATION_ERROR', 'Số tiền đếm được phải là số nguyên không âm');
+  let cash = null;
   await withTransaction(async (conn) => {
     const [rows] = await conn.query(
       `SELECT r.id, r.venue_id, ${DT('r.clock_in')} AS clock_in, ${DT('a.ends_at')} AS ends_at FROM attendance_records r
@@ -264,10 +284,12 @@ async function clockOut(user) {
     // Ca bị dời giờ sau khi đã vào ca thì đóng lượt ngay sau giờ vào (không tính công), không để kẹt lượt mở
     const capped = rows[0].ends_at && rows[0].ends_at < now ? rows[0].ends_at : now;
     const out = capped > rows[0].clock_in ? capped : addMinutes(rows[0].clock_in, 1 / 60);
-    await conn.query('UPDATE attendance_records SET clock_out = ? WHERE id = ?', [out, rows[0].id]);
-    await audit.log(conn, { actorId: user.id, venueId: rows[0].venue_id, actionType: 'CLOCK_OUT', entityType: 'ATTENDANCE', entityId: rows[0].id, newValues: { clockOut: out } });
+    const expected = await cashCollected(conn, user.id, rows[0].clock_in, now);
+    await conn.query('UPDATE attendance_records SET clock_out = ?, cash_expected = ?, cash_counted = ? WHERE id = ?', [out, expected, counted, rows[0].id]);
+    cash = { expected, counted, diff: counted === null ? null : counted - expected };
+    await audit.log(conn, { actorId: user.id, venueId: rows[0].venue_id, actionType: 'CLOCK_OUT', entityType: 'ATTENDANCE', entityId: rows[0].id, newValues: { clockOut: out, cashExpected: expected, cashCounted: counted } });
   });
-  return myStatus(user);
+  return { ...(await myStatus(user)), cash };
 }
 
 // Tác vụ nền: hết giờ ca mà chưa ra ca thì tự kết thúc đúng tại giờ hết ca, để không tính lương sai
@@ -279,7 +301,9 @@ async function autoClockOut() {
     [now],
   );
   for (const r of rows) {
-    const [res] = await pool.query("UPDATE attendance_records SET clock_out = ?, auto_closed = TRUE, note = 'Hệ thống tự kết thúc khi hết giờ ca' WHERE id = ? AND clock_out IS NULL", [r.ends_at, r.id]);
+    const [[rec]] = await pool.query(`SELECT ${DT('clock_in')} AS clock_in FROM attendance_records WHERE id = ?`, [r.id]);
+    const expected = rec ? await cashCollected(pool, r.user_id, rec.clock_in, r.ends_at) : null;
+    const [res] = await pool.query("UPDATE attendance_records SET clock_out = ?, auto_closed = TRUE, cash_expected = ?, note = 'Hệ thống tự kết thúc khi hết giờ ca' WHERE id = ? AND clock_out IS NULL", [r.ends_at, expected, r.id]);
     if (res.affectedRows) await audit.log(pool, { actorId: null, venueId: r.venue_id, actionType: 'AUTO_CLOCK_OUT', entityType: 'ATTENDANCE', entityId: r.id, newValues: { userId: r.user_id, clockOut: r.ends_at } });
   }
   return rows.length;

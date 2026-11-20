@@ -39,9 +39,20 @@ async function createOrder(conn, { venueId, bookingId = null, soldBy, paymentMet
   return { id: res.insertId, venueId, bookingId, totalServiceAmount: total, paymentMethod, lines };
 }
 
+// Một nhân sự tạo hóa đơn bán lẻ dồn dập (nhập khống doanh số, thử hệ thống): chặn và ghi nhật ký
+async function assertSalesRate(user) {
+  const limit = await require('./config.service').getNumber('SALES_PER_15_MIN', 40);
+  const [[{ n }]] = await pool.query('SELECT COUNT(*) AS n FROM service_orders WHERE sold_by = ? AND booking_id IS NULL AND created_at >= NOW() - INTERVAL 15 MINUTE', [user.id]);
+  if (n >= limit) {
+    await audit.log(pool, { actorId: user.id, venueId: user.venueId ?? null, actionType: 'POS_RATE_LIMITED', entityType: 'USER', entityId: user.id, newValues: { kind: 'sale', count: Number(n), limit } });
+    throw new HttpError(429, 'POS_RATE_LIMIT', `Bạn đã tạo ${n} hóa đơn bán hàng trong 15 phút, vượt mức cho phép (${limit}). Nhờ quản lý kiểm tra`);
+  }
+}
+
 // Bán lẻ tại quầy (khách mua nước, thuê vợt không kèm đơn sân)
 async function createRetail(user, venueId, { items, paymentMethod }) {
   if (user.role !== 'ADMIN' && user.venueId !== venueId) throw new HttpError(403, 'FORBIDDEN', 'Bạn chỉ bán hàng tại cơ sở của mình');
+  await assertSalesRate(user);
   return withTransaction(async (conn) => {
     const order = await createOrder(conn, { venueId, soldBy: user.id, paymentMethod, items });
     const invoice = await invoiceService.issueForServiceOrder(conn, order, user.id);
@@ -60,4 +71,4 @@ async function listByBooking(bookingId) {
   return rows.map((r) => ({ name: r.name, quantity: r.quantity, unitPrice: r.unit_price_snapshot, lineTotal: r.line_total }));
 }
 
-module.exports = { createOrder, createRetail, listByBooking };
+module.exports = { createOrder, createRetail, listByBooking, assertSalesRate };

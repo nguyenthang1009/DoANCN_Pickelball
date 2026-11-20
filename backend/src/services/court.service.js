@@ -132,8 +132,8 @@ async function changeStatus(court, { status, reason }, actor) {
       for (const b of bookings) {
         const newStatus = b.payment_status === 'PAID' ? 'REFUND_PENDING' : 'CANCELLED';
         await conn.query(
-          'UPDATE bookings SET payment_status = ?, cancelled_at = NOW(), cancelled_by = ?, cancel_reason = ? WHERE id = ?',
-          [newStatus, actor.id, cancelReason, b.id],
+          "UPDATE bookings SET payment_status = ?, cancelled_at = NOW(), cancelled_by = ?, cancel_reason = ?, refund_amount = IF(? = 'REFUND_PENDING', total_amount, NULL), cancel_policy = 'VENUE' WHERE id = ?",
+          [newStatus, actor.id, cancelReason, newStatus, b.id],
         );
         // Hủy mọi ô của đơn để active_slot_lock về NULL, trả lại lịch trống
         await conn.query("UPDATE booking_slots SET slot_status = 'CANCELLED' WHERE booking_id = ?", [b.id]);

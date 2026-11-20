@@ -11,7 +11,7 @@ Toàn bộ bộ kiểm thử tự động đạt trên một CSDL tạo mới t�
 | `postman/pickleball-auth-rbac` | Tuần 4: đăng ký, đăng nhập, JWT, `verifyToken`, `authorize`, đổi mật khẩu lần đầu | 27 request · 28 assertion | Đạt hết |
 | `postman/pickleball-venues-pricing` | Tuần 5: cơ sở, sân con, bảng giá động, báo giá, dịch vụ, bảo trì | 54 request · 66 assertion | Đạt hết |
 | `postman/pickleball-booking-pos` | Tuần 6–9: lịch trống, giữ chỗ, thanh toán, check-in, hủy/hoàn tiền, POS, báo cáo, quản trị tài khoản | 64 request · 86 assertion | Đạt hết |
-| `postman/pickleball-operations-member` | Admin chỉ giám sát, chỉ thao tác khi đang trong ca, số người cần cho ca, số người chơi và phụ thu, tham số vận hành, trang cá nhân, sân yêu thích, đánh giá và kiểm duyệt, gọi món, chặn thao tác ảnh hưởng đơn đã đặt, xóa khung giá, nhật ký | 81 request · 156 assertion | Đạt hết |
+| `postman/pickleball-operations-member` | Admin chỉ giám sát, chỉ thao tác khi đang trong ca, số người cần cho ca, số người chơi và phụ thu, tham số vận hành, trang cá nhân, sân yêu thích, đánh giá và kiểm duyệt, gọi món, chặn thao tác ảnh hưởng đơn đã đặt, xóa khung giá, nhật ký | 101 request · 195 assertion | Đạt hết |
 | `scripts/race-test.js` | Tuần 7: 20 khách cùng giữ một khung; khung chồng lấn 30 phút | 2 vòng | Mỗi vòng đúng 1 đơn thắng, 19 nhận `409 SLOT_TAKEN` |
 | `scripts/payment-test.js` | Tuần 8: webhook PayOS và check-in QR | 20 kịch bản | Đạt hết |
 | Kiểm thử giao diện theo vai trò | Tuần 6–9: trình duyệt thật, 4 vai trò | 30 thao tác | Đạt sau khi sửa 5 lỗi (mục 4) |
@@ -336,7 +336,54 @@ Lỗi phát hiện và đã sửa:
 
 Bộ Postman `pickleball-operations-member` (81 request, 156 assertion) đạt hết trên CSDL vừa khởi tạo, chạy cùng toàn bộ bộ kiểm thử (Postman 28 + 66 + 86 + 156). Phần gọi món khi đang chơi trong `member-test.js` và phần khách đang chơi trong `operations-test.js` tạo đơn kéo dài tới 1 giờ sau giờ hiện tại, nên tự bỏ qua khi chạy sau 23 giờ (không có khung giờ hợp lệ trước nửa đêm); chạy trước 23 giờ thì đủ 76 và 63 kiểm tra.
 
-## 12. Chưa kiểm thử được
+## 12. Giao diện điện thoại, gọi món một chạm, chống dữ liệu giả
+
+`scripts/integrity-test.js`: 32 kiểm tra, đạt hết. Bộ Postman `pickleball-operations-member` thêm nhóm 10 (chống dữ liệu giả, gọi món, kết ca): 91 request, 176 assertion, đạt hết. Chạy lại toàn bộ: Postman 28 + 66 + 86 + 176, race 2 vòng, payment 20, security 65, finance 130, lighting 55, shift 85, forecast 30, operations 63, member 76, integrity 32, đạt hết.
+
+**Rà giao diện khổ 375 px** (đo chiều rộng trang và phần tử tràn trên 32 trang của 4 vai trò): không trang nào tràn ngang; bảng rộng cuộn trong khung. Lỗi tìm thấy và đã sửa:
+
+| Lỗi | Cách sửa |
+| --- | --- |
+| Thanh trên cùng của khách xuống hai dòng, nút Đăng xuất bị cắt (CSS hiệu ứng kính mờ đè lệnh ẩn mục trên màn hẹp) | Trên điện thoại chỉ giữ nút Đặt sân (hoặc Gọi món khi đang chơi), ảnh đại diện và nút menu; các mục khác trong menu thả xuống. Mục điều hướng không bẻ dòng chữ |
+| Thẻ mời đánh giá che ma trận chọn sân | Trên điện thoại chỉ hiện nút nhỏ "Đánh giá buổi chơi", bấm mới mở; không mời đánh giá khi đang chơi |
+
+| Kịch bản | Kỳ vọng | Kết quả |
+| --- | --- | --- |
+| Số khách 0123456789, 0999999999, đầu số 011 | `400 SUSPICIOUS_PHONE`; số thật đặt được | Đạt |
+| Cùng số giữ sân thứ hai, thứ ba cùng giờ; khác giờ | Sân 2 được; sân 3 `409 PARALLEL_LIMIT`; khác giờ được | Đạt |
+| Khách giữ chỗ thứ tư chưa thanh toán; hủy bớt rồi giữ tiếp | `409 TOO_MANY_HOLDS`; giữ được | Đạt |
+| Ngưỡng 5 đơn và 5 hóa đơn / 15 phút: đơn thứ sáu, hóa đơn thứ sáu | `429 POS_RATE_LIMIT`, ghi nhật ký `POS_RATE_LIMITED` | Đạt |
+| Buổi đang chơi: chưa nhận sân; đã nhận sân; nhân sự gọi API | `playing = null`; trả đúng mã đơn, giờ kết thúc, số đơn chờ; `403` | Đạt |
+| Giao món khách gọi | Hóa đơn ghi đúng tên, số điện thoại, tài khoản khách; hiện trong "Hóa đơn của tôi" | Đạt |
+| Kết ca: số âm; đếm thiếu 50.000đ | `400`; trả về số hệ thống, số lệch, lưu vào chấm công, quản lý thấy lệch | Đạt |
+| Quản lý bán tiền mặt rồi ra ca không đếm | Ra ca được, có cảnh báo `CASH_NOT_COUNTED` | Đạt |
+| Cảnh báo bất thường | `CASH_MISMATCH` mức cao, `POS_BURST` mức cao | Đạt |
+| Giao diện 375 px: menu thả xuống, nút nổi gọi món có số đơn chờ, trang Gọi món có thanh gửi đơn bám đáy, hộp kết ca đếm tiền | Hiển thị đúng | Đạt khi thử thật |
+
+`payment-test.js` đổi một bước giữ chỗ sang khách thứ ba vì quy tắc mới mỗi khách tối đa 3 chỗ chưa thanh toán (đúng nghiệp vụ, không phải lỗi).
+
+## 13. Chính sách hủy và hoàn tiền
+
+`scripts/refund-test.js`: 23 kiểm tra, đạt hết. Bộ Postman `pickleball-operations-member` thêm nhóm 11: 101 request, 195 assertion, đạt hết. Chạy lại toàn bộ: Postman 28 + 66 + 86 + 195, race 2 vòng, payment 20, security 65, finance 130, lighting 55, shift 85, forecast 30, operations 63, member 76, integrity 32, refund 23, đạt hết.
+
+| Kịch bản | Kỳ vọng | Kết quả |
+| --- | --- | --- |
+| Chính sách công khai | Màn đặt sân, trang thanh toán, vé có bảng 6 mức | Đạt |
+| Vừa thanh toán rồi hủy | Đổi ý, hoàn 100%, không cần xác nhận phí | Đạt |
+| Đổi ý lần thứ ba trong 30 ngày | Không còn ưu đãi đổi ý, áp dụng mốc thời gian | Đạt |
+| Hủy giữa hai mốc | Hoàn 50% tiền sân; chưa xác nhận phí thì `409 CANCEL_FEE_CONFIRM`; sân trả lại | Đạt |
+| Quản lý xác nhận hoàn | Danh sách hiện đúng số hoàn; hóa đơn điều chỉnh giảm đúng số hoàn, không hoàn phí hủy | Đạt |
+| Hủy sát giờ | Không hoàn, đơn `CANCELLED`, sân trả lại, không có hóa đơn điều chỉnh | Đạt |
+| Báo cáo doanh thu | Phí hủy giữ lại tính vào tiền sân của ngày chơi | Đạt |
+| Nhân sự hủy | Thấy 2 phương án; nguyên nhân sai `400`; khách yêu cầu cũng phải xác nhận phí; lỗi cơ sở hoàn 100% | Đạt |
+| Hủy hoàn đủ "lỗi cơ sở" 3 lần | Cảnh báo `VENUE_FAULT_REFUNDS` cho Admin | Đạt |
+| Tham số: mốc hoàn một phần lớn hơn mốc hoàn đủ | `400` | Đạt |
+| Đối soát 12 phép so chéo sau khi hoàn một phần | Khớp hết | Đạt |
+| Giao diện: hộp hủy của khách (đã trả, được hoàn, phí hủy), lịch đặt "Hủy bây giờ: ...", hộp hủy của quản lý chọn nguyên nhân | Hiển thị đúng | Đạt khi thử thật |
+
+`security-test.js` đổi kiểm tra cũ "sát giờ thì ẩn nút hủy" thành "sát giờ vẫn hủy được nhưng không hoàn tiền sân", đúng chính sách mới.
+
+## 14. Chưa kiểm thử được
 
 - **PayOS thật**: chưa có `PAYOS_CLIENT_ID`, `PAYOS_API_KEY`, `PAYOS_CHECKSUM_KEY`. Cách ký chữ ký làm theo SDK chính thức của payOS; cần chạy thử với tài khoản PayOS sandbox trước khi demo.
 - **Quét QR bằng camera**: trình duyệt kiểm thử không có camera; đã kiểm luồng nhập mã tay và API quét QR (`/checkin/lookup` với chuỗi QR).

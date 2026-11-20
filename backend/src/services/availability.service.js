@@ -30,6 +30,7 @@ async function bookingLimits() {
     playerRules(),
   ]);
   return {
+    cancelPolicy: await require('./cancelPolicy.service').summary(),
     maxAdvanceDays, minMinutes, maxMinutes, holdMinutes, cancelDeadlineHours,
     includedPlayers: players.included, maxPlayers: players.max, extraPlayerFeePerHour: players.feePerHour,
   };
