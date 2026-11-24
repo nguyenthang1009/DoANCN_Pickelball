@@ -6,6 +6,7 @@ import { addDays, dayMonth, todayVN, vnd, weekdayShort } from '../../lib/format'
 import { useVenueScope } from '../../lib/useVenueScope';
 import PageHeader from '../../components/PageHeader';
 import StatCard from '../../components/StatCard';
+import LegalNotice from '../../components/LegalNotice';
 import { Alert, Card, Input, Spinner } from '../../components/ui';
 
 ChartJS.register(CategoryScale, LinearScale, BarElement, Tooltip, ChartLegend);
@@ -45,6 +46,7 @@ export default function Dashboard() {
         <Input label="Từ ngày" type="date" value={range.from} onChange={(e) => setRange({ ...range, from: e.target.value })} />
         <Input label="Đến ngày" type="date" value={range.to} onChange={(e) => setRange({ ...range, to: e.target.value })} />
       </PageHeader>
+      <LegalNotice />
       <Alert>{error}</Alert>
       {!data ? <Spinner /> : (
         <div className="flex flex-col gap-4">

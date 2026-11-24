@@ -6,16 +6,18 @@ const bookingService = require('./services/booking.service');
 const sessionService = require('./services/session.service');
 const lightingService = require('./services/lighting.service');
 const configService = require('./services/config.service');
+const legalPackService = require('./services/legalPack.service');
 const { port, db, jobIntervalSeconds } = require('./config/env');
 
 async function start() {
   await pool.query('SELECT 1'); // dừng sớm nếu không kết nối được MySQL
+  await legalPackService.syncQuietly(); // gói quy định pháp luật đi kèm bản cập nhật tự áp dụng
   const server = http.createServer(app);
   realtime.init(server); // Socket.io: đổi màu ô ngay trên mọi màn hình
 
   // Job nền: hết hạn giữ chỗ 10 phút (BR08) và đánh dấu không đến (BR12)
   // và tự kết thúc ca trực đã hết giờ mà nhân viên quên ra ca
-  const tick = () => Promise.all([bookingService.runHousekeeping(), sessionService.purgeExpired(), require('./services/shift.service').autoClockOut()]).catch((err) => console.error('Housekeeping lỗi:', err.message));
+  const tick = () => Promise.all([bookingService.runHousekeeping(), sessionService.purgeExpired(), require('./services/shift.service').autoClockOut(), legalPackService.syncQuietly()]).catch((err) => console.error('Housekeeping lỗi:', err.message));
   setInterval(tick, jobIntervalSeconds * 1000).unref();
   tick();
 

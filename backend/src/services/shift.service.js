@@ -398,8 +398,8 @@ async function updateAttendance(user, id, body) {
 // ---------- Ngày lễ ----------
 async function listHolidays(year) {
   const y = Number(year) || Number(nowVN().slice(0, 4));
-  const [rows] = await pool.query("SELECT DATE_FORMAT(holiday_date, '%Y-%m-%d') AS date, name, legal_ref FROM public_holidays WHERE YEAR(holiday_date) = ? ORDER BY holiday_date", [y]);
-  return rows.map((r) => ({ date: r.date, name: r.name, legalRef: r.legal_ref }));
+  const [rows] = await pool.query("SELECT DATE_FORMAT(holiday_date, '%Y-%m-%d') AS date, name, legal_ref, source, choice_key FROM public_holidays WHERE YEAR(holiday_date) = ? ORDER BY holiday_date", [y]);
+  return rows.map((r) => ({ date: r.date, name: r.name, legalRef: r.legal_ref, source: r.source, choiceKey: r.choice_key }));
 }
 
 async function addHoliday(user, { date, name, legalRef }) {
@@ -418,8 +418,12 @@ async function addHoliday(user, { date, name, legalRef }) {
 
 async function removeHoliday(user, date) {
   assertDate(date, 'date');
-  const [res] = await pool.query('DELETE FROM public_holidays WHERE holiday_date = ?', [date]);
-  if (!res.affectedRows) throw new HttpError(404, 'NOT_FOUND', 'Không có ngày lễ này');
+  const [res] = await pool.query("DELETE FROM public_holidays WHERE holiday_date = ? AND source = 'MANUAL'", [date]);
+  if (!res.affectedRows) {
+    const [[found]] = await pool.query('SELECT holiday_date FROM public_holidays WHERE holiday_date = ?', [date]);
+    if (found) throw new HttpError(409, 'LEGAL_HOLIDAY', 'Đây là ngày lễ luật định theo gói quy định, không bỏ được. Ngày được chọn phương án thì đổi ở mục lịch nghỉ lễ');
+    throw new HttpError(404, 'NOT_FOUND', 'Không có ngày lễ này');
+  }
   await audit.log(pool, { actorId: user.id, actionType: 'REMOVE_HOLIDAY', entityType: 'HOLIDAY', entityId: 0, oldValues: { date } });
   return { holidays: await listHolidays(date.slice(0, 4)) };
 }

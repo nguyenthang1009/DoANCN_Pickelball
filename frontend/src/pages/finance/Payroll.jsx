@@ -260,20 +260,23 @@ function Periods({ scope }) {
   );
 }
 
-function ContractEditor({ person, onSave, onClose }) {
+function ContractEditor({ person, defaults, onSave, onClose }) {
   const c = person.contract;
   const [form, setForm] = useState({
-    position: c?.position ?? (person.role === 'MANAGER' ? 'Quản lý' : 'Lễ tân'), payType: c?.payType ?? 'MONTHLY', baseSalary: c?.baseSalary ?? '', unitHours: c?.unitHours ?? 8, weeklyRestDay: c?.weeklyRestDay ?? 0,
-    allowance: c?.allowance ?? 0, insuredSalary: c?.insuredSalary ?? '', dependents: c?.dependents ?? 0, wageRegion: c?.wageRegion ?? 1, effectiveFrom: todayVN(),
+    position: c?.position ?? (person.role === 'MANAGER' ? 'Quản lý' : 'Lễ tân'), payType: c?.payType ?? defaults?.payType ?? 'MONTHLY', baseSalary: c?.baseSalary ?? '', unitHours: c?.unitHours ?? 8, weeklyRestDay: c?.weeklyRestDay ?? defaults?.weeklyRestDay ?? 0,
+    allowance: c?.allowance ?? 0, insuredSalary: c?.insuredSalary ?? '', dependents: c?.dependents ?? 0, wageRegion: c?.wageRegion ?? defaults?.wageRegion ?? 1, effectiveFrom: todayVN(),
   });
   const set = (key) => (e) => setForm({ ...form, [key]: e.target.value });
+  // Hợp đồng mới: lương đóng bảo hiểm đi theo lương tháng, trừ khi cơ sở chọn không đóng; gõ vào ô thì theo số đã gõ
+  const autoInsured = defaults?.insured === false ? 0 : form.payType === 'MONTHLY' ? Number(form.baseSalary) || 0 : '';
+  const insured = form.insuredSalary === '' ? autoInsured : form.insuredSalary;
   const save = () => onSave({
     ...form, baseSalary: Number(form.baseSalary), unitHours: Number(form.unitHours), weeklyRestDay: Number(form.weeklyRestDay), allowance: Number(form.allowance),
-    insuredSalary: Number(form.insuredSalary), dependents: Number(form.dependents), wageRegion: Number(form.wageRegion),
+    insuredSalary: Number(insured), dependents: Number(form.dependents), wageRegion: Number(form.wageRegion),
   });
   const perHour = ['DAILY', 'SHIFT'].includes(form.payType) && form.baseSalary && form.unitHours ? Math.floor(form.baseSalary / form.unitHours) : null;
   return (
-    <Modal title={`Hợp đồng: ${person.fullName}`} onClose={onClose} footer={<><Button kind="ghost" onClick={onClose}>Đóng</Button><Button onClick={save}>Lưu phiên bản mới</Button></>}>
+    <Modal title={`Hợp đồng: ${person.fullName}`} onClose={onClose} footer={<><Button kind="ghost" onClick={onClose}>Đóng</Button><Button onClick={save} disabled={insured === '' || !form.baseSalary}>Lưu phiên bản mới</Button></>}>
       <div className="grid gap-3 sm:grid-cols-2">
         <Input label="Vị trí" value={form.position} onChange={set('position')} />
         <Input label="Hiệu lực từ ngày" type="date" value={form.effectiveFrom} onChange={set('effectiveFrom')} />
@@ -284,12 +287,12 @@ function ContractEditor({ person, onSave, onClose }) {
         )}
         <Select label="Ngày nghỉ hằng tuần" value={form.weeklyRestDay} onChange={set('weeklyRestDay')}>{WEEKDAYS.map((d, i) => <option key={d} value={i}>{d}</option>)}</Select>
         <Input label="Phụ cấp tính thuế (VND)" type="number" min="0" value={form.allowance} onChange={set('allowance')} />
-        <Input label="Lương đóng bảo hiểm (VND)" type="number" min="0" value={form.insuredSalary} onChange={set('insuredSalary')} />
+        <Input label="Lương đóng bảo hiểm (VND)" type="number" min="0" value={insured} onChange={set('insuredSalary')} />
         <Input label="Số người phụ thuộc" type="number" min="0" value={form.dependents} onChange={set('dependents')} />
         <Select label="Vùng lương tối thiểu" value={form.wageRegion} onChange={set('wageRegion')}>{[1, 2, 3, 4].map((r) => <option key={r} value={r}>Vùng {r}</option>)}</Select>
       </div>
       {perHour !== null && <p className="mt-3 text-xs text-slate-600">Quy ra {vnd(perHour)}/giờ, dùng để tính làm thêm và so với lương tối thiểu giờ.</p>}
-      <p className="mt-3 text-xs text-slate-600">Lương tháng so với lương tối thiểu tháng; lương giờ, ngày, ca quy ra giờ so với lương tối thiểu giờ (Nghị định 293/2025/NĐ-CP). Bảng lương đã tạo vẫn giữ hợp đồng cũ.</p>
+      <p className="mt-3 text-xs text-slate-600">Lương tháng so với lương tối thiểu tháng; lương giờ, ngày, ca quy ra giờ so với lương tối thiểu giờ, tại ngày hợp đồng có hiệu lực. Bảng lương đã tạo vẫn giữ hợp đồng cũ.</p>
     </Modal>
   );
 }
@@ -298,9 +301,12 @@ function Contracts({ scope }) {
   const { user } = useAuth();
   const { notify } = useFeedback();
   const [staff, setStaff] = useState(null);
+  const [defaults, setDefaults] = useState(null);
   const [editing, setEditing] = useState(null);
   const load = useCallback(() => {
-    if (scope.venueId) api(`/payroll/contracts?venueId=${scope.venueId}`).then((d) => setStaff(d.staff)).catch((e) => notify.error(e.message));
+    if (!scope.venueId) return;
+    api(`/payroll/contracts?venueId=${scope.venueId}`).then((d) => setStaff(d.staff)).catch((e) => notify.error(e.message));
+    api(`/payroll/settings?venueId=${scope.venueId}`).then((d) => setDefaults(d.settings)).catch(() => {});
   }, [scope.venueId, notify]);
   useEffect(() => { load(); }, [load]);
 
@@ -337,7 +343,46 @@ function Contracts({ scope }) {
           </table>
         </div>
       )}
-      {editing && <ContractEditor person={editing} onSave={save} onClose={() => setEditing(null)} />}
+      {editing && <ContractEditor person={editing} defaults={defaults} onSave={save} onClose={() => setEditing(null)} />}
+    </Card>
+  );
+}
+
+// Thiết lập lương của cơ sở: trả lời bằng lời thường, phần mềm điền sẵn vào hợp đồng mới
+function Setup({ scope }) {
+  const { notify } = useFeedback();
+  const [data, setData] = useState(null);
+  const [form, setForm] = useState(null);
+  useEffect(() => {
+    if (scope.venueId) api(`/payroll/settings?venueId=${scope.venueId}`).then((d) => { setData(d); setForm(d.settings); }).catch((e) => notify.error(e.message));
+  }, [scope.venueId, notify]);
+  async function save(e) {
+    e.preventDefault();
+    try { setData(await api('/payroll/settings', { method: 'PUT', body: { ...form, venueId: scope.venueId } })); notify.success('Đã lưu, hợp đồng mới sẽ điền sẵn theo câu trả lời này'); } catch (err) { notify.error(err.message); }
+  }
+  if (!form) return <Card><Spinner /></Card>;
+  const min = data.minimum[form.wageRegion];
+  return (
+    <Card className="max-w-3xl">
+      <form className="flex flex-col gap-5" onSubmit={save}>
+        <p className="text-sm text-slate-600">Trả lời một lần, phần mềm điền sẵn khi lập hợp đồng. Từng hợp đồng vẫn sửa riêng được.</p>
+        <Select label="1. Cơ sở này thuộc vùng lương nào?" value={form.wageRegion} onChange={(e) => setForm({ ...form, wageRegion: Number(e.target.value) })}>
+          {[1, 2, 3, 4].map((r) => <option key={r} value={r}>{`Vùng ${r}: thấp nhất ${vnd(data.minimum[r].month)}/tháng, ${vnd(data.minimum[r].hour)}/giờ`}</option>)}
+        </Select>
+        <p className="-mt-3 text-xs text-slate-600">Các quận, thành phố lớn thường là vùng 1. Chưa chắc thì tra danh sách địa bàn trong nghị định lương tối thiểu.</p>
+        <Select label="2. Nhân viên thường được trả lương theo?" value={form.payType} onChange={(e) => setForm({ ...form, payType: e.target.value })}>
+          {Object.entries(PAY_TYPES).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
+        </Select>
+        <Select label="3. Có đóng bảo hiểm bắt buộc cho nhân viên không?" value={form.insured ? '1' : '0'} onChange={(e) => setForm({ ...form, insured: e.target.value === '1' })}>
+          <option value="1">Có đóng</option><option value="0">Không đóng</option>
+        </Select>
+        {!form.insured && <Alert kind="warning">Hợp đồng lao động từ 1 tháng trở lên thường phải đóng bảo hiểm bắt buộc. Hỏi kế toán hoặc cơ quan bảo hiểm trước khi chọn không đóng.</Alert>}
+        <Select label="4. Ngày nghỉ hằng tuần" value={form.weeklyRestDay} onChange={(e) => setForm({ ...form, weeklyRestDay: Number(e.target.value) })}>
+          {WEEKDAYS.map((d, i) => <option key={d} value={i}>{d}</option>)}
+        </Select>
+        <div className="rounded-lg bg-slate-50 p-3 text-sm">Theo câu trả lời này, {form.payType === 'MONTHLY' ? <>lương tháng thấp nhất được trả là <b>{vnd(min.month)}</b></> : <>tiền công quy ra giờ thấp nhất được trả là <b>{vnd(min.hour)}</b> một giờ</>}. Phụ cấp, thưởng và mức lương cao hơn do doanh nghiệp tự quyết.</div>
+        <div><Button type="submit">Lưu thiết lập</Button></div>
+      </form>
     </Card>
   );
 }
@@ -347,12 +392,12 @@ export default function Payroll() {
   const scope = useVenueScope();
   const { can } = useAuth();
   const [tab, setTab] = useState('periods');
-  const tabs = [['periods', 'Bảng lương'], ...(can('payroll.manage') ? [['contracts', 'Hợp đồng']] : [])];
+  const tabs = [['periods', 'Bảng lương'], ...(can('payroll.manage') ? [['contracts', 'Hợp đồng'], ['setup', 'Thiết lập']] : [])];
   return (
     <div>
-      <PageHeader title="Tiền lương" subtitle="Lương, bảo hiểm và làm thêm giờ tính theo tham số pháp lý có ngày hiệu lực" scope={scope} />
+      <PageHeader title="Tiền lương" subtitle="Lương, bảo hiểm và làm thêm giờ tính theo gói quy định đang áp dụng" scope={scope} />
       <Tabs tabs={tabs} value={tab} onChange={setTab} />
-      {tab === 'periods' ? <Periods scope={scope} /> : <Contracts scope={scope} />}
+      {tab === 'periods' ? <Periods scope={scope} /> : tab === 'contracts' ? <Contracts scope={scope} /> : <Setup key={scope.venueId} scope={scope} />}
     </div>
   );
 }

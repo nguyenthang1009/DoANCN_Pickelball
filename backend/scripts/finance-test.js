@@ -242,10 +242,11 @@ async function testLegalAndSite(db, tokens) {
   const add = (body, token = admin) => call('/finance/legal-parameters', { method: 'POST', token, body });
   expectError('Quản lý không sửa được tham số thuế', await add({ code: 'VAT_RATE', value: 500, effectiveFrom: '2030-01-01', legalRef: 'x' }, manager), 403, 'FORBIDDEN');
   expectError('Phải có căn cứ pháp lý', await add({ code: 'VAT_RATE', value: 500, effectiveFrom: '2030-01-01', legalRef: ' ' }), 400, 'VALIDATION_ERROR');
-  expectError('Không ghi đè phiên bản đã có', await add({ code: 'VAT_RATE', value: 500, effectiveFrom: '2026-01-01', legalRef: 'x' }), 409, 'INVALID_EFFECTIVE_DATE');
-  check('Thêm phiên bản mới', (await add({ code: 'VAT_RATE', value: 500, effectiveFrom: '2030-01-01', legalRef: 'Thử nghiệm' })).status === 200);
-  const [[closed]] = await db.query("SELECT DATE_FORMAT(effective_to, '%Y-%m-%d') AS d FROM legal_parameters WHERE code = 'VAT_RATE' AND value = 1000");
-  same('Phiên bản trước tự đóng ngày hiệu lực', closed.d, '2029-12-31');
+  expectError('Phải có lý do chỉnh tay', await add({ code: 'VAT_RATE', value: 500, effectiveFrom: '2030-01-01', legalRef: 'x' }), 400, 'VALIDATION_ERROR');
+  expectError('Không chỉnh số của ngày đã qua', await add({ code: 'VAT_RATE', value: 500, effectiveFrom: '2026-01-01', legalRef: 'x', reason: 'x' }), 409, 'INVALID_EFFECTIVE_DATE');
+  check('Admin chỉnh tay có căn cứ và lý do', (await add({ code: 'VAT_RATE', value: 500, effectiveFrom: '2030-01-01', legalRef: 'Thử nghiệm', reason: 'Thử nghiệm' })).status === 200);
+  const [[standard]] = await db.query("SELECT value, effective_to FROM legal_parameters WHERE code = 'VAT_RATE' AND effective_from = '2027-01-01'");
+  same('Số chuẩn theo gói quy định vẫn nguyên', `${Number(standard.value)} ${standard.effective_to}`, '1000 null');
 
   expectError('Quản lý không bật được thuế TNCN', await add({ code: 'PIT_WITHHOLDING', value: 1, effectiveFrom: '2027-01-01', legalRef: 'x' }, manager), 403, 'FORBIDDEN');
   expectError('Công tắc thuế TNCN chỉ nhận 0 hoặc 1', await add({ code: 'PIT_WITHHOLDING', value: 2, effectiveFrom: '2027-01-01', legalRef: 'x' }), 400, 'VALIDATION_ERROR');

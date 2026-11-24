@@ -379,6 +379,8 @@ CREATE TABLE legal_parameters (
     effective_from DATE NOT NULL,
     effective_to DATE NULL,
     legal_ref VARCHAR(255) NOT NULL,              -- Căn cứ pháp lý để đối chiếu
+    source ENUM('PACK', 'MANUAL') NOT NULL DEFAULT 'MANUAL', -- PACK: theo gói quy định đã ký
+    pack_code VARCHAR(40) NULL,
     updated_by INT UNSIGNED NULL,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT uq_legal_param UNIQUE (code, effective_from),
@@ -658,6 +660,9 @@ CREATE TABLE public_holidays (
     holiday_date DATE PRIMARY KEY,
     name VARCHAR(100) NOT NULL,
     legal_ref VARCHAR(255) NOT NULL,
+    source ENUM('PACK', 'MANUAL') NOT NULL DEFAULT 'MANUAL', -- PACK: ngày lễ luật định, không xóa được
+    pack_code VARCHAR(40) NULL,
+    choice_key VARCHAR(30) NULL,                  -- Ngày do doanh nghiệp chọn phương án
     updated_by INT UNSIGNED NULL,
     CONSTRAINT fk_holiday_updater FOREIGN KEY (updated_by) REFERENCES users(id) ON DELETE SET NULL
 ) ENGINE=InnoDB;
@@ -796,4 +801,73 @@ CREATE TABLE service_request_items (
     CONSTRAINT chk_sreq_qty CHECK (quantity BETWEEN 1 AND 20),
     CONSTRAINT fk_sreqi_request FOREIGN KEY (request_id) REFERENCES service_requests(id) ON DELETE CASCADE,
     CONSTRAINT fk_sreqi_service FOREIGN KEY (service_id) REFERENCES services(id) ON DELETE RESTRICT
+) ENGINE=InnoDB;
+
+-- ----------------------------------------------------------------------------
+-- GÓI QUY ĐỊNH - Nhà cung cấp phần mềm phát hành số liệu pháp luật đã ký; doanh nghiệp không phải tự nhập.
+-- Số chuẩn nằm ở legal_parameters (source = 'PACK'). Chỉnh tay là một lớp riêng đè lên, có lý do, trả về số chuẩn được.
+-- ----------------------------------------------------------------------------
+CREATE TABLE legal_packs (
+    pack_code VARCHAR(40) PRIMARY KEY,
+    sequence INT UNSIGNED NOT NULL UNIQUE,        -- Gói sau luôn lớn hơn gói trước, không nhận ngược
+    title VARCHAR(150) NOT NULL,
+    summary VARCHAR(500) NOT NULL,
+    published_at DATE NOT NULL,
+    payload JSON NOT NULL,                        -- Nguyên nội dung gói, để đối chiếu lại với chữ ký
+    signature VARCHAR(120) NOT NULL,
+    key_id CHAR(12) NOT NULL,
+    source ENUM('BUNDLED', 'UPLOAD') NOT NULL,    -- Đi kèm bản cập nhật, hoặc Admin tải lên
+    received_by INT UNSIGNED NULL,
+    received_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT fk_pack_receiver FOREIGN KEY (received_by) REFERENCES users(id) ON DELETE SET NULL
+) ENGINE=InnoDB;
+
+CREATE TABLE legal_pack_acks (
+    pack_code VARCHAR(40) NOT NULL,
+    user_id INT UNSIGNED NOT NULL,
+    acked_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (pack_code, user_id),
+    CONSTRAINT fk_ack_pack FOREIGN KEY (pack_code) REFERENCES legal_packs(pack_code) ON DELETE CASCADE,
+    CONSTRAINT fk_ack_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+CREATE TABLE legal_overrides (
+    id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    code VARCHAR(40) NOT NULL,
+    value BIGINT NOT NULL,
+    effective_from DATE NOT NULL,
+    effective_to DATE NULL,                       -- Tự kết thúc trước ngày luật đổi số
+    legal_ref VARCHAR(255) NOT NULL,
+    reason VARCHAR(255) NOT NULL,
+    created_by INT UNSIGNED NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    cancelled_at TIMESTAMP NULL,
+    cancelled_by INT UNSIGNED NULL,
+    CONSTRAINT fk_override_creator FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL,
+    CONSTRAINT fk_override_canceller FOREIGN KEY (cancelled_by) REFERENCES users(id) ON DELETE SET NULL,
+    INDEX idx_override_code (code, effective_from)
+) ENGINE=InnoDB;
+
+-- Phương án luật cho doanh nghiệp tự chọn (nghỉ Tết, ngày liền kề Quốc khánh)
+CREATE TABLE legal_choices (
+    choice_key VARCHAR(30) PRIMARY KEY,
+    option_key VARCHAR(20) NOT NULL,
+    pack_code VARCHAR(40) NOT NULL,
+    updated_by INT UNSIGNED NULL,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    CONSTRAINT fk_choice_updater FOREIGN KEY (updated_by) REFERENCES users(id) ON DELETE SET NULL
+) ENGINE=InnoDB;
+
+-- Câu trả lời khi thiết lập lương của từng cơ sở: điền sẵn vào hợp đồng mới
+CREATE TABLE venue_payroll_defaults (
+    venue_id INT UNSIGNED PRIMARY KEY,
+    wage_region TINYINT UNSIGNED NOT NULL,
+    pay_type ENUM('MONTHLY', 'DAILY', 'HOURLY', 'SHIFT') NOT NULL,
+    insured BOOLEAN NOT NULL,
+    weekly_rest_day TINYINT UNSIGNED NOT NULL,
+    updated_by INT UNSIGNED NULL,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    CONSTRAINT chk_vpd_region CHECK (wage_region BETWEEN 1 AND 4 AND weekly_rest_day <= 6),
+    CONSTRAINT fk_vpd_venue FOREIGN KEY (venue_id) REFERENCES venues(id) ON DELETE CASCADE,
+    CONSTRAINT fk_vpd_updater FOREIGN KEY (updated_by) REFERENCES users(id) ON DELETE SET NULL
 ) ENGINE=InnoDB;

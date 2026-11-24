@@ -11,7 +11,7 @@ Toàn bộ bộ kiểm thử tự động đạt trên một CSDL tạo mới t�
 | `postman/pickleball-auth-rbac` | Tuần 4: đăng ký, đăng nhập, JWT, `verifyToken`, `authorize`, đổi mật khẩu lần đầu | 27 request · 28 assertion | Đạt hết |
 | `postman/pickleball-venues-pricing` | Tuần 5: cơ sở, sân con, bảng giá động, báo giá, dịch vụ, bảo trì | 54 request · 66 assertion | Đạt hết |
 | `postman/pickleball-booking-pos` | Tuần 6–9: lịch trống, giữ chỗ, thanh toán, check-in, hủy/hoàn tiền, POS, báo cáo, quản trị tài khoản | 64 request · 86 assertion | Đạt hết |
-| `postman/pickleball-operations-member` | Admin chỉ giám sát, chỉ thao tác khi đang trong ca, số người cần cho ca, số người chơi và phụ thu, tham số vận hành, trang cá nhân, sân yêu thích, đánh giá và kiểm duyệt, gọi món, chặn thao tác ảnh hưởng đơn đã đặt, xóa khung giá, nhật ký | 101 request · 195 assertion | Đạt hết |
+| `postman/pickleball-operations-member` | Admin chỉ giám sát, chỉ thao tác khi đang trong ca, số người cần cho ca, số người chơi và phụ thu, tham số vận hành, trang cá nhân, sân yêu thích, đánh giá và kiểm duyệt, gọi món, chặn thao tác ảnh hưởng đơn đã đặt, xóa khung giá, nhật ký | 120 request · 232 assertion | Đạt hết |
 | `scripts/race-test.js` | Tuần 7: 20 khách cùng giữ một khung; khung chồng lấn 30 phút | 2 vòng | Mỗi vòng đúng 1 đơn thắng, 19 nhận `409 SLOT_TAKEN` |
 | `scripts/payment-test.js` | Tuần 8: webhook PayOS và check-in QR | 20 kịch bản | Đạt hết |
 | Kiểm thử giao diện theo vai trò | Tuần 6–9: trình duyệt thật, 4 vai trò | 30 thao tác | Đạt sau khi sửa 5 lỗi (mục 4) |
@@ -383,12 +383,38 @@ Bộ Postman `pickleball-operations-member` (81 request, 156 assertion) đạt h
 
 `security-test.js` đổi kiểm tra cũ "sát giờ thì ẩn nút hủy" thành "sát giờ vẫn hủy được nhưng không hoàn tiền sân", đúng chính sách mới.
 
-## 14. Chưa kiểm thử được
+## 14. Gói quy định pháp luật
+
+`scripts/legal-pack-test.js`: 79 kiểm tra, đạt hết (dùng cặp khóa riêng của bài thử). Bộ Postman `pickleball-operations-member` thêm nhóm 12: 120 request, 232 assertion, đạt hết. Chạy lại toàn bộ: Postman 28 + 66 + 86 + 232, race 2 vòng, payment 20, security 65, finance 131, lighting 55, shift 85, forecast 30, operations 63, member 76, integrity 32, refund 23, legal-pack 79, đạt hết.
+
+| Kịch bản | Kỳ vọng | Kết quả |
+| --- | --- | --- |
+| Khởi động website | Tự áp dụng đủ gói đi kèm, không ai nhập số; chạy lại không tạo thêm | Đạt |
+| Gói ký khóa lạ, sửa một số sau khi ký, file rỗng | `400 PACK_SIGNATURE_INVALID` | Đạt |
+| Gói đổi công tắc của doanh nghiệp, tỉ lệ phi lý, ngày không có thật, phương án nghỉ thiếu ngày | `400 PACK_INVALID` | Đạt |
+| Gói sửa số đã áp dụng hoặc chèn vào kỳ đã qua | `409 PACK_CHANGES_PAST` | Đạt |
+| Gói cũ hơn gói đang dùng | `409 PACK_OUTDATED` | Đạt |
+| Ba tiến trình cùng áp dụng một gói | Đúng một lần | Đạt |
+| Xem trước gói | Liệt kê thay đổi, không để lại dấu vết | Đạt |
+| Chỉnh tay dưới mức sàn, trên mức trần, lùi ngày, thiếu lý do, bằng số chuẩn | `409 BELOW_LEGAL_FLOOR`, `409 ABOVE_LEGAL_CEILING`, `409 INVALID_EFFECTIVE_DATE`, `400`, `400 SAME_AS_STANDARD` | Đạt |
+| Chỉnh tay rồi về số chuẩn | Ngày đã qua giữ số chỉnh tay, từ hôm nay về số chuẩn | Đạt |
+| Luật đổi số | Chỉnh tay đang dùng kết thúc trước ngày đổi; chỉnh tay đặt sẵn thấp hơn mức sàn mới tự hủy | Đạt |
+| Chọn lịch nghỉ | Ngày lễ đổi theo; gói sau không đè lựa chọn; kỳ nghỉ đã bắt đầu thì khóa | Đạt |
+| Bỏ ngày lễ luật định | `409 LEGAL_HOLIDAY` | Đạt |
+| Ước tính tác động | Đúng người dưới mức mới và số cần tăng; chi phí tăng gồm cả bảo hiểm doanh nghiệp đóng; thuế GTGT trên hóa đơn 30 ngày | Đạt |
+| Quản lý xem tác động | Chỉ thấy người của cơ sở mình | Đạt |
+| Sửa thẳng số chuẩn hoặc nội dung gói trong CSDL | Tự soát báo đúng chỗ bị sửa | Đạt |
+| Giao diện: màn chủ sân, chế độ nâng cao (chặn 120%, cho 180%, về số chuẩn, gói giả bị từ chối), quản lý chỉ xem, thiết lập lương điền sẵn hợp đồng; trang Quy định pháp luật ở 375 px không tràn ngang | Hiển thị đúng | Đạt khi thử thật |
+
+`finance-test.js` đổi kiểm tra "thêm phiên bản tham số" thành "chỉnh tay có lý do, số chuẩn vẫn nguyên"; `shift-test.js` dùng ngày nghỉ riêng của doanh nghiệp thay cho 01/01/2027 vì ngày đó nay là ngày lễ trong gói.
+
+## 15. Chưa kiểm thử được
 
 - **PayOS thật**: chưa có `PAYOS_CLIENT_ID`, `PAYOS_API_KEY`, `PAYOS_CHECKSUM_KEY`. Cách ký chữ ký làm theo SDK chính thức của payOS; cần chạy thử với tài khoản PayOS sandbox trước khi demo.
 - **Quét QR bằng camera**: trình duyệt kiểm thử không có camera; đã kiểm luồng nhập mã tay và API quét QR (`/checkin/lookup` với chuỗi QR).
 - **Giao diện điện thoại**: trang chủ đã kiểm ở 375 px; các trang khách còn lại co được và ma trận cuộn ngang, nhưng chưa rà riêng từng màn. Modal bảo trì và màn Phân quyền chưa kiểm ở khổ nhỏ.
 - **Email gửi vé**: chưa làm, vé hiển thị trên trang "Lịch đặt của tôi".
 - **Hóa đơn điện tử thật**: chưa kết nối nhà cung cấp, chưa có mã của cơ quan thuế.
+- **Số liệu trong gói quy định**: lấy từ văn bản và báo chí công bố, chưa có kế toán hoặc luật sư xác nhận; Giỗ Tổ 2027 và lịch Tết 2027 theo ngày dương là quy đổi từ âm lịch.
 - **Số liệu lớn**: đối soát chạy trên dữ liệu thử nhỏ, chưa thử với hàng chục nghìn hóa đơn.
 - **HTTPS và cookie `Secure`**: máy phát triển chạy HTTP nên chưa chạy thử với `NODE_ENV=production`.

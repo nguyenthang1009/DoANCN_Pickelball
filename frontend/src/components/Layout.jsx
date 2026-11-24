@@ -148,6 +148,7 @@ const MENU = [
     { to: '/tai-chinh', label: 'Tài chính & thuế', icon: 'finance', any: ['finance.view'] },
     { to: '/du-bao', label: 'Dự báo doanh thu', icon: 'chart', any: ['forecast.view'] },
     { to: '/tien-luong', label: 'Tiền lương', icon: 'salary', any: ['payroll.manage', 'payroll.approve'] },
+    { to: '/quan-tri/tham-so', label: 'Quy định pháp luật', icon: 'scale', any: ['legal.manage', 'payroll.manage'] },
     { to: '/phieu-luong', label: 'Phiếu lương của tôi', icon: 'wallet', any: ['payroll.view_own'], hideForAdmin: true },
   ]],
   ['Quản trị', [
@@ -155,7 +156,6 @@ const MENU = [
     { to: '/quan-tri/tai-khoan', label: 'Tài khoản', icon: 'users', any: ['user.view'] },
     { to: '/quan-tri/phan-quyen', label: 'Phân quyền', icon: 'shield', any: ['role.manage'] },
     { to: '/quan-tri/noi-dung', label: 'Ảnh & nội dung', icon: 'image', any: ['site.manage'] },
-    { to: '/quan-tri/tham-so', label: 'Tham số pháp lý', icon: 'scale', any: ['legal.manage'] },
     { to: '/quan-tri/van-hanh', label: 'Tham số vận hành', icon: 'sliders', any: ['config.manage'] },
     { to: '/quan-tri/nhat-ky', label: 'Nhật ký hoạt động', icon: 'history', any: ['audit.view'] },
   ]],

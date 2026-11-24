@@ -1,0 +1,170 @@
+{
+  "pack": {
+    "code": "vn-2027-01",
+    "sequence": 2,
+    "title": "Lương tối thiểu vùng và ngày lễ năm 2027",
+    "summary": "Từ 01/01/2027 lương tối thiểu vùng tăng theo Nghị định 399/2026/NĐ-CP. Thêm ngày lễ năm 2027 và lựa chọn lịch nghỉ Tết Đinh Mùi, Quốc khánh cho doanh nghiệp.",
+    "publishedAt": "2026-11-24",
+    "parameters": [
+      {
+        "code": "MIN_WAGE_REGION_1",
+        "label": "Lương tối thiểu vùng I",
+        "value": 5700000,
+        "unit": "VND",
+        "effectiveFrom": "2027-01-01",
+        "legalRef": "Nghị định 399/2026/NĐ-CP (hiệu lực 01/01/2027, thay Nghị định 293/2025/NĐ-CP)"
+      },
+      {
+        "code": "MIN_WAGE_REGION_2",
+        "label": "Lương tối thiểu vùng II",
+        "value": 5080000,
+        "unit": "VND",
+        "effectiveFrom": "2027-01-01",
+        "legalRef": "Nghị định 399/2026/NĐ-CP (hiệu lực 01/01/2027, thay Nghị định 293/2025/NĐ-CP)"
+      },
+      {
+        "code": "MIN_WAGE_REGION_3",
+        "label": "Lương tối thiểu vùng III",
+        "value": 4450000,
+        "unit": "VND",
+        "effectiveFrom": "2027-01-01",
+        "legalRef": "Nghị định 399/2026/NĐ-CP (hiệu lực 01/01/2027, thay Nghị định 293/2025/NĐ-CP)"
+      },
+      {
+        "code": "MIN_WAGE_REGION_4",
+        "label": "Lương tối thiểu vùng IV",
+        "value": 4040000,
+        "unit": "VND",
+        "effectiveFrom": "2027-01-01",
+        "legalRef": "Nghị định 399/2026/NĐ-CP (hiệu lực 01/01/2027, thay Nghị định 293/2025/NĐ-CP)"
+      },
+      {
+        "code": "MIN_HOURLY_WAGE_REGION_1",
+        "label": "Lương tối thiểu giờ vùng I",
+        "value": 27400,
+        "unit": "VND",
+        "effectiveFrom": "2027-01-01",
+        "legalRef": "Nghị định 399/2026/NĐ-CP (hiệu lực 01/01/2027, thay Nghị định 293/2025/NĐ-CP)"
+      },
+      {
+        "code": "MIN_HOURLY_WAGE_REGION_2",
+        "label": "Lương tối thiểu giờ vùng II",
+        "value": 24400,
+        "unit": "VND",
+        "effectiveFrom": "2027-01-01",
+        "legalRef": "Nghị định 399/2026/NĐ-CP (hiệu lực 01/01/2027, thay Nghị định 293/2025/NĐ-CP)"
+      },
+      {
+        "code": "MIN_HOURLY_WAGE_REGION_3",
+        "label": "Lương tối thiểu giờ vùng III",
+        "value": 21400,
+        "unit": "VND",
+        "effectiveFrom": "2027-01-01",
+        "legalRef": "Nghị định 399/2026/NĐ-CP (hiệu lực 01/01/2027, thay Nghị định 293/2025/NĐ-CP)"
+      },
+      {
+        "code": "MIN_HOURLY_WAGE_REGION_4",
+        "label": "Lương tối thiểu giờ vùng IV",
+        "value": 19400,
+        "unit": "VND",
+        "effectiveFrom": "2027-01-01",
+        "legalRef": "Nghị định 399/2026/NĐ-CP (hiệu lực 01/01/2027, thay Nghị định 293/2025/NĐ-CP)"
+      }
+    ],
+    "pitBrackets": [],
+    "holidays": [
+      {
+        "date": "2027-01-01",
+        "name": "Tết Dương lịch",
+        "legalRef": "Điểm a khoản 1 Điều 112 Bộ luật Lao động 2019"
+      },
+      {
+        "date": "2027-04-16",
+        "name": "Giỗ Tổ Hùng Vương (10/3 âm lịch)",
+        "legalRef": "Điểm đ khoản 1 Điều 112 Bộ luật Lao động 2019"
+      },
+      {
+        "date": "2027-04-30",
+        "name": "Ngày Chiến thắng",
+        "legalRef": "Điểm c khoản 1 Điều 112 Bộ luật Lao động 2019"
+      },
+      {
+        "date": "2027-05-01",
+        "name": "Ngày Quốc tế lao động",
+        "legalRef": "Điểm d khoản 1 Điều 112 Bộ luật Lao động 2019"
+      },
+      {
+        "date": "2027-09-02",
+        "name": "Quốc khánh",
+        "legalRef": "Điểm đ khoản 1 Điều 112 Bộ luật Lao động 2019"
+      }
+    ],
+    "choices": [
+      {
+        "key": "TET-2027",
+        "label": "Tết Âm lịch",
+        "legalRef": "Điều 112 Bộ luật Lao động 2019, Thông báo 11483/TB-BNV ngày 09/10/2026",
+        "default": "2-3",
+        "options": [
+          {
+            "key": "1-4",
+            "label": "1 ngày cuối năm, 4 ngày đầu năm: 05/02 đến 09/02/2027",
+            "dates": [
+              "2027-02-05",
+              "2027-02-06",
+              "2027-02-07",
+              "2027-02-08",
+              "2027-02-09"
+            ]
+          },
+          {
+            "key": "2-3",
+            "label": "2 ngày cuối năm, 3 ngày đầu năm: 04/02 đến 08/02/2027 (như công chức)",
+            "dates": [
+              "2027-02-04",
+              "2027-02-05",
+              "2027-02-06",
+              "2027-02-07",
+              "2027-02-08"
+            ]
+          },
+          {
+            "key": "3-2",
+            "label": "3 ngày cuối năm, 2 ngày đầu năm: 03/02 đến 07/02/2027",
+            "dates": [
+              "2027-02-03",
+              "2027-02-04",
+              "2027-02-05",
+              "2027-02-06",
+              "2027-02-07"
+            ]
+          }
+        ]
+      },
+      {
+        "key": "QK-2027",
+        "label": "Quốc khánh (ngày liền kề, doanh nghiệp chọn)",
+        "legalRef": "Điều 112 Bộ luật Lao động 2019, Thông báo 11483/TB-BNV ngày 09/10/2026",
+        "default": "after",
+        "options": [
+          {
+            "key": "before",
+            "label": "Nghỉ thêm ngày 01/9/2027",
+            "dates": [
+              "2027-09-01"
+            ]
+          },
+          {
+            "key": "after",
+            "label": "Nghỉ thêm ngày 03/9/2027 (như công chức)",
+            "dates": [
+              "2027-09-03"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "keyId": "b1d9cb6c1bb9",
+  "signature": "8+DzWfCN7s421o2PI3MFEP2a05xigEAK6n7MALRePOh0HdyihKE+4u//7T9fz9b7UXk0IMFuWJhnPL3vgBxvCA=="
+}

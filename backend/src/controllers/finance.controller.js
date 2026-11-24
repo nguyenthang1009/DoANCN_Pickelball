@@ -13,5 +13,5 @@ module.exports = {
   vat: send((req) => financeService.vatSummary(req.user, req.query)),
   reconciliation: send(() => financeService.reconciliation()),
   legalList: send(() => legalService.list()),
-  legalAdd: send((req) => legalService.addVersion(req.body || {}, req.user)),
+  legalAdd: send((req) => legalService.setOverride(req.body || {}, req.user)),
 };

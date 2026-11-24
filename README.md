@@ -87,6 +87,9 @@ Các thao tác xóa, sửa của quản lý và Admin bị chặn ở backend kh
 | PATCH | `/admin/users/:id` | ADMIN (khóa / mở khóa) |
 | PATCH | `/admin/users/:id/role` | ADMIN (đổi vai trò) |
 | GET, PUT | `/admin/configs` | ADMIN (tham số vận hành) |
+| GET | `/legal/overview`, `/legal/notice`; POST `/legal/packs/:code/ack` | MANAGER (cơ sở mình), ADMIN |
+| PUT; POST | `/legal/choices/:key`; `/legal/packs` (`?preview=1` xem trước), `/legal/overrides`, `/legal/overrides/:code/reset` | ADMIN |
+| GET, PUT | `/payroll/settings` | MANAGER (cơ sở mình), ADMIN |
 | GET, PATCH | `/account/profile`; PUT, DELETE `/account/avatar` | Đã đăng nhập (trang cá nhân, ảnh đại diện) |
 | GET; PUT, DELETE | `/account/favorites`, `/account/favorites/:courtId` | CUSTOMER (sân yêu thích) |
 | GET | `/reviews/highlights`, `/reviews/venues/:venueId` | Công khai |
@@ -156,11 +159,39 @@ Mô hình ERP thu nhỏ, tiền lưu VND số nguyên, không dùng số thực:
 - **Sổ cái kế toán kép:** mọi khoản thu, hoàn tiền, lương đều ghi bút toán nợ có; bút toán lệch thì cả nghiệp vụ dừng lại. Báo cáo tài chính đọc từ sổ cái. Trigger MySQL chặn sửa, xóa hóa đơn và sổ cái.
 - **Đối soát:** Admin chạy 12 phép so chéo giữa nghiệp vụ, hóa đơn, sổ cái, PayOS và bảng lương ở mục Tài chính.
 - **Tiền lương:** hợp đồng theo ngày hiệu lực với 4 hình thức trả lương: tháng, ngày, giờ, ca (Điều 96 BLLĐ 2019). Lương giờ, ngày, ca quy ra giờ phải không thấp hơn lương tối thiểu giờ. Quản lý lập bảng, Admin duyệt rồi xác nhận chi trả; người lập không tự duyệt được. Tính BHXH, BHYT, BHTN, làm thêm 150/200/300%, ban đêm 30%, làm thêm ban đêm thêm 20% (200/210/270/390%) theo tham số pháp lý có ngày hiệu lực. Khấu trừ thuế TNCN (giảm trừ gia cảnh, biểu 5 bậc) mặc định tắt theo phạm vi đồ án, Admin bật lại trong Tham số pháp lý.
-- **Tham số pháp lý:** lưu theo ngày hiệu lực ở mục Tham số pháp lý. Luật đổi thì thêm phiên bản mới, không sửa code.
+- **Tham số pháp lý:** theo gói quy định đã ký, có ngày hiệu lực; chủ doanh nghiệp không phải nhập (xem mục Gói quy định pháp luật).
 
 Hóa đơn hiện là chứng từ nội bộ, chưa phải hóa đơn điện tử có mã của cơ quan thuế; muốn dùng thật cần kết nối nhà cung cấp hóa đơn điện tử. Các tham số thuế là giá trị tham khảo, cần kế toán xác nhận.
 
 Admin thay ảnh hệ thống, chọn điểm lấy nét khi cắt ảnh theo khổ màn hình và sửa thông tin đồ án ở mục Ảnh & nội dung. Ảnh tải lên nằm ở `backend/uploads/` (không commit).
+
+## Gói quy định pháp luật
+
+Chủ sân mua phần mềm không phải đọc luật rồi tự nhập số. Số liệu chia ba lớp:
+
+| Lớp | Ai làm | Làm gì |
+| --- | --- | --- |
+| Gói quy định | Nhà cung cấp phần mềm | Phát hành file đã ký (`backend/legal-packs/*.json`): thuế GTGT, bảo hiểm, lương tối thiểu, hệ số làm thêm, ngày lễ, căn cứ pháp lý. Website tự áp dụng khi khởi động và trong tác vụ nền, có hiệu lực đúng ngày |
+| Chủ doanh nghiệp | Admin, quản lý | Mục **Quy định pháp luật**: đọc quy định bằng lời thường, xem thay đổi sắp tới và ước tính tốn thêm bao nhiêu, ai cần tăng lương; chọn lịch nghỉ Tết, Quốc khánh trong các phương án luật cho phép. Mục **Tiền lương, Thiết lập**: trả lời 4 câu hỏi, hợp đồng mới điền sẵn |
+| Chế độ nâng cao | Kế toán (quyền `legal.manage`) | Chỉnh tay một số với căn cứ và lý do, về số chuẩn, nhận gói gửi riêng (xem trước rồi áp dụng), thêm ngày nghỉ riêng, bật tắt khấu trừ thuế TNCN |
+
+- **Không làm giả được:** gói ký bằng Ed25519; phần mềm chỉ có khóa công khai (`backend/src/config/legalPackKeys.js`). Sửa một số trong gói, ký bằng khóa lạ, hoặc đưa gói cũ hơn gói đang dùng đều bị từ chối. Màn hình tự soát: số chuẩn hay gói bị sửa thẳng trong CSDL thì báo đỏ.
+- **Không sửa quá khứ:** gói không đổi được số đã áp dụng; bảng lương đã duyệt và hóa đơn đã phát hành giữ nguyên. Gói sai thì nhà cung cấp phát hành gói mới hơn, sửa được số chưa tới ngày hiệu lực; không có nút quay lui.
+- **Chỉnh tay trong khung luật:** mức luật ghi "ít nhất" (lương tối thiểu, hệ số làm thêm, phần doanh nghiệp đóng bảo hiểm, giảm trừ gia cảnh) không đặt thấp hơn được; mức "không quá" (giờ làm, giờ làm thêm, phần trừ của nhân viên) không đặt cao hơn được. Chỉnh tay chỉ từ hôm nay trở đi, tự hết hạn trước ngày luật đổi số, và có trong nhật ký.
+- **Chính sách của công ty** (mức lương, phụ cấp, thưởng) nằm ở hợp đồng, không lẫn với quy định.
+- Số tiền tác động là ước tính từ hợp đồng, bảng công gần nhất và hóa đơn 30 ngày. Người sử dụng lao động vẫn chịu trách nhiệm trả lương, đóng bảo hiểm, nộp thuế đúng luật.
+
+**Nhà cung cấp phát hành gói mới** (khách hàng không cần làm):
+
+```bash
+cd backend
+# sửa bản chưa ký (mã gói mới, sequence lớn hơn), rồi ký:
+node scripts/sign-legal-pack.js goi-moi.json legal-packs/vn-2027-07.json
+```
+
+Khóa riêng ở `backend/.vendor-keys/legal-pack.pem`, không commit; mất khóa thì phải đổi khóa công khai trong mã nguồn. Các số trong gói cần kế toán hoặc luật sư đối chiếu trước khi dùng thật.
+
+Cơ sở dữ liệu tạo trước bản này cần chạy lại `bash scripts/init-db.sh` (thêm bảng `legal_packs`, `legal_overrides`, `legal_choices`, `legal_pack_acks`, `venue_payroll_defaults`).
 
 ## Dự báo doanh thu
 
@@ -311,6 +342,7 @@ DB_NAME=pickleball_booking node scripts/operations-test.js http://localhost:3000
 DB_NAME=pickleball_booking node scripts/member-test.js http://localhost:3000/api
 DB_NAME=pickleball_booking node scripts/integrity-test.js http://localhost:3000/api
 DB_NAME=pickleball_booking node scripts/refund-test.js http://localhost:3000/api
+DB_NAME=pickleball_booking node scripts/legal-pack-test.js http://localhost:3000/api
 ```
 
 Collection `pickleball-booking-pos` đặt sân tại quầy và check-in nên cần lễ tân, quản lý Quận 7 đang trong ca. Chạy `node scripts/setup-duty.js http://localhost:3000/api` trước khi chạy collection này.

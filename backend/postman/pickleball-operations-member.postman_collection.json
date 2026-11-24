@@ -3116,6 +3116,585 @@
           ]
         }
       ]
+    },
+    {
+      "name": "12. Gói quy định pháp luật",
+      "item": [
+        {
+          "name": "Chủ doanh nghiệp xem quy định đang áp dụng",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/legal/overview",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));",
+                  "const d = pm.response.json();",
+                  "pm.test('Đã tự nhận ít nhất 2 gói, đúng chữ ký, số liệu khớp', () => { pm.expect(d.packs.length).to.be.at.least(2); pm.expect(d.check.ok).to.eql(true); });",
+                  "pm.test('Mỗi số chuẩn có căn cứ', () => d.rules.forEach((r) => pm.expect(r.legalRef).to.be.a('string').and.not.empty));",
+                  "pm.test('Có thay đổi sắp tới thì kèm ước tính tác động', () => d.upcoming.forEach((u) => pm.expect(u).to.have.property('payroll')));",
+                  "pm.collectionVariables.set('ot', d.rules.find((r) => r.code === 'OT_WEEKDAY_RATE').standard);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Quản lý xem được, chỉ cơ sở mình",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/legal/overview",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{managerToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Khách không xem được",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/legal/overview",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{customerToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('403', () => pm.response.to.have.status(403));",
+                  "pm.test('Mã lỗi FORBIDDEN', () => pm.expect(pm.response.json().error.code).to.eql('FORBIDDEN'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Gói không có chữ ký hợp lệ bị từ chối",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/legal/packs",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"pack\": {\n    \"code\": \"gia-mao\",\n    \"sequence\": 999,\n    \"parameters\": [\n      {\n        \"code\": \"VAT_RATE\",\n        \"value\": 0\n      }\n    ]\n  },\n  \"keyId\": \"000000000000\",\n  \"signature\": \"AAAA\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('400', () => pm.response.to.have.status(400));",
+                  "pm.test('Mã lỗi PACK_SIGNATURE_INVALID', () => pm.expect(pm.response.json().error.code).to.eql('PACK_SIGNATURE_INVALID'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Quản lý không tải gói lên được",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/legal/packs",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{managerToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('403', () => pm.response.to.have.status(403));",
+                  "pm.test('Mã lỗi FORBIDDEN', () => pm.expect(pm.response.json().error.code).to.eql('FORBIDDEN'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Chỉnh tay thiếu lý do bị từ chối",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/legal/overrides",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{ \"code\": \"OT_WEEKDAY_RATE\", \"value\": 18000, \"effectiveFrom\": \"{{today}}\", \"legalRef\": \"Nội quy\" }"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('400', () => pm.response.to.have.status(400));",
+                  "pm.test('Mã lỗi VALIDATION_ERROR', () => pm.expect(pm.response.json().error.code).to.eql('VALIDATION_ERROR'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Trả làm thêm thấp hơn luật bị chặn",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/legal/overrides",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{ \"code\": \"OT_WEEKDAY_RATE\", \"value\": 12000, \"effectiveFrom\": \"{{today}}\", \"legalRef\": \"Nội quy\", \"reason\": \"Thử\" }"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('409', () => pm.response.to.have.status(409));",
+                  "pm.test('Mã lỗi BELOW_LEGAL_FLOOR', () => pm.expect(pm.response.json().error.code).to.eql('BELOW_LEGAL_FLOOR'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Giờ làm bình thường quá mức luật bị chặn",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/legal/overrides",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{ \"code\": \"NORMAL_DAILY_HOURS\", \"value\": 10, \"effectiveFrom\": \"{{today}}\", \"legalRef\": \"Nội quy\", \"reason\": \"Thử\" }"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('409', () => pm.response.to.have.status(409));",
+                  "pm.test('Mã lỗi ABOVE_LEGAL_CEILING', () => pm.expect(pm.response.json().error.code).to.eql('ABOVE_LEGAL_CEILING'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Không chỉnh lùi về ngày đã qua",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/legal/overrides",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{ \"code\": \"OT_WEEKDAY_RATE\", \"value\": 18000, \"effectiveFrom\": \"{{yesterday}}\", \"legalRef\": \"Nội quy\", \"reason\": \"Thử\" }"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('409', () => pm.response.to.have.status(409));",
+                  "pm.test('Mã lỗi INVALID_EFFECTIVE_DATE', () => pm.expect(pm.response.json().error.code).to.eql('INVALID_EFFECTIVE_DATE'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Trả làm thêm cao hơn luật: được",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/legal/overrides",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{ \"code\": \"OT_WEEKDAY_RATE\", \"value\": 18000, \"effectiveFrom\": \"{{today}}\", \"legalRef\": \"Nội quy\", \"reason\": \"Giữ chân nhân viên\" }"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Màn hình ghi cả số chuẩn và số chỉnh tay",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/legal/overview",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));",
+                  "const r = pm.response.json().rules.find((x) => x.code === 'OT_WEEKDAY_RATE');",
+                  "pm.test('Số chuẩn còn nguyên, số đang dùng 180%', () => { pm.expect(r.standard).to.eql(Number(pm.collectionVariables.get('ot'))); pm.expect(r.value).to.eql(18000); pm.expect(r.override.reason).to.eql('Giữ chân nhân viên'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Về số chuẩn",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/legal/overrides/OT_WEEKDAY_RATE/reset",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));",
+                  "pm.test('Trả về đúng số chuẩn', () => pm.expect(pm.response.json().standard).to.eql(Number(pm.collectionVariables.get('ot'))));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Không còn chỉnh tay để trả về",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/legal/overrides/OT_WEEKDAY_RATE/reset",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('409', () => pm.response.to.have.status(409));",
+                  "pm.test('Mã lỗi NO_OVERRIDE', () => pm.expect(pm.response.json().error.code).to.eql('NO_OVERRIDE'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Ngày lễ luật định không bỏ được",
+          "request": {
+            "method": "DELETE",
+            "url": "{{baseUrl}}/shifts/holidays/2027-04-30",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('409', () => pm.response.to.have.status(409));",
+                  "pm.test('Mã lỗi LEGAL_HOLIDAY', () => pm.expect(pm.response.json().error.code).to.eql('LEGAL_HOLIDAY'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Lịch nghỉ ngoài phương án luật cho phép bị từ chối",
+          "request": {
+            "method": "PUT",
+            "url": "{{baseUrl}}/legal/choices/TET-2027",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"option\": \"5-0\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('400', () => pm.response.to.have.status(400));",
+                  "pm.test('Mã lỗi VALIDATION_ERROR', () => pm.expect(pm.response.json().error.code).to.eql('VALIDATION_ERROR'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Xác nhận đã đọc gói",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/legal/packs/vn-2027-01/ack",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Thiết lập lương: mức thấp nhất được trả theo vùng",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/payroll/settings",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{managerToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));",
+                  "pm.test('Đủ 4 vùng', () => pm.expect(Object.keys(pm.response.json().minimum)).to.have.length(4));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Vùng lương không có thật bị từ chối",
+          "request": {
+            "method": "PUT",
+            "url": "{{baseUrl}}/payroll/settings",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{managerToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"wageRegion\": 9,\n  \"payType\": \"MONTHLY\",\n  \"insured\": true,\n  \"weeklyRestDay\": 0\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('400', () => pm.response.to.have.status(400));",
+                  "pm.test('Mã lỗi VALIDATION_ERROR', () => pm.expect(pm.response.json().error.code).to.eql('VALIDATION_ERROR'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Lưu câu trả lời thiết lập lương",
+          "request": {
+            "method": "PUT",
+            "url": "{{baseUrl}}/payroll/settings",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{managerToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"wageRegion\": 1,\n  \"payType\": \"MONTHLY\",\n  \"insured\": true,\n  \"weeklyRestDay\": 0\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));",
+                  "pm.test('Đã thiết lập', () => pm.expect(pm.response.json().configured).to.eql(true));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
     }
   ]
 }

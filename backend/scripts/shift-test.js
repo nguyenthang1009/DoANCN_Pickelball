@@ -192,10 +192,10 @@ async function testApi() {
 
   console.log('\n--- Ngày lễ');
   check('Quản lý xem được ngày lễ', (await call('/shifts/holidays?year=2026', { token: manager })).data.holidays.length === 12);
-  expectError('Quản lý không thêm được ngày lễ', await call('/shifts/holidays', { method: 'POST', token: manager, body: { date: '2027-01-01', name: 'Tết Dương lịch', legalRef: 'x' } }), 403, 'FORBIDDEN');
-  check('Admin thêm Tết Dương lịch 2027', (await call('/shifts/holidays', { method: 'POST', token: admin, body: { date: '2027-01-01', name: 'Tết Dương lịch', legalRef: 'Điều 112 BLLĐ 2019' } })).status === 200);
-  expectError('Không thêm trùng ngày lễ', await call('/shifts/holidays', { method: 'POST', token: admin, body: { date: '2027-01-01', name: 'x', legalRef: 'x' } }), 409, 'HOLIDAY_EXISTS');
-  check('Admin xóa ngày lễ', (await call('/shifts/holidays/2027-01-01', { method: 'DELETE', token: admin })).status === 200);
+  expectError('Quản lý không thêm được ngày lễ', await call('/shifts/holidays', { method: 'POST', token: manager, body: { date: '2027-06-15', name: 'Ngày thành lập', legalRef: 'x' } }), 403, 'FORBIDDEN');
+  check('Admin thêm ngày nghỉ riêng của doanh nghiệp', (await call('/shifts/holidays', { method: 'POST', token: admin, body: { date: '2027-06-15', name: 'Ngày thành lập', legalRef: 'Nội quy công ty' } })).status === 200);
+  expectError('Không thêm trùng ngày lễ', await call('/shifts/holidays', { method: 'POST', token: admin, body: { date: '2027-06-15', name: 'x', legalRef: 'x' } }), 409, 'HOLIDAY_EXISTS');
+  check('Admin xóa ngày nghỉ riêng', (await call('/shifts/holidays/2027-06-15', { method: 'DELETE', token: admin })).status === 200);
 
   await sleep(1100);
   await call('/shifts/me/clock-out', { method: 'POST', token: manager });

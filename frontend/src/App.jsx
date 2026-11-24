@@ -83,7 +83,7 @@ export default function App() {
         <Route path="/quan-tri/tai-khoan" element={guard(['user.view'], <Users />)} />
         <Route path="/quan-tri/phan-quyen" element={guard(['role.manage'], <Roles />)} />
         <Route path="/quan-tri/noi-dung" element={guard(['site.manage'], <SiteContent />)} />
-        <Route path="/quan-tri/tham-so" element={guard(['legal.manage'], <LegalParameters />)} />
+        <Route path="/quan-tri/tham-so" element={guard(['legal.manage', 'payroll.manage'], <LegalParameters />)} />
         <Route path="/hoa-don-co-so" element={guard(['invoice.view_venue'], <Invoices />)} />
         <Route path="/tai-chinh" element={guard(['finance.view'], <Finance />)} />
         <Route path="/chieu-sang" element={guard(['lighting.view'], <Lighting />)} />
