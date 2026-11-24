@@ -3,6 +3,7 @@ const pool = require('../config/db');
 const { session } = require('../config/env');
 const HttpError = require('../utils/httpError');
 const withTransaction = require('../utils/transaction');
+const realtime = require('../realtime');
 
 // Hai tab cùng làm mới phiên trong khoảng này không bị coi là token bị đánh cắp
 const REUSE_GRACE_SECONDS = 10;
@@ -54,8 +55,11 @@ async function revoke(raw) {
   if (raw) await pool.query('UPDATE refresh_tokens SET revoked_at = NOW() WHERE token_hash = ? AND revoked_at IS NULL', [hashToken(raw)]);
 }
 
-// Đổi mật khẩu: đăng xuất mọi thiết bị đang đăng nhập
+// Đổi mật khẩu, khóa tài khoản: đăng xuất mọi thiết bị ngay, kể cả token truy cập còn hạn và kênh cập nhật trực tiếp.
+// Lấy giờ của Node (nơi ký token) chứ không lấy giờ CSDL để hai đồng hồ lệch nhau không làm hỏng token mới.
 async function revokeAllForUser(userId) {
+  await pool.query('UPDATE users SET token_valid_after = ? WHERE id = ?', [Math.floor(Date.now() / 1000), userId]);
+  realtime.disconnectUser(userId);
   await pool.query('UPDATE refresh_tokens SET revoked_at = NOW() WHERE user_id = ? AND revoked_at IS NULL', [userId]);
 }
 

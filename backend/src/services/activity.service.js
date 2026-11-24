@@ -201,6 +201,23 @@ async function alerts(query = {}) {
   );
   for (const r of venueFault) push('medium', 'VENUE_FAULT_REFUNDS', 'Hủy hoàn đủ do "lỗi cơ sở" nhiều lần', `${r.full_name} hủy ${r.n} đơn với lý do lỗi từ cơ sở, hoàn đủ ${Number(r.amount || 0).toLocaleString('vi-VN')}đ (không thu phí hủy). Đối chiếu sự cố thực tế`, { at: toVN(r.at), actor: r.full_name, venue: r.venue_name });
 
+  // 11. Hoàn tiền khác cách khách chọn, hoặc chính người hủy đơn của khách lại là người trả tiền mặt: có thể lấy tiền của khách
+  const [refunds] = await pool.query(
+    `SELECT b.booking_code, r.method, r.paid_method, b.refund_note, COALESCE(b.refund_amount, b.total_amount) AS amount, UNIX_TIMESTAMP(r.handled_at) AS at,
+            b.cancelled_by = r.handled_by AS same_person, h.full_name, v.name AS venue_name
+       FROM refund_requests r JOIN bookings b ON b.id = r.booking_id JOIN users h ON h.id = r.handled_by JOIN venues v ON v.id = b.venue_id
+      WHERE r.paid_method IS NOT NULL AND UNIX_TIMESTAMP(r.handled_at) BETWEEN ? AND ? ${vb}
+        AND ((r.method IS NOT NULL AND r.method <> r.paid_method) OR (b.cancelled_by = r.handled_by AND r.paid_method = 'CASH' AND b.payment_method = 'VIETQR'))`,
+    [fromUnix, toUnix, ...vp],
+  );
+  const way = { TRANSFER: 'chuyển khoản', CASH: 'tiền mặt' };
+  for (const r of refunds) {
+    const other = r.method && r.method !== r.paid_method;
+    push('high', 'REFUND_SUSPECT', other ? 'Hoàn tiền khác cách khách chọn' : 'Người hủy đơn tự trả tiền mặt',
+      `${r.full_name} hoàn ${Number(r.amount).toLocaleString('vi-VN')}đ của đơn ${r.booking_code} bằng ${way[r.paid_method]}${other ? `, khách chọn ${way[r.method]}` : ', chính người này đã hủy đơn và khách từng trả chuyển khoản'}. Ghi chú: ${r.refund_note || 'không ghi'}. Nên gọi khách xác nhận đã nhận tiền`,
+      { at: toVN(r.at), actor: r.full_name, venue: r.venue_name, bookingCode: r.booking_code });
+  }
+
   // 9. Thao tác dồn dập bị chặn: tạo quá nhiều đơn tại quầy hoặc hóa đơn bán hàng trong 15 phút
   const [burst] = await pool.query(
     `SELECT u.full_name, COUNT(*) AS n, MAX(UNIX_TIMESTAMP(l.created_at)) AS at, MAX(v.name) AS venue_name

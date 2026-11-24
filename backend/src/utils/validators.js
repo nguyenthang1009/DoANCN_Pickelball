@@ -1,10 +1,12 @@
 const HttpError = require('./httpError');
 const fieldLabel = require('./fieldLabel');
 
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+// Không nhận dấu phẩy, ngoặc, chấm phẩy: một ô email không được thành nhiều người nhận
+const EMAIL_RE = /^[^\s@,;:<>()[\]\\"]+@[^\s@,;:<>()[\]\\"]+\.[^\s@,;:<>()[\]\\"]+$/;
 const PHONE_RE = /^0\d{9}$/; // US-C01: số điện thoại Việt Nam 10 chữ số
 
-const isEmail = (value) => typeof value === 'string' && EMAIL_RE.test(value);
+// Chỉ nhận ký tự ASCII in được: email giả giống email thật (thêm dấu, chữ cái lạ, ký tự ẩn) không đăng ký được
+const isEmail = (value) => typeof value === 'string' && value.length <= 100 && /^[\x21-\x7e]+$/.test(value.trim()) && EMAIL_RE.test(value.trim());
 const isPhone = (value) => typeof value === 'string' && PHONE_RE.test(value);
 
 // bcrypt chỉ dùng 72 byte đầu, nên chặn mật khẩu dài hơn thay vì cắt ngầm

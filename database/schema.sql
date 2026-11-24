@@ -42,6 +42,7 @@ CREATE TABLE users (
     can_review BOOLEAN NOT NULL DEFAULT TRUE,    -- Admin khóa quyền đánh giá khi vi phạm tiêu chuẩn cộng đồng
     password_reset_token VARCHAR(255) NULL,      -- US-C03: Đặt lại mật khẩu
     password_reset_expires TIMESTAMP NULL,
+    token_valid_after INT UNSIGNED NOT NULL DEFAULT 0, -- Giây Unix: token truy cập cấp trước mốc này không dùng được nữa (đổi, đặt lại mật khẩu)
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     CONSTRAINT fk_users_venue FOREIGN KEY (venue_id) REFERENCES venues(id) ON DELETE SET NULL,
@@ -893,7 +894,8 @@ CREATE TABLE email_outbox (
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     CONSTRAINT fk_outbox_booking FOREIGN KEY (booking_id) REFERENCES bookings(id) ON DELETE CASCADE,
-    INDEX idx_outbox_due (status, next_try_at)
+    INDEX idx_outbox_due (status, next_try_at),
+    INDEX idx_outbox_to (to_email, created_at)
 ) ENGINE=InnoDB;
 
 -- Câu trả lời khi thiết lập lương của từng cơ sở: điền sẵn vào hợp đồng mới

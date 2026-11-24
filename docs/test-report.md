@@ -410,7 +410,7 @@ Bộ Postman `pickleball-operations-member` (81 request, 156 assertion) đạt h
 
 ## 15. Giá ngày lễ, hoàn tiền, email, quên mật khẩu, production
 
-`scripts/customer-care-test.js`: 63 kiểm tra, đạt hết. `scripts/production-test.js`: 28 kiểm tra, đạt hết. Bộ Postman `pickleball-operations-member` thêm nhóm 13: 142 request, 273 assertion, đạt hết. Chạy lại toàn bộ: Postman 28 + 66 + 86 + 273, race 2 vòng, payment 20, security 65, finance 131, lighting 55, shift 85, forecast 30, operations 63, member 76, integrity 32, refund 23, legal-pack 79, customer-care 63, production 28, đạt hết.
+`scripts/customer-care-test.js`: 63 kiểm tra, đạt hết. `scripts/production-test.js`: 28 kiểm tra, đạt hết (nay 33, mục 16). Bộ Postman `pickleball-operations-member` thêm nhóm 13: 142 request, 273 assertion, đạt hết. Chạy lại toàn bộ: Postman 28 + 66 + 86 + 273, race 2 vòng, payment 20, security 65, finance 131, lighting 55, shift 85, forecast 30, operations 63, member 76, integrity 32, refund 23, legal-pack 79, customer-care 63, production 28, đạt hết.
 
 | Kịch bản | Kỳ vọng | Kết quả |
 | --- | --- | --- |
@@ -439,7 +439,31 @@ Lỗi tìm thấy trong đợt này và đã sửa:
 | Xác nhận hoàn tiền hai lần cùng lúc đọc trạng thái cũ | Khóa đơn trước khi đọc |
 | Trang dự báo: đổi cơ sở nhanh thì kết quả về trễ đè lên kết quả mới | Bỏ kết quả của lần tải trước |
 
-## 16. Chưa kiểm thử được
+## 16. Rà soát bảo mật sau khi thêm tính năng
+
+`scripts/attack-test.js`: 41 kiểm tra tấn công, đạt hết. `scripts/production-test.js` nâng lên 33 kiểm tra. `npm audit` backend và frontend: 0 lỗ hổng. Chạy lại toàn bộ: Postman 28 + 66 + 86 + 273, race 2 vòng, payment 20, security 65, finance 131, lighting 55, shift 85, forecast 30, operations 63, member 76, integrity 32, refund 23, legal-pack 79, customer-care 63, attack 41, production 33, đạt hết.
+
+| Lỗ hổng tìm thấy | Mức | Có từ | Cách vá |
+| --- | --- | --- | --- |
+| Một tin socket rỗng (`watch` với `null`), không cần đăng nhập, làm sập máy chủ. Đã tái hiện | Nghiêm trọng | Trước đó | Mọi tin được kiểm kiểu dữ liệu và bọc lỗi; giới hạn số tin, số phòng, kích thước |
+| Lách giới hạn dò mật khẩu: thêm dấu vào email (`stàff@`) vẫn vào đúng tài khoản nhưng bộ đếm tính là tài khoản khác, dò được vô hạn. Đã tái hiện | Cao | Trước đó | So email đúng từng ký tự sau khi đọc CSDL |
+| Đổi mật khẩu xong, token truy cập bị lộ vẫn dùng được tới 15 phút | Cao | Trước đó | Mốc `token_valid_after`, từ chối token cấp trước mốc; ngắt kênh trực tiếp |
+| Ai cũng nghe được tin đèn, "có người trên sân", trạng thái đơn của người khác | Trung bình | Trước đó | Vé kênh trực tiếp, kiểm quyền và chủ đơn |
+| Production còn tài khoản nhân sự mật khẩu `12345678` công khai | Nghiêm trọng khi lên mạng | Trước đó | Không khởi động |
+| Production chưa có SMTP thì đường dẫn đặt lại mật khẩu ghi ra đĩa | Cao | Đợt này | Không cấp, không ghi |
+| CSP cho nối `ws:`, `wss:` tới mọi máy chủ; kiểu chữ từ mọi nguồn https | Trung bình | Đợt này | Chỉ đúng địa chỉ website và Google Fonts; cấm nhúng trang; tắt thiết bị không dùng |
+| Chuyển hướng http sang https tin header `Host` | Thấp | Đợt này | Lấy từ `APP_URL` |
+| Quản lý hủy đơn của khách rồi tự ghi trả tiền mặt để lấy tiền | Cao (gian lận nội bộ) | Đợt này | Bắt buộc lý do khi trả khác cách khách chọn, cảnh báo mức cao, thư báo khách |
+| Số tài khoản, ảnh QR của khách giữ mãi | Trung bình | Đợt này | Che sau khi hoàn, xóa sau 90 ngày |
+| Nhân sự chưa gắn cơ sở có thể bị hiểu là xem toàn chuỗi | Trung bình | Một phần đợt này | Từ chối `403` ở hoàn tiền, quy định, tài chính, báo cáo, hóa đơn, lương |
+| Dội thư vào hộp thư người khác; bấm dồn làm hỏng đường dẫn đặt lại mật khẩu; email nhiều người nhận | Trung bình | Đợt này | Tối đa 30 thư mỗi ngày một địa chỉ, không cấp lại trong một phút, email một địa chỉ ASCII |
+| Gửi ảnh 5 MB liên tục | Thấp | Đợt này | 20 ảnh mỗi 15 phút một tài khoản |
+| Thời gian đăng nhập cho biết email có tài khoản | Thấp | Trước đó | Luôn tính băm |
+| Mở khóa tài khoản thì phiên cũ sống lại | Thấp | Trước đó | Khóa là thu hồi phiên |
+
+Chưa xử lý, cần biết: email đăng ký chưa xác minh chủ sở hữu; đăng ký bằng email đã có vẫn báo trùng; giới hạn tần suất nằm trong bộ nhớ một tiến trình; chưa có xác thực hai lớp cho Admin; chưa thuê bên ngoài kiểm thử xâm nhập.
+
+## 17. Chưa kiểm thử được
 
 - **PayOS thật**: chưa có `PAYOS_CLIENT_ID`, `PAYOS_API_KEY`, `PAYOS_CHECKSUM_KEY`. Cách ký chữ ký làm theo SDK chính thức của payOS; cần chạy thử với tài khoản PayOS sandbox trước khi demo.
 - **Quét QR bằng camera**: trình duyệt kiểm thử không có camera; đã kiểm luồng nhập mã tay và API quét QR (`/checkin/lookup` với chuỗi QR).

@@ -7,6 +7,7 @@ const PAID = "('PAID')";
 
 // RBAC doanh thu: Staff xem ca của mình, Manager xem cơ sở mình, Admin xem toàn hệ thống (hoặc lọc một cơ sở)
 function scopeOf(user, venueId) {
+  if (user.role !== 'ADMIN' && !user.venueId) throw new HttpError(403, 'FORBIDDEN', 'Tài khoản chưa được gắn cơ sở');
   if (user.role === 'ADMIN') return { venueId: venueId ? Number(venueId) : null, staffId: null };
   if (user.role === 'MANAGER') return { venueId: user.venueId, staffId: null };
   return { venueId: user.venueId, staffId: user.id };

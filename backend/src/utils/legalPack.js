@@ -5,9 +5,10 @@ const HttpError = require('./httpError');
 // Phần mềm chỉ giữ khóa công khai nên kiểm được gói thật hay giả, nhưng không tự ký được gói mới.
 
 // Chuỗi hóa có thứ tự khóa cố định: cùng nội dung luôn ra cùng chuỗi, không phụ thuộc xuống dòng hay cách trình bày file
-function canonical(value) {
-  if (Array.isArray(value)) return `[${value.map(canonical).join(',')}]`;
-  if (value && typeof value === 'object') return `{${Object.keys(value).sort().map((k) => `${JSON.stringify(k)}:${canonical(value[k])}`).join(',')}}`;
+function canonical(value, depth = 0) {
+  if (depth > 10) throw new HttpError(400, 'PACK_INVALID', 'Gói quy định sai: cấu trúc lồng quá sâu');
+  if (Array.isArray(value)) return `[${value.map((v) => canonical(v, depth + 1)).join(',')}]`;
+  if (value && typeof value === 'object') return `{${Object.keys(value).sort().map((k) => `${JSON.stringify(k)}:${canonical(value[k], depth + 1)}`).join(',')}}`;
   return JSON.stringify(value);
 }
 
@@ -21,7 +22,7 @@ function sign(pack, privateKey) {
 
 function verify(file, publicKeys) {
   const invalid = () => new HttpError(400, 'PACK_SIGNATURE_INVALID', 'Gói quy định không có chữ ký hợp lệ của nhà cung cấp, không áp dụng');
-  if (!file || typeof file !== 'object' || !file.pack || typeof file.signature !== 'string') throw invalid();
+  if (!file || typeof file !== 'object' || !file.pack || typeof file.pack !== 'object' || !/^[A-Za-z0-9+/]{86}==$/.test(file.signature)) throw invalid();
   const key = publicKeys.find((k) => keyIdOf(k) === file.keyId);
   if (!key) throw invalid();
   if (!crypto.verify(null, Buffer.from(canonical(file.pack)), key, Buffer.from(file.signature, 'base64'))) throw invalid();

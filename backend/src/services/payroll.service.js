@@ -149,6 +149,7 @@ async function getPeriod(id, user) {
 }
 
 async function listPeriods(user, venueId) {
+  if (user.role !== 'ADMIN' && !user.venueId) throw new HttpError(403, 'FORBIDDEN', 'Tài khoản chưa được gắn cơ sở');
   const scope = user.role === 'ADMIN' ? Number(venueId) || null : user.venueId;
   const [rows] = await pool.query(
     `SELECT p.*, v.name AS venue_name, COUNT(s.id) AS staff, COALESCE(SUM(s.net_pay), 0) AS net

@@ -17,6 +17,8 @@ const listOf = (value) => value.split(',').map((s) => s.trim()).filter(Boolean);
 const config = {
   isProduction,
   port: Number(process.env.PORT) || 3000,
+  // Đứng sau Nginx, Caddy cùng máy thì đặt 127.0.0.1: người ngoài không vào thẳng cổng này để giả địa chỉ IP
+  host: process.env.HOST || undefined,
   // Chỉ các địa chỉ frontend này được gọi API kèm cookie đăng nhập
   corsOrigins: listOf(process.env.CORS_ORIGINS || 'http://localhost:5173,http://127.0.0.1:5173'),
   // Số proxy đứng trước server (Nginx = 1), để lấy đúng IP thật khi giới hạn tần suất
@@ -40,6 +42,7 @@ const config = {
     login: Number(process.env.LOGIN_RATE_LIMIT) || 10, // lần sai trong 15 phút, theo IP + tài khoản
     auth: Number(process.env.AUTH_RATE_LIMIT) || 60, // trong 15 phút, theo IP
     reset: Number(process.env.RESET_RATE_LIMIT) || 3, // yêu cầu quên mật khẩu trong 15 phút, theo email
+    upload: Number(process.env.UPLOAD_RATE_LIMIT) || 20, // ảnh mỗi 15 phút, theo tài khoản
     device: Number(process.env.DEVICE_RATE_LIMIT) || 600, // số đo cảm biến mỗi phút, theo IP
   },
   bcryptRounds: Number(process.env.BCRYPT_ROUNDS) || 10,
@@ -82,6 +85,8 @@ config.demoPayments = process.env.DEMO_PAYMENTS === 'true';
 if (isProduction && config.payos.mode === 'mock' && !config.demoPayments) {
   throw new Error('NODE_ENV=production cần đủ PAYOS_CLIENT_ID, PAYOS_API_KEY, PAYOS_CHECKSUM_KEY. Website chỉ để trình diễn thì đặt DEMO_PAYMENTS=true: khi đó khách bấm nút là đơn thành đã thanh toán, không thu tiền thật');
 }
+// Mật khẩu mẫu 12345678 của tài khoản nhân sự nằm công khai trong README
+config.allowDefaultPasswords = process.env.ALLOW_DEFAULT_PASSWORDS === 'true';
 if (isProduction && Boolean(config.web.certFile) !== Boolean(config.web.keyFile)) throw new Error('Cần đủ cả TLS_CERT_FILE và TLS_KEY_FILE');
 
 module.exports = config;

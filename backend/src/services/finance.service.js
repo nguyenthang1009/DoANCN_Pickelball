@@ -1,7 +1,12 @@
 const pool = require('../config/db');
+const HttpError = require('../utils/httpError');
 const { assertDate, nowInVietnam } = require('../utils/time');
 
-const scopeOf = (user, venueId) => (user.role === 'ADMIN' ? (venueId ? Number(venueId) : null) : user.venueId);
+const scopeOf = (user, venueId) => {
+  if (user.role === 'ADMIN') return venueId ? Number(venueId) : null;
+  if (!user.venueId) throw new HttpError(403, 'FORBIDDEN', 'Tài khoản chưa được gắn cơ sở'); // null nghĩa là toàn chuỗi, chỉ Admin được dùng
+  return user.venueId;
+};
 
 function range({ from, to } = {}) {
   const today = nowInVietnam().date;

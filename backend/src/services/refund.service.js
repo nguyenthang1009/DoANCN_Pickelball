@@ -71,9 +71,11 @@ function assertAccess(row, user) {
   throw new HttpError(404, 'BOOKING_NOT_FOUND', 'Không tìm thấy đơn đặt sân');
 }
 
+// Hoàn xong thì chỉ còn cần đối chiếu: che số tài khoản, không cho xem lại ảnh
+const mask = (no) => (no ? `${'•'.repeat(Math.max(0, no.length - 4))}${no.slice(-4)}` : null);
 const toDetail = (r) => ({
-  method: r.method ?? null, accountName: r.account_name ?? null, accountNo: r.account_no ?? null, bankBin: r.bank_bin ?? null, note: r.note ?? null,
-  hasQr: Boolean(r.qr_file), fixReason: r.fix_reason ?? null, memo: transferMemo(r.booking_code),
+  method: r.method ?? null, accountName: r.account_name ?? null, accountNo: r.paid_method ? mask(r.account_no) : r.account_no ?? null, bankBin: r.bank_bin ?? null, note: r.note ?? null,
+  hasQr: Boolean(r.qr_file) && !r.paid_method, fixReason: r.fix_reason ?? null, memo: transferMemo(r.booking_code),
   ready: r.method === 'CASH' || (r.method === 'TRANSFER' && Boolean(r.qr_file || r.account_no)),
   paidMethod: r.paid_method ?? null, handler: r.handler ?? null,
 });
@@ -100,7 +102,7 @@ async function setQr(code, user, buffer) {
   if (!ext) throw new HttpError(415, 'UNSUPPORTED_IMAGE', 'Chỉ nhận ảnh JPG, PNG hoặc WebP');
   const file = `${crypto.randomBytes(16).toString('hex')}.${ext}`;
   // Kiểm tra quyền và trạng thái rồi mới ghi file; transaction lỗi thì xóa file vừa ghi
-  const old = await withTransaction(async (conn) => {
+  const save = () => withTransaction(async (conn) => {
     const row = await lockOwn(conn, code, user);
     const [[current]] = await conn.query('SELECT qr_file FROM refund_requests WHERE booking_id = ?', [row.id]);
     await conn.query("INSERT INTO refund_requests (booking_id, method, qr_file) VALUES (?, 'TRANSFER', ?) ON DUPLICATE KEY UPDATE qr_file = VALUES(qr_file), fix_reason = NULL", [row.id, file]);
@@ -108,6 +110,11 @@ async function setQr(code, user, buffer) {
     await fs.promises.writeFile(path.join(QR_DIR, file), buffer);
     return current?.qr_file ?? null;
   });
+  let old;
+  try { old = await save(); } catch (err) {
+    await fs.promises.unlink(path.join(QR_DIR, file)).catch(() => {});
+    throw err;
+  }
   if (old) fs.promises.unlink(path.join(QR_DIR, path.basename(old))).catch(() => {});
   return detailOf(code, user);
 }
@@ -115,7 +122,7 @@ async function setQr(code, user, buffer) {
 async function qrFile(code, user) {
   const row = await rowOf(code);
   assertAccess(row, user);
-  if (!row.qr_file) throw new HttpError(404, 'NOT_FOUND', 'Khách chưa gửi ảnh mã QR');
+  if (!row.qr_file || row.paid_method) throw new HttpError(404, 'NOT_FOUND', 'Không có ảnh mã QR');
   return path.join(QR_DIR, path.basename(row.qr_file));
 }
 
@@ -157,6 +164,17 @@ async function attach(bookings) {
   return bookings.map((b) => (byCode.has(b.bookingCode) ? { ...b, refund: byCode.get(b.bookingCode) } : b));
 }
 
+// Thông tin tài khoản của khách chỉ giữ trong thời gian có thể khiếu nại, sau đó xóa ảnh và số tài khoản
+const KEEP_DAYS = 90;
+async function purgeOld() {
+  const [rows] = await pool.query(`SELECT booking_id, qr_file FROM refund_requests WHERE handled_at < NOW() - INTERVAL ${KEEP_DAYS} DAY AND (qr_file IS NOT NULL OR account_no IS NOT NULL OR account_name IS NOT NULL) LIMIT 100`);
+  for (const r of rows) {
+    await pool.query('UPDATE refund_requests SET qr_file = NULL, account_no = NULL, account_name = NULL, bank_bin = NULL WHERE booking_id = ?', [r.booking_id]);
+    if (r.qr_file) await fs.promises.unlink(path.join(QR_DIR, path.basename(r.qr_file))).catch(() => {});
+  }
+  return rows.length;
+}
+
 function historyRange({ from, to } = {}) {
   const end = to || nowInVietnam().date;
   const start = from || new Date(Date.parse(`${end}T00:00:00Z`) - 29 * 86400000).toISOString().slice(0, 10);
@@ -166,4 +184,4 @@ function historyRange({ from, to } = {}) {
   return { fromUnix: Date.parse(`${start}T00:00:00+07:00`) / 1000, toUnix: Date.parse(`${end}T23:59:59+07:00`) / 1000, from: start, to: end };
 }
 
-module.exports = { METHODS, parseInfo, saveInfo, submit, setQr, detailOf, qrFile, requestFix, markPaid, attach, historyRange, transferMemo };
+module.exports = { METHODS, parseInfo, saveInfo, submit, setQr, detailOf, qrFile, requestFix, markPaid, attach, purgeOld, historyRange, transferMemo };

@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { api, sessionHint } from './api';
+import { reconnectSocket } from './socket';
 
 const AuthContext = createContext(null);
 
@@ -25,7 +26,7 @@ export function AuthProvider({ children }) {
     return () => window.removeEventListener('pkb:session-expired', expire);
   }, []);
 
-  const applySession = useCallback(({ user: u }) => { sessionHint.set(true); setUser(u); return u; }, []);
+  const applySession = useCallback(({ user: u }) => { sessionHint.set(true); setUser(u); reconnectSocket(); return u; }, []);
   const login = useCallback(async (identifier, password) => applySession(await api('/auth/login', { method: 'POST', body: { identifier, password } })), [applySession]);
   const register = useCallback(async (form) => applySession(await api('/auth/register', { method: 'POST', body: form })), [applySession]);
   const changePassword = useCallback(async (currentPassword, newPassword) => applySession(await api('/auth/change-password', { method: 'POST', body: { currentPassword, newPassword } })), [applySession]);
@@ -33,6 +34,7 @@ export function AuthProvider({ children }) {
     await api('/auth/logout', { method: 'POST' }).catch(() => {});
     sessionHint.set(false);
     setUser(null);
+    reconnectSocket();
   }, []);
   // Chỉ để ẩn hiện giao diện; backend vẫn kiểm tra quyền ở mọi API
   const can = useCallback((...codes) => codes.some((code) => user?.permissions?.includes(code)), [user]);

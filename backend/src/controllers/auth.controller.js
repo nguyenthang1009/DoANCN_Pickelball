@@ -3,6 +3,7 @@ const authService = require('../services/auth.service');
 const sessionService = require('../services/session.service');
 const userService = require('../services/user.service');
 const HttpError = require('../utils/httpError');
+const { signTicket } = require('../realtime');
 const { REFRESH_COOKIE, setSessionCookies, clearSessionCookies } = require('../utils/cookies');
 
 // Mở phiên: token nằm trong cookie httpOnly. Ngoài production vẫn trả thêm trong JSON cho Postman và script kiểm thử.
@@ -47,6 +48,11 @@ async function changePassword(req, res) {
   await startSession(res, await authService.changePassword(req.user.id, req.body || {}));
 }
 
+// Vé ngắn hạn để mở kênh cập nhật trực tiếp
+async function socketTicket(req, res) {
+  res.json({ ticket: signTicket(req.user.id) });
+}
+
 async function forgotPassword(req, res) {
   res.json(await authService.requestReset(req.body?.email));
 }
@@ -57,4 +63,4 @@ async function resetPassword(req, res) {
   res.json(done);
 }
 
-module.exports = { forgotPassword, resetPassword, register, login, refresh, logout, me, changePassword };
+module.exports = { socketTicket, forgotPassword, resetPassword, register, login, refresh, logout, me, changePassword };

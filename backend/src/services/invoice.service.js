@@ -200,6 +200,7 @@ async function listForStaff(user, { venueId, from, to, type } = {}) {
   const end = to || today;
   assertDate(start, 'from');
   assertDate(end, 'to');
+  if (user.role !== 'ADMIN' && !user.venueId) throw new HttpError(403, 'FORBIDDEN', 'Tài khoản chưa được gắn cơ sở');
   const scope = user.role === 'ADMIN' ? (venueId ? Number(venueId) : null) : user.venueId;
   const params = [start, end];
   let where = 'i.invoice_date BETWEEN ? AND ?';

@@ -337,7 +337,12 @@ Tab **Cảnh báo bất thường** tự dò các dấu hiệu lách luật:
 ## Bảo mật
 
 - Phiên đăng nhập nằm trong cookie `httpOnly`, `SameSite=Lax`: token truy cập 15 phút, refresh token 7 ngày, xoay vòng mỗi lần dùng. CSDL chỉ lưu giá trị băm SHA-256. Refresh token cũ bị dùng lại sẽ thu hồi cả chuỗi phiên.
-- Đổi mật khẩu đăng xuất mọi thiết bị.
+- Đổi, đặt lại mật khẩu, khóa tài khoản: đăng xuất mọi thiết bị **ngay**, kể cả token truy cập còn hạn và kênh cập nhật trực tiếp đang mở.
+- Kênh trực tiếp (Socket.io) mở bằng vé 60 giây xin qua API, không dùng cookie. Tin của đơn chỉ tới chủ đơn và nhân sự của cơ sở; tin đèn, đơn gọi món chỉ tới nhân sự có quyền. Tin sai định dạng bị bỏ qua, dội tin hoặc tin quá lớn bị ngắt.
+- Đăng nhập, quên mật khẩu: so email đúng từng ký tự (MySQL coi chữ có dấu và không dấu là một), thời gian trả lời như nhau dù email có tài khoản hay không. Email chỉ nhận ký tự ASCII, một địa chỉ.
+- Thông tin nhận tiền hoàn của khách: ảnh nằm ngoài thư mục công khai, che số tài khoản sau khi hoàn, xóa sau 90 ngày. Trả khác cách khách chọn phải ghi lý do; trường hợp đó và trường hợp người hủy đơn tự trả tiền mặt là cảnh báo mức cao cho Admin.
+- Tài khoản không phải Admin mà chưa gắn cơ sở thì không xem được dữ liệu nào, không bị hiểu là xem toàn chuỗi.
+- Production không khởi động khi: thanh toán giả lập, khóa đăng nhập yếu, nhân sự còn mật khẩu mẫu, thiếu khóa chứng chỉ. Chưa có SMTP thì không cấp đường dẫn đặt lại mật khẩu (không ghi ra đĩa).
 - `helmet` đặt header bảo mật. CORS chỉ mở cho `CORS_ORIGINS`. Request ghi dữ liệu kèm cookie từ nguồn lạ bị chặn.
 - Giới hạn tần suất: 600 request/phút theo IP; 10 lần đăng nhập sai/15 phút theo IP + tài khoản; 60 lần đăng ký, làm mới phiên, đổi mật khẩu/15 phút. Bộ đếm nằm trong RAM, chạy nhiều tiến trình thì cần Redis.
 - Webhook PayOS không dùng cookie, xác thực bằng chữ ký HMAC.
@@ -369,6 +374,7 @@ DB_NAME=pickleball_booking node scripts/integrity-test.js http://localhost:3000/
 DB_NAME=pickleball_booking node scripts/refund-test.js http://localhost:3000/api
 DB_NAME=pickleball_booking node scripts/legal-pack-test.js http://localhost:3000/api
 DB_NAME=pickleball_booking node scripts/customer-care-test.js http://localhost:3000/api
+DB_NAME=pickleball_booking node scripts/attack-test.js http://localhost:3000/api
 DB_NAME=pickleball_booking node scripts/production-test.js
 ```
 

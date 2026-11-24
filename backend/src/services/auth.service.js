@@ -9,6 +9,8 @@ const { findById, rethrowDuplicate, logAudit, INTERNAL_ROLES } = require('./user
 const sessionService = require('./session.service');
 const mailService = require('./mail.service');
 
+const decoyHash = bcrypt.hash(crypto.randomBytes(16).toString('hex'), bcryptRounds);
+
 function signToken(user) {
   return jwt.sign(
     { sub: user.id, role: user.role, venueId: user.venueId },
@@ -45,9 +47,13 @@ async function login({ identifier, password, ip }) {
     'SELECT id, full_name, email, phone, role, venue_id, is_active, must_change_password, created_at, password_hash FROM users WHERE email = ? OR phone = ? LIMIT 1',
     [key, key],
   );
-  const row = rows[0];
-  // Cùng một thông báo cho sai tài khoản và sai mật khẩu để không lộ tài khoản nào tồn tại
-  if (!row || !(await bcrypt.compare(String(password), row.password_hash))) {
+  // MySQL so chuỗi không phân biệt dấu và bỏ qua ký tự rỗng: "stàff@" khớp "staff@". Phải trùng đúng từng ký tự,
+  // nếu không kẻ dò mật khẩu đổi cách viết email là lách được giới hạn số lần sai.
+  const row = rows.find((r) => r.email.toLowerCase() === key || r.phone === key);
+  // Cùng một thông báo cho sai tài khoản và sai mật khẩu để không lộ tài khoản nào tồn tại.
+  // Tài khoản không có cũng tính băm như thật: thời gian trả lời không cho biết email nào đã đăng ký.
+  const match = await bcrypt.compare(String(password), row ? row.password_hash : await decoyHash);
+  if (!row || !match) {
     // Tài khoản nội bộ bị nhập sai: ghi lại để Admin thấy dấu hiệu dò mật khẩu
     if (row && INTERNAL_ROLES.includes(row.role)) await logAudit(pool, { actorId: null, venueId: row.venue_id, actionType: 'LOGIN_FAILED', entityType: 'USER', entityId: row.id, newValues: { ip: ip ?? null } });
     throw new HttpError(401, 'INVALID_CREDENTIALS', 'Sai tài khoản hoặc mật khẩu');
@@ -93,11 +99,16 @@ async function requestReset(email) {
   if (!isEmail(email)) throw new HttpError(400, 'VALIDATION_ERROR', 'Email không hợp lệ');
   const work = async () => {
     const [[user]] = await pool.query('SELECT id, full_name, email, role, is_active FROM users WHERE email = ?', [email.trim().toLowerCase()]);
-    if (!user || !user.is_active) return;
+    if (!user || !user.is_active || user.email.toLowerCase() !== email.trim().toLowerCase()) return; // trùng đúng từng ký tự
     if (user.role !== 'CUSTOMER') { await mailService.sendStaffReset(user); return; } // nhân sự do Admin cấp lại, có ghi nhật ký
+    if (!mailService.canSendSecrets) { console.error('Chưa cấu hình SMTP nên không gửi được đường dẫn đặt lại mật khẩu'); return; } // không ghi đường dẫn ra đĩa ở production
     const token = crypto.randomBytes(32).toString('base64url');
-    await pool.query('UPDATE users SET password_reset_token = ?, password_reset_expires = NOW() + INTERVAL ? MINUTE WHERE id = ?', [tokenHash(token), RESET_MINUTES, user.id]);
-    await mailService.sendReset(user, token);
+    // Vừa gửi chưa tới một phút thì không cấp lại: người khác bấm dồn dập không làm hỏng đường dẫn khách đang dùng
+    const [res] = await pool.query(
+      'UPDATE users SET password_reset_token = ?, password_reset_expires = NOW() + INTERVAL ? MINUTE WHERE id = ? AND (password_reset_expires IS NULL OR password_reset_expires < NOW() + INTERVAL ? MINUTE)',
+      [tokenHash(token), RESET_MINUTES, user.id, RESET_MINUTES - 1],
+    );
+    if (res.affectedRows) await mailService.sendReset(user, token);
   };
   work().catch((err) => console.error('Gửi thư đặt lại mật khẩu lỗi:', err.message));
   return { sent: true, message: `Nếu email này có tài khoản, đường dẫn đặt lại mật khẩu đã được gửi, dùng được trong ${RESET_MINUTES} phút.` };

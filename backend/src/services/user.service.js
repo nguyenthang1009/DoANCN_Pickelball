@@ -9,7 +9,7 @@ const logAudit = (db, e) => db.query('INSERT INTO audit_logs (actor_id, venue_id
 
 // Vai trò hiệu lực: vai trò tự tạo nếu có, nếu không là vai trò hệ thống trùng tên users.role
 const USER_SELECT = `
-  SELECT u.id, u.full_name, u.email, u.phone, u.role, u.venue_id, u.is_active, u.must_change_password, u.created_at, u.avatar_url, u.can_review,
+  SELECT u.id, u.full_name, u.email, u.phone, u.role, u.venue_id, u.is_active, u.must_change_password, u.created_at, u.avatar_url, u.can_review, u.token_valid_after,
          r.id AS role_id, r.name AS role_name, v.name AS venue_name
     FROM users u LEFT JOIN venues v ON v.id = u.venue_id JOIN roles r ON r.id = u.custom_role_id OR (u.custom_role_id IS NULL AND r.code = u.role)`;
 const INTERNAL_ROLES = ['ADMIN', 'MANAGER', 'STAFF'];
@@ -40,11 +40,12 @@ async function findById(id) {
     'SELECT rp.permission_code, p.requires_shift FROM role_permissions rp JOIN permissions p ON p.code = rp.permission_code WHERE rp.role_id = ?',
     [rows[0].role_id],
   );
-  return {
+  const user = {
     ...toPublicUser(rows[0]),
     permissions: perms.map((p) => p.permission_code),
     dutyPermissions: perms.filter((p) => p.requires_shift).map((p) => p.permission_code), // chỉ dùng được khi đang trong ca
   };
+  return Object.defineProperty(user, 'tokenValidAfter', { value: rows[0].token_valid_after }); // không liệt kê: không lọt ra JSON
 }
 
 async function listUsers({ role, venueId } = {}) {
@@ -129,7 +130,7 @@ async function resetPassword(id, actor) {
   const user = await findById(id);
   if (!user || !INTERNAL_ROLES.includes(user.role)) throw new HttpError(404, 'USER_NOT_FOUND', 'Không tìm thấy tài khoản nhân sự');
   const tempPassword = crypto.randomBytes(9).toString('base64url');
-  await pool.query('UPDATE users SET password_hash = ?, must_change_password = TRUE WHERE id = ?', [await bcrypt.hash(tempPassword, bcryptRounds), id]);
+  await pool.query('UPDATE users SET password_hash = ?, must_change_password = TRUE, password_reset_token = NULL, password_reset_expires = NULL WHERE id = ?', [await bcrypt.hash(tempPassword, bcryptRounds), id]);
   await require('./session.service').revokeAllForUser(id);
   await logAudit(pool, { actorId: actor.id, venueId: user.venueId, actionType: 'RESET_PASSWORD', entityType: 'USER', entityId: id });
   return { user: await findById(id), tempPassword };
@@ -149,6 +150,7 @@ async function setActive(id, isActive, actor) {
   if (!user) throw new HttpError(404, 'USER_NOT_FOUND', 'Không tìm thấy tài khoản');
   if (!isActive && user.role === 'ADMIN') await assertAnotherAdmin(id);
   await pool.query('UPDATE users SET is_active = ? WHERE id = ?', [isActive, id]);
+  if (!isActive) await require('./session.service').revokeAllForUser(id); // mở khóa lại thì phải đăng nhập lại
   let closedAttendance = 0;
   if (!isActive) {
     // Đang trong ca mà bị khóa: kết thúc lượt chấm công ngay để không tiếp tục tính công

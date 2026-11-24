@@ -35,7 +35,7 @@ function PayDialog({ booking: b, onClose, onDone }) {
     <Modal
       title={`Hoàn ${vnd(amount)} cho ${b.customerName}`}
       onClose={onClose}
-      footer={(<>{!b.isGuest && <Button kind="ghost" onClick={askAgain}>Nhờ khách gửi lại</Button>}<Button kind="ghost" onClick={onClose}>Đóng</Button><Button loading={busy} disabled={note.trim().length < 3} onClick={pay}>Đã trả tiền cho khách</Button></>)}
+      footer={(<>{!b.isGuest && <Button kind="ghost" onClick={askAgain}>Nhờ khách gửi lại</Button>}<Button kind="ghost" onClick={onClose}>Đóng</Button><Button loading={busy} disabled={note.trim().length < 5} onClick={pay}>Đã trả tiền cho khách</Button></>)}
     >
       <div className="flex flex-col gap-4 text-sm">
         <dl className="divide-y divide-slate-200 rounded-lg bg-slate-50 px-3">
@@ -71,6 +71,7 @@ function PayDialog({ booking: b, onClose, onDone }) {
             <p className="text-xs text-slate-600">Trước khi chuyển, so tên người nhận hiện trong ứng dụng ngân hàng với tên khách.</p>
           </div>
         )}
+        {r?.method && r.method !== method && <Alert kind="warning">Khách đã chọn {METHOD[r.method][1].toLowerCase()}. Trả cách khác thì phải ghi rõ lý do, và Admin sẽ nhận cảnh báo để gọi khách xác nhận.</Alert>}
         {method === 'CASH' && <p className="rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-600">Đối chiếu mã đơn và số điện thoại trước khi đưa tiền. Số tiền này được trừ vào tiền mặt phải có khi bạn kết ca.</p>}
         <Input label={method === 'TRANSFER' ? 'Mã giao dịch ngân hàng hoặc ghi chú' : 'Ghi chú (ai nhận, lúc nào)'} maxLength={200} value={note} onChange={(e) => setNote(e.target.value)} />
         <p className="text-xs text-slate-600">Chỉ bấm khi đã trả tiền thật. Thao tác này không sửa lại được và được lưu trong lịch sử cho Admin xem.</p>

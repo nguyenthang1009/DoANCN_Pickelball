@@ -31,7 +31,7 @@ execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days
 
 const ENV = {
   ...process.env, NODE_ENV: 'production', PORT: String(PORT), HTTP_REDIRECT_PORT: String(REDIRECT), TLS_CERT_FILE: CERT, TLS_KEY_FILE: KEY, FRONTEND_DIST: DIST,
-  CORS_ORIGINS: ORIGIN, APP_URL: ORIGIN, PAYOS_CLIENT_ID: '', PAYOS_API_KEY: '', PAYOS_CHECKSUM_KEY: '', COOKIE_SECURE: '', SMTP_HOST: '', DEMO_PAYMENTS: '',
+  CORS_ORIGINS: ORIGIN, APP_URL: ORIGIN, PAYOS_CLIENT_ID: '', PAYOS_API_KEY: '', PAYOS_CHECKSUM_KEY: '', COOKIE_SECURE: '', SMTP_HOST: '', DEMO_PAYMENTS: '', ALLOW_DEFAULT_PASSWORDS: '',
 };
 function start(extra = {}) {
   const child = spawn(process.execPath, ['src/server.js'], { cwd: ROOT, env: { ...ENV, ...extra } });
@@ -65,6 +65,9 @@ function request(p, { method = 'GET', body, headers = {}, port = PORT, plain = f
   check('Thiếu khóa của chứng chỉ thì không chạy', (await s.exit) !== 0 && /TLS_KEY_FILE/.test(s.output()));
 
   s = start({ DEMO_PAYMENTS: 'true' });
+  check('Nhân sự còn mật khẩu mẫu thì không chạy', (await s.exit) !== 0 && /mật khẩu mẫu: .*admin@pickleball\.vn/.test(s.output()), s.output());
+
+  s = start({ DEMO_PAYMENTS: 'true', ALLOW_DEFAULT_PASSWORDS: 'true' });
   for (let i = 0; i < 60; i++) { try { await request('/api/health'); break; } catch { await sleep(250); } }
   try {
     check('Bật trình diễn có chủ ý thì chạy, có cảnh báo trong log', /CẢNH BÁO: DEMO_PAYMENTS/.test(s.output()), s.output());
@@ -75,11 +78,14 @@ function request(p, { method = 'GET', body, headers = {}, port = PORT, plain = f
     check('Có HSTS', /max-age=\d{7,}/.test(home.headers['strict-transport-security'] ?? ''));
     const csp = home.headers['content-security-policy'] ?? '';
     check('CSP chỉ cho chạy script của chính website', /script-src 'self'(;|$)/.test(csp) && !/script-src[^;]*unsafe/.test(csp), csp);
+    check('Chỉ nối tới đúng website, không nối ra máy chủ khác', /connect-src 'self' wss:\/\/localhost:8443(;|$)/.test(csp) && !/\bwss?:(\s|;|$)/.test(csp) && !/ https:(\s|;)/.test(csp), csp);
+    check('Trang khác không nhúng được website, thiết bị không cần thì tắt', /frame-ancestors 'none'/.test(csp) && home.headers['x-frame-options'] === 'DENY' && /microphone=\(\)/.test(home.headers['permissions-policy']));
     check('Chặn đoán kiểu file, không lộ công nghệ', home.headers['x-content-type-options'] === 'nosniff' && !home.headers['x-powered-by']);
     const redirect = await request('/dat-san?a=1', { port: REDIRECT, plain: true });
     check('Vào bằng http thì chuyển sang https, giữ đường dẫn', redirect.status === 308 && redirect.headers.location === `${ORIGIN}/dat-san?a=1`, redirect.headers.location);
-    const evil = await request('/', { port: REDIRECT, plain: true, headers: { Host: 'a.vn/@evil.com' } });
-    check('Tên miền lạ trong header không chèn được đường dẫn', !/[/@]/.test(evil.headers.location.replace('https://', '').split(':')[0]), evil.headers.location);
+    const evil = await request('/', { port: REDIRECT, plain: true, headers: { Host: 'evil.com' } });
+    check('Header Host giả không chuyển người dùng sang trang khác', evil.headers.location === `${ORIGIN}/`, evil.headers.location);
+    check('Đường dẫn //evil.com không chuyển ra ngoài', (await request('//evil.com/x', { port: REDIRECT, plain: true })).headers.location === `${ORIGIN}/`);
 
     console.log('\n--- Trang web và file tĩnh');
     check('Mở thẳng một trang con', (await request('/lich-dat')).text.includes('<div id="root">'));
@@ -105,6 +111,13 @@ function request(p, { method = 'GET', body, headers = {}, port = PORT, plain = f
     const attack = await request('/api/bookings', { method: 'POST', body: {}, headers: { Cookie: jar, Origin: 'https://trang-gia.vn' } });
     check('Trang giả gửi yêu cầu kèm cookie bị chặn', attack.status === 403 && attack.data.error.code === 'ORIGIN_NOT_ALLOWED');
     check('Trang giả không đọc được dữ liệu', (await request('/api/auth/me', { headers: { Origin: 'https://trang-gia.vn' } })).headers['access-control-allow-origin'] !== 'https://trang-gia.vn');
+
+    console.log('\n--- Quên mật khẩu khi chưa có SMTP');
+    const outbox = path.join(ROOT, 'outbox');
+    const before = fs.existsSync(outbox) ? fs.readdirSync(outbox).length : 0;
+    await request('/api/auth/forgot-password', { method: 'POST', body: { email: 'customer1@gmail.com' } });
+    await sleep(800);
+    check('Không ghi đường dẫn đặt lại mật khẩu ra đĩa', (fs.existsSync(outbox) ? fs.readdirSync(outbox).length : 0) === before);
 
     console.log('\n--- Cập nhật trực tiếp và lỗi');
     const io = await request('/socket.io/?EIO=4&transport=polling');

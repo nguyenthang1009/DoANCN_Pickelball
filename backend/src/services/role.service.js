@@ -176,6 +176,7 @@ async function assignToUser(userId, { roleId, venueId }, actor) {
     await conn.query('UPDATE users SET role = ?, custom_role_id = ?, venue_id = ? WHERE id = ?', [role.baseRole, role.isSystem ? null : role.id, venue, userId]);
     await audit.log(conn, { actorId: actor.id, venueId: venue, actionType: 'ASSIGN_ROLE', entityType: 'USER', entityId: userId, oldValues: { role: target.roleName, venueId: target.venueId }, newValues: { role: role.name, venueId: venue } });
   });
+  require('../realtime').disconnectUser(userId); // kênh trực tiếp mở bằng quyền cũ
   return userService.findById(userId);
 }
 

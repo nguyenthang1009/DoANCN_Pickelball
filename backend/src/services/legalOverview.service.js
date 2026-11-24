@@ -12,7 +12,10 @@ const packs = require('./legalPack.service');
 const STANDARD_DAYS = 26; // chưa có bảng lương nào thì giả định đủ công
 const NO_NIGHT_OT = { weekdayPlain: 0, weekdayAfterDayOt: 0, weekend: 0, holiday: 0 };
 
-const scopeOf = (user) => (user.role === 'ADMIN' ? null : user.venueId);
+const scopeOf = (user) => {
+  if (user.role !== 'ADMIN' && !user.venueId) throw new HttpError(403, 'FORBIDDEN', 'Tài khoản chưa được gắn cơ sở');
+  return user.role === 'ADMIN' ? null : user.venueId;
+};
 const canSeePayroll = (user) => user.permissions.includes('payroll.manage') || user.permissions.includes('payroll.approve');
 
 // Số chuẩn và số đang dùng của từng tham số tại hôm nay

@@ -479,20 +479,30 @@ async function confirmRefund(code, user, { note, method } = {}) {
     }
     const [[asked]] = await conn.query('SELECT method FROM refund_requests WHERE booking_id = ?', [booking.id]);
     const paid = method ?? asked?.method ?? (booking.paymentMethod === 'CASH' ? 'CASH' : 'TRANSFER');
+    // Trả khác cách khách chọn là dấu hiệu nhân sự lấy tiền của khách: phải ghi lý do và hiện cảnh báo cho Admin
+    const changed = Boolean(asked?.method) && asked.method !== paid;
+    if (changed && (typeof note !== 'string' || note.trim().length < 5)) throw new HttpError(400, 'REFUND_NOTE_REQUIRED', 'Trả khác cách khách đã chọn thì phải ghi rõ lý do');
     await invoiceService.issueCredit(conn, booking, user.id, booking.refundAmount, paid === 'CASH' ? 'CASH' : 'VIETQR');
     await refundService.markPaid(conn, booking.id, paid, user.id);
     await mailService.enqueueForBooking(conn, booking.id, 'REFUNDED');
     const memo = (typeof note === 'string' && note.trim()) || 'Đã hoàn tiền';
     await conn.query("UPDATE bookings SET payment_status = 'REFUNDED', refunded_at = NOW(), refunded_by = ?, refund_note = ? WHERE id = ?", [user.id, memo.slice(0, 255), booking.id]);
-    await audit.log(conn, { actorId: user.id, venueId: booking.venueId, actionType: 'CONFIRM_REFUND', entityType: 'BOOKING', entityId: booking.id, oldValues: { paymentStatus: booking.paymentStatus }, newValues: { paymentStatus: 'REFUNDED', refundAmount: booking.refundAmount, method: paid }, reason: memo });
+    await audit.log(conn, { actorId: user.id, venueId: booking.venueId, actionType: 'CONFIRM_REFUND', entityType: 'BOOKING', entityId: booking.id, oldValues: { paymentStatus: booking.paymentStatus }, newValues: { paymentStatus: 'REFUNDED', refundAmount: booking.refundAmount, method: paid, ...(changed && { askedMethod: asked.method }) }, reason: memo });
   });
   mailService.flushSoon();
   return findByCode(code);
 }
 
+// Admin xem mọi cơ sở; người khác chỉ cơ sở của mình, chưa gắn cơ sở thì không xem được gì (không được hiểu là xem tất cả)
+function venueScope(user, venueId) {
+  if (user.role === 'ADMIN') return venueId ? Number(venueId) : null;
+  if (!user.venueId) throw new HttpError(403, 'FORBIDDEN', 'Tài khoản chưa được gắn cơ sở');
+  return user.venueId;
+}
+
 // Danh sách đơn chờ hoàn tiền của một cơ sở (hoặc toàn chuỗi với Admin)
 async function listRefunds(user, venueId) {
-  const scope = user.role === 'ADMIN' ? (venueId ? Number(venueId) : null) : user.venueId;
+  const scope = venueScope(user, venueId);
   const [rows] = await pool.query(
     `${BOOKING_SELECT} WHERE b.payment_status IN ('REFUND_PENDING', 'CONFLICT_REFUND_PENDING') ${scope ? 'AND b.venue_id = ?' : ''} ORDER BY b.cancelled_at`,
     scope ? [scope] : [],
@@ -502,7 +512,7 @@ async function listRefunds(user, venueId) {
 
 // Các đơn đã hoàn tiền trong khoảng ngày, kèm người xử lý, để quản lý và Admin tra lại
 async function listRefundHistory(user, { venueId, from, to } = {}) {
-  const scope = user.role === 'ADMIN' ? (venueId ? Number(venueId) : null) : user.venueId;
+  const scope = venueScope(user, venueId);
   const range = refundService.historyRange({ from, to });
   const [rows] = await pool.query(
     `${BOOKING_SELECT} WHERE b.payment_status = 'REFUNDED' AND UNIX_TIMESTAMP(b.refunded_at) BETWEEN ? AND ? ${scope ? 'AND b.venue_id = ?' : ''} ORDER BY b.refunded_at DESC LIMIT 300`,

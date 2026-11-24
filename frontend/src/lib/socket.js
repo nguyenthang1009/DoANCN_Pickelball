@@ -1,8 +1,22 @@
 import { useEffect } from 'react';
 import { io } from 'socket.io-client';
+import { api, sessionHint } from './api';
 
 let socket = null;
-const getSocket = () => { socket ??= io({ transports: ['websocket', 'polling'] }); return socket; };
+// Mỗi lần kết nối xin một vé ngắn hạn; khách chưa đăng nhập thì kết nối không vé, chỉ xem lịch trống
+const auth = (done) => (sessionHint.get() ? api('/auth/socket-ticket').then((d) => done({ ticket: d.ticket })).catch(() => done({})) : done({}));
+const getSocket = () => {
+  if (socket) return socket;
+  socket = io({ transports: ['websocket', 'polling'], auth });
+  // Máy chủ ngắt khi quyền hoặc mật khẩu đổi: mở lại bằng vé mới theo quyền hiện tại
+  socket.on('disconnect', (reason) => { if (reason === 'io server disconnect') setTimeout(() => socket.connect(), 2000); });
+  return socket;
+};
+
+// Đăng nhập, đăng xuất, đổi mật khẩu: mở lại kết nối với vé của tài khoản hiện tại
+export function reconnectSocket() {
+  if (socket) socket.disconnect().connect();
+}
 
 // Theo dõi ma trận của một cơ sở + một ngày: server báo khi có ô đổi trạng thái để tải lại (không cần F5)
 export function useSlotsWatch(venueId, date, onChange) {

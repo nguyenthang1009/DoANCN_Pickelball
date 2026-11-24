@@ -128,7 +128,8 @@ async function testRealtimeLoop(tokens) {
     console.log('BỎ QUA  cần socket.io-client trong frontend/node_modules');
   }
   if (io) {
-    const socket = io(BASE.replace(/\/api$/, ''), { transports: ['websocket'] });
+    const { ticket } = (await call('/auth/socket-ticket', { token: manager })).data; // kênh đèn chỉ cho nhân sự của cơ sở
+    const socket = io(BASE.replace(/\/api$/, ''), { transports: ['websocket'], auth: { ticket } });
     await new Promise((resolve) => socket.on('connect', resolve));
     let events = 0;
     socket.on('lighting:changed', () => { events++; });

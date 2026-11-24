@@ -13,6 +13,7 @@ router.post('/forgot-password', authLimiter, resetLimiter, auth.forgotPassword);
 router.post('/reset-password', authLimiter, auth.resetPassword);
 // Hai route này không qua can() để tài khoản còn cờ đổi mật khẩu vẫn dùng được
 router.get('/me', verifyToken, auth.me);
+router.get('/socket-ticket', verifyToken, auth.socketTicket);
 router.post('/change-password', authLimiter, verifyToken, auth.changePassword);
 
 module.exports = router;

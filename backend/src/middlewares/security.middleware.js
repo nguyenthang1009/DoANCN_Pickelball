@@ -55,6 +55,14 @@ const resetLimiter = limiter({
   keyGenerator: (req) => String(req.body?.email ?? '').trim().toLowerCase().slice(0, 150),
 });
 
+// Gửi ảnh: mỗi file tới 5 MB, không cho một tài khoản làm đầy ổ đĩa và băng thông
+const uploadLimiter = limiter({
+  windowMs: WINDOW_15_MIN,
+  limit: limits.upload,
+  message: 'Bạn gửi ảnh quá nhiều lần, vui lòng thử lại sau 15 phút',
+  keyGenerator: (req) => `user:${req.user.id}`,
+});
+
 // Chống CSRF lớp thứ hai (lớp đầu là cookie SameSite): request ghi dữ liệu kèm cookie phiên phải đến từ nguồn được phép
 function verifyOrigin(req, res, next) {
   if (['GET', 'HEAD', 'OPTIONS'].includes(req.method)) return next();
@@ -66,4 +74,4 @@ function verifyOrigin(req, res, next) {
   return next();
 }
 
-module.exports = { apiLimiter, deviceLimiter, loginLimiter, authLimiter, resetLimiter, verifyOrigin };
+module.exports = { apiLimiter, deviceLimiter, loginLimiter, authLimiter, resetLimiter, uploadLimiter, verifyOrigin };

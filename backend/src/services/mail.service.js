@@ -3,7 +3,7 @@ const path = require('path');
 const nodemailer = require('nodemailer');
 const QRCode = require('qrcode');
 const pool = require('../config/db');
-const { mail, appUrl } = require('../config/env');
+const { mail, appUrl, isProduction } = require('../config/env');
 const { nowInVietnam } = require('../utils/time');
 
 // Thư gửi khách. Thư theo đơn được xếp hàng trong CSDL cùng transaction với nghiệp vụ: nghiệp vụ lỗi thì không có thư,
@@ -11,6 +11,7 @@ const { nowInVietnam } = require('../utils/time');
 // Chưa cấu hình SMTP: ghi thư ra thư mục outbox để xem khi phát triển.
 const OUTBOX_DIR = path.join(__dirname, '..', '..', 'outbox');
 const RETRY_MINUTES = [1, 5, 15, 60, 240];
+const MAX_PER_DAY = 30; // thư theo đơn cho một địa chỉ
 
 const transport = mail.host
   ? nodemailer.createTransport({ host: mail.host, port: mail.port, secure: mail.port === 465, requireTLS: mail.requireTls, auth: mail.user ? { user: mail.user, pass: mail.password } : undefined, connectionTimeout: 10000, greetingTimeout: 10000, socketTimeout: 20000 })
@@ -72,8 +73,10 @@ async function bookingMail(template, bookingId) {
 }
 
 async function deliver(to, { subject, body, attachments = [] }, name) {
-  const message = { from: mail.from, to, subject, text: plain(body), html: layout(body), attachments };
+  // Địa chỉ dạng đối tượng: thư viện không tách chuỗi thành nhiều người nhận
+  const message = { from: mail.from, to: { name: '', address: to }, subject, text: plain(body), html: layout(body), attachments };
   if (transport) { await transport.sendMail(message); return 'SMTP'; }
+  if (isProduction) throw new Error('Chưa cấu hình SMTP');
   await fs.promises.mkdir(OUTBOX_DIR, { recursive: true });
   let html = message.html;
   for (const a of attachments) if (a.cid) html = html.replace(`cid:${a.cid}`, `data:image/png;base64,${a.content.toString('base64')}`);
@@ -89,6 +92,9 @@ const deliverable = (email) => typeof email === 'string' && email.includes('@') 
 async function enqueueForBooking(conn, bookingId, template) {
   const [[u]] = await conn.query('SELECT u.email FROM bookings b JOIN users u ON u.id = b.customer_id WHERE b.id = ?', [bookingId]);
   if (!u || !deliverable(u.email)) return;
+  // Email chưa xác minh: người đăng ký bằng địa chỉ của người khác không dội được thư vào hộp thư của họ
+  const [[{ n }]] = await conn.query('SELECT COUNT(*) AS n FROM email_outbox WHERE to_email = ? AND created_at > NOW() - INTERVAL 1 DAY', [u.email]);
+  if (Number(n) >= MAX_PER_DAY) return;
   await conn.query('INSERT INTO email_outbox (to_email, template, booking_id) VALUES (?, ?, ?)', [u.email, template, bookingId]);
 }
 
@@ -139,4 +145,4 @@ const sendPasswordChanged = (user) => deliver(user.email, {
   body: { heading: 'Mật khẩu đã đổi', lead: `Chào ${user.full_name}, mật khẩu tài khoản của bạn được đổi lúc ${hhmmNow()}. Các thiết bị đang đăng nhập đã bị đăng xuất.`, note: 'Nếu không phải bạn, hãy dùng "Quên mật khẩu" ở trang đăng nhập ngay.' },
 }, 'password-changed');
 
-module.exports = { enqueueForBooking, flush, flushSoon, sendReset, sendStaffReset, sendPasswordChanged, deliverable, OUTBOX_DIR, mode: transport ? 'SMTP' : 'FILE' };
+module.exports = { enqueueForBooking, flush, flushSoon, sendReset, sendStaffReset, sendPasswordChanged, deliverable, OUTBOX_DIR, canSendSecrets: Boolean(transport) || !isProduction, mode: transport ? 'SMTP' : 'FILE' };
