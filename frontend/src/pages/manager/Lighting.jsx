@@ -16,7 +16,7 @@ const STATE = {
   IDLE: ['slate', 'Không có đơn'],
   MAINTENANCE: ['red', 'Bảo trì'],
 };
-const SOURCE = { SIMULATOR: 'mô phỏng', DEVICE: 'thiết bị', DEFAULT: 'mặc định tối', CHECKIN: 'theo check-in' };
+const SOURCE = { SIMULATOR: 'mô phỏng', DEVICE: 'cảm biến', DEFAULT: 'mặc định tối', CHECKIN: 'theo lúc khách nhận sân' };
 const fmt = (n, d = 2) => Number(n).toFixed(d).replace('.', ',');
 // Điện năng tính theo Wh: dưới 1 kWh hiện Wh cho dễ đọc
 const energyText = (wh) => (wh >= 1000 ? `${fmt(wh / 1000)} kWh` : `${Math.round(wh)} Wh`);
@@ -84,7 +84,7 @@ function BulbFinder({ venueQuery, onPick }) {
       </button>
       {error && <p className="text-xs text-red-700">{error}</p>}
       {Array.isArray(state) && (state.length === 0 ? (
-        <p className="text-xs text-amber-700">Không thấy đèn nào. Kiểm tra đèn đã bật LAN Control trong app Yeelight và máy chủ cùng mạng Wi-Fi với đèn.</p>
+        <p className="text-xs text-amber-700">Không thấy đèn nào. Kiểm tra đèn đã bật điều khiển trong mạng (mục LAN Control của ứng dụng Yeelight) và máy chạy website dùng chung Wi-Fi với đèn.</p>
       ) : (
         <div className="flex flex-wrap gap-2">
           {state.map((b) => (
@@ -140,12 +140,12 @@ function CourtCard({ court, canControl, selected, onSelect, onSensor, onMode, on
           <Slider label={`Ánh sáng môi trường (${SOURCE[court.inputs.luxSource]})`} value={lux} min={0} max={1000} step={10} suffix=" lux" disabled={!canControl} onChange={(v) => change('lux', v)} />
           <Slider label={`Mức hoạt động (${SOURCE[court.inputs.activitySource]})`} value={activity} min={0} max={10} step={0.5} suffix="/10" disabled={!canControl} onChange={(v) => change('activity', v)} />
           {canControl && court.inputs.activitySource !== 'CHECKIN' && (
-            <button type="button" className="self-start text-xs font-semibold text-teal-700 hover:underline" onClick={() => onSensor(court.courtId, { activity: null })}>Dùng tín hiệu check-in thay cho cảm biến</button>
+            <button type="button" className="self-start text-xs font-semibold text-teal-700 hover:underline" onClick={() => onSensor(court.courtId, { activity: null })}>Tính theo lúc khách nhận sân thay cho cảm biến</button>
           )}
         </div>
       )}
       <div className="flex flex-wrap items-center gap-2 border-t border-slate-200 pt-3">
-        <Button kind={selected ? 'primary' : 'secondary'} className="px-3 py-1.5 text-sm" onClick={() => onSelect(court.courtId)}>Xem suy luận</Button>
+        <Button kind={selected ? 'primary' : 'secondary'} className="px-3 py-1.5 text-sm" onClick={() => onSelect(court.courtId)}>Vì sao sáng mức này?</Button>
         {canControl && !maintenance && (
           <Button kind="ghost" className="px-3 py-1.5 text-sm" onClick={() => onMode(court)}>{court.mode === 'AUTO' ? 'Chuyển thủ công' : 'Về tự động'}</Button>
         )}
@@ -156,7 +156,7 @@ function CourtCard({ court, canControl, selected, onSelect, onSensor, onMode, on
       </div>
       {canControl && (
         <form className="flex items-end gap-2" onSubmit={(e) => { e.preventDefault(); onBulb(court, ip.trim() || null); }}>
-          <Input label="Địa chỉ IP đèn Yeelight" placeholder="VD 192.168.1.50" value={ip} onChange={(e) => setIp(e.target.value)} className="flex-1" />
+          <Input label="Địa chỉ đèn trong mạng" placeholder="VD 192.168.1.50" value={ip} onChange={(e) => setIp(e.target.value)} className="flex-1" />
           <Button kind="secondary" type="submit" className="h-11">Lưu</Button>
         </form>
       )}
@@ -173,22 +173,26 @@ const ruleText = (r, variables) => {
 
 function Inference({ court, model }) {
   const v = model.variables;
-  if (court.state === 'MAINTENANCE') return <Card><p className="text-slate-600">{court.courtName} đang bảo trì nên đèn luôn tắt, không chạy suy luận.</p></Card>;
+  if (court.state === 'MAINTENANCE') return <Card><p className="text-slate-600">{court.courtName} đang bảo trì nên đèn luôn tắt, không tính độ sáng.</p></Card>;
   const rules = model.rules[court.state];
   return (
     <Card className="flex flex-col gap-5">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 className="text-lg font-bold">Suy luận cho {court.courtName}</h2>
-        <p className="text-sm text-slate-600">Bộ luật: <b className="text-slate-900">{STATE[court.state][1]}</b> · Mamdani, AND = min, gộp = max, giải mờ trọng tâm</p>
+        <h2 className="text-lg font-bold">Vì sao {court.courtName} sáng {court.level}%</h2>
+        <p className="text-sm text-slate-600">Tình trạng sân: <b className="text-slate-900">{STATE[court.state][1]}</b></p>
       </div>
-      <div className="grid gap-6 lg:grid-cols-3">
+      <details className="rounded-lg border border-slate-200 p-3">
+        <summary className="cursor-pointer text-sm font-semibold text-slate-700">Cách tính chi tiết (logic mờ Mamdani)</summary>
+        <p className="mt-2 text-xs text-slate-600">Giao lấy nhỏ nhất, hợp lấy lớn nhất, giải mờ bằng trọng tâm.</p>
+      <div className="mt-3 grid gap-6 lg:grid-cols-3">
         <FuzzyChart variable={v.lux} value={court.inputs.lux} degrees={court.memberships.lux} />
         <FuzzyChart variable={v.activity} value={court.inputs.activity} degrees={court.memberships.activity} />
         <FuzzyChart variable={v.level} curve={court.curve} centroid={court.centroid} />
       </div>
+      </details>
       <div className="overflow-x-auto">
         <table className="w-full min-w-[560px] text-sm">
-          <thead className="text-xs text-slate-600"><tr>{['Luật', 'Kết luận', 'Độ mạnh', 'Ý nghĩa'].map((h) => <th key={h} className="px-3 py-2 text-left font-medium">{h}</th>)}</tr></thead>
+          <thead className="text-xs text-slate-600"><tr>{['Khi', 'Đèn nên', 'Mức áp dụng', 'Giải thích'].map((h) => <th key={h} className="px-3 py-2 text-left font-medium">{h}</th>)}</tr></thead>
           <tbody>
             {rules.map((r, i) => {
               const fired = court.fired.find((f) => f.lux === r.lux && f.activity === r.activity);
@@ -205,7 +209,7 @@ function Inference({ court, model }) {
         </table>
       </div>
       <p className="rounded-lg bg-slate-50 px-3 py-2 text-sm">
-        Trọng tâm vùng gộp = <b>{fmt(court.centroid, 1)}%</b>{court.centroid < model.offThreshold ? ` (dưới ngưỡng ${model.offThreshold}% nên tắt hẳn)` : ''}
+        Độ sáng tính được: <b>{fmt(court.centroid, 1)}%</b>{court.centroid < model.offThreshold ? ` (dưới ngưỡng ${model.offThreshold}% nên tắt hẳn)` : ''}
         {court.mode === 'MANUAL'
           ? court.manualLimited
             ? <> · chỉnh tay {court.manualLevel}% thấp hơn mức cần khi đang có khách chơi, nên đèn giữ <b>{court.level}%</b> (chỉnh tay chỉ tăng sáng được)</>
@@ -264,7 +268,7 @@ export default function Lighting() {
     if (court.mode === 'MANUAL') return apply(api(`/lighting/courts/${court.courtId}/mode`, { method: 'PUT', body: { mode: 'AUTO' } }), `${court.courtName} về điều khiển tự động`);
     const value = await confirm({
       title: `Điều khiển thủ công ${court.courtName}?`,
-      message: 'Đèn sẽ giữ cố định độ sáng này, bỏ qua kết quả suy luận mờ cho tới khi chuyển lại tự động.',
+      message: 'Đèn sẽ giữ cố định độ sáng này, không tự chỉnh cho tới khi chuyển lại tự động.',
       confirmText: 'Chuyển thủ công',
       input: { label: 'Độ sáng (%)', type: 'number', defaultValue: String(court.level), validate: (v) => (Number.isInteger(Number(v)) && v >= 0 && v <= 100 ? '' : 'Nhập số nguyên từ 0 đến 100') },
     });
@@ -279,7 +283,7 @@ export default function Lighting() {
 
   return (
     <div>
-      <PageHeader title="Chiếu sáng thông minh" subtitle="Fuzzy logic tự chỉnh đèn theo ánh sáng trời, mức hoạt động và lịch đặt sân" scope={scope} />
+      <PageHeader title="Chiếu sáng thông minh" subtitle="Đèn tự sáng vừa đủ theo ánh sáng trời, mức hoạt động trên sân và lịch đặt" scope={scope} />
       <Alert>{error}</Alert>
       {!data || !model ? <Spinner /> : (
         <div className="flex flex-col gap-5">

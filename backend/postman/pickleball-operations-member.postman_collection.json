@@ -3695,6 +3695,657 @@
           ]
         }
       ]
+    },
+    {
+      "name": "13. Giá ngày lễ, hoàn tiền, quên mật khẩu",
+      "item": [
+        {
+          "name": "Ngày 30/04/2027 tính giá lễ theo gói quy định",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/venues/1/availability?date=2027-04-30",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));",
+                  "pm.test('Giá lễ, có tên ngày', () => { const d = pm.response.json(); pm.expect(d.dayType).to.eql('WEEKEND'); pm.expect(d.holiday).to.be.a('string'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Admin xem ngày tính giá lễ",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/admin/price-days",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));",
+                  "pm.test('Có ngày lễ luật định', () => pm.expect(pm.response.json().days.some((d) => d.legal)).to.eql(true));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Quản lý không sửa ngày giá lễ",
+          "request": {
+            "method": "PUT",
+            "url": "{{baseUrl}}/admin/price-days",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{managerToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"date\": \"2027-04-30\",\n  \"name\": \"x\",\n  \"holidayPrice\": false\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('403', () => pm.response.to.have.status(403));",
+                  "pm.test('Mã lỗi FORBIDDEN', () => pm.expect(pm.response.json().error.code).to.eql('FORBIDDEN'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Admin cho ngày lễ tính giá thường",
+          "request": {
+            "method": "PUT",
+            "url": "{{baseUrl}}/admin/price-days",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"date\": \"2027-04-30\",\n  \"name\": \"Ngày Chiến thắng\",\n  \"holidayPrice\": false\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Giá đổi ngay",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/venues/1/availability?date=2027-04-30",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));",
+                  "pm.test('Giá thường', () => pm.expect(pm.response.json().dayType).to.eql('WEEKDAY'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Trả về giá lễ",
+          "request": {
+            "method": "DELETE",
+            "url": "{{baseUrl}}/admin/price-days/2027-04-30",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Đơn chờ hoàn: cách nhận tiền lạ bị từ chối",
+          "request": {
+            "method": "PUT",
+            "url": "{{baseUrl}}/bookings/{{rCode}}/refund-info",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{customer2Token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"method\": \"PAYPAL\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('400', () => pm.response.to.have.status(400));",
+                  "pm.test('Mã lỗi VALIDATION_ERROR', () => pm.expect(pm.response.json().error.code).to.eql('VALIDATION_ERROR'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Khách khác không chọn thay được",
+          "request": {
+            "method": "PUT",
+            "url": "{{baseUrl}}/bookings/{{rCode}}/refund-info",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{customerToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"method\": \"CASH\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('404', () => pm.response.to.have.status(404));",
+                  "pm.test('Mã lỗi BOOKING_NOT_FOUND', () => pm.expect(pm.response.json().error.code).to.eql('BOOKING_NOT_FOUND'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Khách chọn chuyển khoản, chưa gửi mã QR",
+          "request": {
+            "method": "PUT",
+            "url": "{{baseUrl}}/bookings/{{rCode}}/refund-info",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{customer2Token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"method\": \"TRANSFER\",\n  \"accountName\": \"KHACH POSTMAN\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));",
+                  "pm.test('Chưa sẵn sàng', () => pm.expect(pm.response.json().refund.ready).to.eql(false));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "File không phải ảnh bị từ chối",
+          "request": {
+            "method": "PUT",
+            "url": "{{baseUrl}}/bookings/{{rCode}}/refund-qr",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{customer2Token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "image/png"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "khong phai anh"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('415', () => pm.response.to.have.status(415));",
+                  "pm.test('Mã lỗi UNSUPPORTED_IMAGE', () => pm.expect(pm.response.json().error.code).to.eql('UNSUPPORTED_IMAGE'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Khách đổi sang tiền mặt",
+          "request": {
+            "method": "PUT",
+            "url": "{{baseUrl}}/bookings/{{rCode}}/refund-info",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{customer2Token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"method\": \"CASH\",\n  \"note\": \"Chiều ghé nhận\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));",
+                  "pm.test('Sẵn sàng hoàn', () => pm.expect(pm.response.json().refund.ready).to.eql(true));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Quản lý thấy cách khách chọn",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/bookings/refunds",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{managerToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));",
+                  "pm.test('Tiền mặt, có lời nhắn', () => { const b = pm.response.json().bookings.find((x) => x.bookingCode === pm.collectionVariables.get('rCode')); pm.expect(b.refund.method).to.eql('CASH'); pm.expect(b.refund.note).to.eql('Chiều ghé nhận'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Nhờ gửi lại phải có lý do",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/bookings/{{rCode}}/refund-fix",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{managerToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('400', () => pm.response.to.have.status(400));",
+                  "pm.test('Mã lỗi VALIDATION_ERROR', () => pm.expect(pm.response.json().error.code).to.eql('VALIDATION_ERROR'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Lễ tân không xem được mã QR của khách",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/bookings/{{rCode}}/refund-qr",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{staffToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('403', () => pm.response.to.have.status(403));",
+                  "pm.test('Mã lỗi FORBIDDEN', () => pm.expect(pm.response.json().error.code).to.eql('FORBIDDEN'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Quản lý xác nhận đã trả tiền mặt",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/bookings/{{rCode}}/refund",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{managerToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"note\": \"Khách ký nhận\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));",
+                  "pm.test('Đã hoàn', () => pm.expect(pm.response.json().booking.paymentStatus).to.eql('REFUNDED'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Xác nhận lần hai bị chặn",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/bookings/{{rCode}}/refund",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{managerToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"note\": \"lần hai\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('409', () => pm.response.to.have.status(409));",
+                  "pm.test('Mã lỗi NOT_REFUNDABLE', () => pm.expect(pm.response.json().error.code).to.eql('NOT_REFUNDABLE'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Admin xem lịch sử hoàn tiền",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/bookings/refunds/history",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));",
+                  "pm.test('Có đơn vừa hoàn, cách trả và người xử lý', () => { const b = pm.response.json().bookings.find((x) => x.bookingCode === pm.collectionVariables.get('rCode')); pm.expect(b.refund.paidMethod).to.eql('CASH'); pm.expect(b.refund.handler).to.be.a('string'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Khách không xem lịch sử hoàn tiền",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/bookings/refunds/history",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{customer2Token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('403', () => pm.response.to.have.status(403));",
+                  "pm.test('Mã lỗi FORBIDDEN', () => pm.expect(pm.response.json().error.code).to.eql('FORBIDDEN'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Quên mật khẩu: email có tài khoản",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/auth/forgot-password",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{ \"email\": \"pm{{suffix}}@test.vn\" }"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set('forgotText', pm.response.text());"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Quên mật khẩu: email lạ trả lời y hệt",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/auth/forgot-password",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{ \"email\": \"la{{suffix}}@test.vn\" }"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));",
+                  "pm.test('Không dò được email', () => pm.expect(pm.response.text()).to.eql(pm.collectionVariables.get('forgotText')));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Đường dẫn đặt lại mật khẩu giả bị từ chối",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/auth/reset-password",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"token\": \"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\",\n  \"newPassword\": \"matkhaumoi1\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('400', () => pm.response.to.have.status(400));",
+                  "pm.test('Mã lỗi RESET_LINK_INVALID', () => pm.expect(pm.response.json().error.code).to.eql('RESET_LINK_INVALID'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Đối soát vẫn khớp sau khi hoàn tiền mặt",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/finance/reconciliation",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ]
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));",
+                  "pm.test('Khớp hết', () => pm.expect(pm.response.json().allOk).to.eql(true));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
     }
   ]
 }

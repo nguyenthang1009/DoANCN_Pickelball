@@ -11,7 +11,7 @@ Toàn bộ bộ kiểm thử tự động đạt trên một CSDL tạo mới t�
 | `postman/pickleball-auth-rbac` | Tuần 4: đăng ký, đăng nhập, JWT, `verifyToken`, `authorize`, đổi mật khẩu lần đầu | 27 request · 28 assertion | Đạt hết |
 | `postman/pickleball-venues-pricing` | Tuần 5: cơ sở, sân con, bảng giá động, báo giá, dịch vụ, bảo trì | 54 request · 66 assertion | Đạt hết |
 | `postman/pickleball-booking-pos` | Tuần 6–9: lịch trống, giữ chỗ, thanh toán, check-in, hủy/hoàn tiền, POS, báo cáo, quản trị tài khoản | 64 request · 86 assertion | Đạt hết |
-| `postman/pickleball-operations-member` | Admin chỉ giám sát, chỉ thao tác khi đang trong ca, số người cần cho ca, số người chơi và phụ thu, tham số vận hành, trang cá nhân, sân yêu thích, đánh giá và kiểm duyệt, gọi món, chặn thao tác ảnh hưởng đơn đã đặt, xóa khung giá, nhật ký | 120 request · 232 assertion | Đạt hết |
+| `postman/pickleball-operations-member` | Admin chỉ giám sát, chỉ thao tác khi đang trong ca, số người cần cho ca, số người chơi và phụ thu, tham số vận hành, trang cá nhân, sân yêu thích, đánh giá và kiểm duyệt, gọi món, chặn thao tác ảnh hưởng đơn đã đặt, xóa khung giá, nhật ký | 142 request · 273 assertion | Đạt hết |
 | `scripts/race-test.js` | Tuần 7: 20 khách cùng giữ một khung; khung chồng lấn 30 phút | 2 vòng | Mỗi vòng đúng 1 đơn thắng, 19 nhận `409 SLOT_TAKEN` |
 | `scripts/payment-test.js` | Tuần 8: webhook PayOS và check-in QR | 20 kịch bản | Đạt hết |
 | Kiểm thử giao diện theo vai trò | Tuần 6–9: trình duyệt thật, 4 vai trò | 30 thao tác | Đạt sau khi sửa 5 lỗi (mục 4) |
@@ -340,7 +340,7 @@ Bộ Postman `pickleball-operations-member` (81 request, 156 assertion) đạt h
 
 `scripts/integrity-test.js`: 32 kiểm tra, đạt hết. Bộ Postman `pickleball-operations-member` thêm nhóm 10 (chống dữ liệu giả, gọi món, kết ca): 91 request, 176 assertion, đạt hết. Chạy lại toàn bộ: Postman 28 + 66 + 86 + 176, race 2 vòng, payment 20, security 65, finance 130, lighting 55, shift 85, forecast 30, operations 63, member 76, integrity 32, đạt hết.
 
-**Rà giao diện khổ 375 px** (đo chiều rộng trang và phần tử tràn trên 32 trang của 4 vai trò): không trang nào tràn ngang; bảng rộng cuộn trong khung. Lỗi tìm thấy và đã sửa:
+**Rà giao diện khổ 375 px.** Đính chính: lần đo đầu ghi "không trang nào tràn ngang" là chưa đúng. Trang của khách khi đó rộng 404 px trên màn 375 px, các màn quầy đo lúc chưa vào ca nên chưa thấy nội dung, và chưa đo máy tính bảng. Các trang khách đã sửa trong đợt đó; đo lại đầy đủ ở mục 15. Lỗi tìm thấy và đã sửa:
 
 | Lỗi | Cách sửa |
 | --- | --- |
@@ -408,13 +408,44 @@ Bộ Postman `pickleball-operations-member` (81 request, 156 assertion) đạt h
 
 `finance-test.js` đổi kiểm tra "thêm phiên bản tham số" thành "chỉnh tay có lý do, số chuẩn vẫn nguyên"; `shift-test.js` dùng ngày nghỉ riêng của doanh nghiệp thay cho 01/01/2027 vì ngày đó nay là ngày lễ trong gói.
 
-## 15. Chưa kiểm thử được
+## 15. Giá ngày lễ, hoàn tiền, email, quên mật khẩu, production
+
+`scripts/customer-care-test.js`: 63 kiểm tra, đạt hết. `scripts/production-test.js`: 28 kiểm tra, đạt hết. Bộ Postman `pickleball-operations-member` thêm nhóm 13: 142 request, 273 assertion, đạt hết. Chạy lại toàn bộ: Postman 28 + 66 + 86 + 273, race 2 vòng, payment 20, security 65, finance 131, lighting 55, shift 85, forecast 30, operations 63, member 76, integrity 32, refund 23, legal-pack 79, customer-care 63, production 28, đạt hết.
+
+| Kịch bản | Kỳ vọng | Kết quả |
+| --- | --- | --- |
+| 30/04/2027, Tết 2027 | Tính giá lễ theo gói quy định; Admin cho tính giá thường hoặc thêm ngày sự kiện; ngày nghỉ nội bộ không tăng giá | Đạt |
+| Khách hủy, chọn chuyển khoản và gửi ảnh mã QR | Quản lý thấy ảnh, số tài khoản, lời nhắn, nội dung, mã QR có sẵn số tiền | Đạt, thử cả trên trình duyệt |
+| Người khác xem, gửi ảnh mã QR; lễ tân xem; file không phải ảnh | `404`, `403`, `415`; ảnh không nằm trong thư mục công khai, trình duyệt không lưu lại | Đạt |
+| Quản lý nhờ gửi lại, khách gửi lại | Khách nhận thư, gửi xong hết lời nhắc, ảnh cũ bị xóa | Đạt |
+| Hai lần bấm xác nhận cùng lúc | Chỉ hoàn một lần | Đạt |
+| Khách trả chuyển khoản, hoàn tiền mặt | Hóa đơn điều chỉnh và sổ quỹ tiền mặt giảm đúng; kết ca trừ tiền đã trả; đối soát 12 phép khớp | Đạt |
+| Lịch sử hoàn tiền | Admin thấy đủ đơn, cách trả, người xử lý; khách `403` | Đạt |
+| Thư vé, hủy, hoàn, nhờ gửi lại | Đúng nội dung, tên khách có ký tự lạ được làm sạch | Đạt |
+| SMTP từ chối | Thư xếp lại thử sau, quá số lần thì ghi lỗi, không mất thư | Đạt (máy chủ SMTP giả) |
+| Quên mật khẩu | Email có hay không có tài khoản trả lời y hệt; đường dẫn dùng một lần, 30 phút; dùng hai lần cùng lúc chỉ một lần thành công; mật khẩu cũ hết tác dụng; nhân sự không có đường dẫn; yêu cầu dồn dập `429` | Đạt |
+| `NODE_ENV=production` | Thiếu khóa PayOS mà không bật trình diễn, khóa đăng nhập yếu, thiếu khóa chứng chỉ: không khởi động | Đạt |
+| HTTPS thật trên localhost | Chuyển hướng, HSTS, CSP, cookie `Secure`, không lộ token, không lấy được file `.env`, trang giả bị chặn, Socket.io chạy | Đạt (chứng chỉ tự ký) |
+| Bộ dữ liệu trình diễn | 12 phép đối soát khớp | Đạt |
+
+**Đo giao diện** (bản build, trang đặt trong khung rộng cố định, đo cả chiều rộng trang lẫn từng phần tử vượt mép; lễ tân và quản lý đang trong ca; có thử ngược bằng cách chèn một khối rộng 500 px, bộ đo phát hiện được): khách 8 trang ở 360, 375, 768 px; chưa đăng nhập 6 trang ở 360, 375, 768, 1024 px; lễ tân 9 trang, quản lý 10 trang, Admin 9 trang ở 375, 768 px. Không trang nào tràn ngang. Bốn hộp thoại hủy, chọn cách nhận tiền, xử lý hoàn tiền ở 375 px không tràn.
+
+Lỗi tìm thấy trong đợt này và đã sửa:
+
+| Lỗi | Cách sửa |
+| --- | --- |
+| File tĩnh không tồn tại trả `500` thay vì `404` | Giữ đúng mã 4xx của thư viện file tĩnh |
+| Kết ca lỗi máy chủ khi tiền mặt trả lại khách nhiều hơn tiền vừa thu | Phần dư lấy từ quỹ cơ sở, tiền phải có không âm |
+| Xác nhận hoàn tiền hai lần cùng lúc đọc trạng thái cũ | Khóa đơn trước khi đọc |
+| Trang dự báo: đổi cơ sở nhanh thì kết quả về trễ đè lên kết quả mới | Bỏ kết quả của lần tải trước |
+
+## 16. Chưa kiểm thử được
 
 - **PayOS thật**: chưa có `PAYOS_CLIENT_ID`, `PAYOS_API_KEY`, `PAYOS_CHECKSUM_KEY`. Cách ký chữ ký làm theo SDK chính thức của payOS; cần chạy thử với tài khoản PayOS sandbox trước khi demo.
 - **Quét QR bằng camera**: trình duyệt kiểm thử không có camera; đã kiểm luồng nhập mã tay và API quét QR (`/checkin/lookup` với chuỗi QR).
-- **Giao diện điện thoại**: trang chủ đã kiểm ở 375 px; các trang khách còn lại co được và ma trận cuộn ngang, nhưng chưa rà riêng từng màn. Modal bảo trì và màn Phân quyền chưa kiểm ở khổ nhỏ.
-- **Email gửi vé**: chưa làm, vé hiển thị trên trang "Lịch đặt của tôi".
+- **Giao diện điện thoại**: đo bằng trình duyệt máy tính, chưa thử trên điện thoại thật.
+- **Email**: đã thử với máy chủ SMTP giả và thư ghi ra file, chưa thử với nhà cung cấp thật (Gmail).
 - **Hóa đơn điện tử thật**: chưa kết nối nhà cung cấp, chưa có mã của cơ quan thuế.
 - **Số liệu trong gói quy định**: lấy từ văn bản và báo chí công bố, chưa có kế toán hoặc luật sư xác nhận; Giỗ Tổ 2027 và lịch Tết 2027 theo ngày dương là quy đổi từ âm lịch.
 - **Số liệu lớn**: đối soát chạy trên dữ liệu thử nhỏ, chưa thử với hàng chục nghìn hóa đơn.
-- **HTTPS và cookie `Secure`**: máy phát triển chạy HTTP nên chưa chạy thử với `NODE_ENV=production`.
+- **Máy chủ thật**: HTTPS và `NODE_ENV=production` đã chạy thử trên localhost, chưa đưa lên máy chủ và tên miền thật.

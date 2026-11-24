@@ -39,11 +39,30 @@ const config = {
     api: Number(process.env.API_RATE_LIMIT) || 600, // mỗi phút, theo IP
     login: Number(process.env.LOGIN_RATE_LIMIT) || 10, // lần sai trong 15 phút, theo IP + tài khoản
     auth: Number(process.env.AUTH_RATE_LIMIT) || 60, // trong 15 phút, theo IP
+    reset: Number(process.env.RESET_RATE_LIMIT) || 3, // yêu cầu quên mật khẩu trong 15 phút, theo email
     device: Number(process.env.DEVICE_RATE_LIMIT) || 600, // số đo cảm biến mỗi phút, theo IP
   },
   bcryptRounds: Number(process.env.BCRYPT_ROUNDS) || 10,
   // BR13: khóa ký mã QR check-in; mặc định suy ra từ JWT_SECRET nếu không đặt riêng
   qrSecret: process.env.QR_SECRET || `${process.env.JWT_SECRET}:qr`,
+  // Thư gửi khách: đủ SMTP_HOST thì gửi thật, trống thì ghi ra thư mục outbox để xem khi phát triển
+  mail: {
+    host: process.env.SMTP_HOST || '',
+    port: Number(process.env.SMTP_PORT) || 587,
+    user: process.env.SMTP_USER || '',
+    password: process.env.SMTP_PASS || '',
+    from: process.env.MAIL_FROM || process.env.SMTP_USER || 'Pickleball Booking <no-reply@pickleball.local>',
+    requireTls: process.env.SMTP_REQUIRE_TLS ? process.env.SMTP_REQUIRE_TLS === 'true' : isProduction, // không gửi mật khẩu SMTP qua đường không mã hóa
+  },
+  // Địa chỉ website trong thư: lấy từ cấu hình, không lấy từ header Host để không bị chèn đường dẫn giả
+  appUrl: (process.env.APP_URL || listOf(process.env.CORS_ORIGINS || 'http://localhost:5173')[0]).replace(/\/+$/, ''),
+  // Chạy production không cần Nginx: phục vụ luôn bản build frontend và HTTPS
+  web: {
+    dist: process.env.FRONTEND_DIST || '',
+    certFile: process.env.TLS_CERT_FILE || '',
+    keyFile: process.env.TLS_KEY_FILE || '',
+    redirectPort: Number(process.env.HTTP_REDIRECT_PORT) || 0,
+  },
   jobIntervalSeconds: Number(process.env.JOB_INTERVAL_SECONDS) || 30,
   // Cổng PayOS: đủ 3 khóa thì gọi API thật, thiếu thì chạy chế độ mock (giả lập webhook ký đúng chuẩn)
   payos: {
@@ -57,9 +76,12 @@ const config = {
   },
 };
 
-// Chế độ mock cho mọi tài khoản bấm "đã thanh toán", chỉ dùng khi phát triển và trình diễn
-if (isProduction && config.payos.mode === 'mock') {
-  throw new Error('NODE_ENV=production cần đủ PAYOS_CLIENT_ID, PAYOS_API_KEY, PAYOS_CHECKSUM_KEY; chế độ giả lập thanh toán chỉ dùng khi phát triển');
+// Chế độ mock cho mọi tài khoản bấm "đã thanh toán" mà không trả tiền: production mặc định không cho chạy.
+// Website trình diễn muốn giữ giả lập thì phải bật DEMO_PAYMENTS=true một cách có chủ ý.
+config.demoPayments = process.env.DEMO_PAYMENTS === 'true';
+if (isProduction && config.payos.mode === 'mock' && !config.demoPayments) {
+  throw new Error('NODE_ENV=production cần đủ PAYOS_CLIENT_ID, PAYOS_API_KEY, PAYOS_CHECKSUM_KEY. Website chỉ để trình diễn thì đặt DEMO_PAYMENTS=true: khi đó khách bấm nút là đơn thành đã thanh toán, không thu tiền thật');
 }
+if (isProduction && Boolean(config.web.certFile) !== Boolean(config.web.keyFile)) throw new Error('Cần đủ cả TLS_CERT_FILE và TLS_KEY_FILE');
 
 module.exports = config;

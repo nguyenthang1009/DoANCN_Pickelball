@@ -47,4 +47,14 @@ async function changePassword(req, res) {
   await startSession(res, await authService.changePassword(req.user.id, req.body || {}));
 }
 
-module.exports = { register, login, refresh, logout, me, changePassword };
+async function forgotPassword(req, res) {
+  res.json(await authService.requestReset(req.body?.email));
+}
+
+async function resetPassword(req, res) {
+  const done = await authService.resetWithToken(req.body || {});
+  clearSessionCookies(res);
+  res.json(done);
+}
+
+module.exports = { forgotPassword, resetPassword, register, login, refresh, logout, me, changePassword };

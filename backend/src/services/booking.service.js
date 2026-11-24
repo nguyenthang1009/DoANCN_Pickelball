@@ -14,6 +14,8 @@ const venueService = require('./venue.service');
 const priceRuleService = require('./priceRule.service');
 const availabilityService = require('./availability.service');
 const invoiceService = require('./invoice.service');
+const refundService = require('./refund.service');
+const mailService = require('./mail.service');
 
 const addDays = (date, n) => { const d = new Date(`${date}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 // Thời điểm (ms) của một mốc giờ trong ngày theo giờ Việt Nam
@@ -138,17 +140,20 @@ async function getForUser(code, user) {
   const booking = await findByCode(code);
   assertCanView(booking, user);
   // Kèm chính sách hủy để trang thanh toán, vé cho khách đọc trước khi trả tiền
-  return { ...(await withRules([booking]))[0], cancelPolicySummary: await cancelPolicy.summary() };
+  const [full] = await withRules([booking]);
+  const seesRefund = user.role === 'CUSTOMER' || user.permissions.includes('booking.refund');
+  return { ...(seesRefund ? (await refundService.attach([full]))[0] : full), cancelPolicySummary: await cancelPolicy.summary() };
 }
 
 async function listMine(user) {
   const [rows] = await pool.query(`${BOOKING_SELECT} WHERE b.customer_id = ? ORDER BY b.booking_date DESC, b.created_at DESC LIMIT 100`, [user.id]);
-  return withRules(await hydrate(rows));
+  return refundService.attach(await withRules(await hydrate(rows)));
 }
 
 async function listByVenueDate(venueId, date) {
   const [rows] = await pool.query(`${BOOKING_SELECT} WHERE b.venue_id = ? AND b.booking_date = ? ORDER BY b.created_at`, [venueId, date]);
-  const list = await hydrate(rows);
+  // Lễ tân thấy đã hoàn bằng cách nào, ai xử lý; không thấy số tài khoản của khách
+  const list = (await refundService.attach(await hydrate(rows))).map((b) => (b.refund ? { ...b, refund: { method: b.refund.method, paidMethod: b.refund.paidMethod, handler: b.refund.handler } } : b));
   return list.sort((a, b) => (a.startTime || '').localeCompare(b.startTime || ''));
 }
 
@@ -242,7 +247,7 @@ async function assertNotSpam(actor, isPos, who, quote) {
 // extra(conn, booking) cho phép bán kèm dịch vụ trong cùng transaction (màn POS).
 async function createBooking(actor, body, { extra } = {}) {
   const courtId = Number(body.courtId);
-  if (!Number.isInteger(courtId)) throw new HttpError(400, 'VALIDATION_ERROR', 'courtId là bắt buộc');
+  if (!Number.isInteger(courtId)) throw new HttpError(400, 'VALIDATION_ERROR', 'Chưa chọn sân');
   const court = await courtService.getOrThrow(courtId);
   const venue = await venueService.getOrThrow(court.venueId);
   const isPos = actor.role !== 'CUSTOMER';
@@ -322,6 +327,7 @@ async function createBooking(actor, body, { extra } = {}) {
     if (paidNow) await conn.query('UPDATE bookings SET qr_signature = ? WHERE id = ?', [signBookingCode(bookingCode), bookingId]);
     if (extra) await extra(conn, { id: bookingId, bookingCode, venueId: venue.id, paymentMethod });
     if (paidNow) await invoiceService.issueForBooking(conn, bookingId, actor.id);
+    if (paidNow) await mailService.enqueueForBooking(conn, bookingId, 'TICKET');
     if (isPos) {
       await audit.log(conn, { actorId: actor.id, venueId: venue.id, actionType: 'POS_BOOKING', entityType: 'BOOKING', entityId: bookingId, newValues: { bookingCode, paymentMethod, courtId: court.id, date: quote.date, start: body.start, end: body.end } });
     }
@@ -329,6 +335,7 @@ async function createBooking(actor, body, { extra } = {}) {
   }, { retries: 3 });
 
   notify(changes, 'booking');
+  mailService.flushSoon();
   return findByCode(code);
 }
 
@@ -346,14 +353,16 @@ async function cancelQuote(code, user) {
 // BR11, US-C05: hủy đơn. Chưa thanh toán -> hủy ngay, trả chỗ. Đã thanh toán -> hủy được tới trước giờ chơi, số tiền hoàn
 // theo chính sách mốc thời gian (cancelPolicy.service). Khách phải xác nhận khi bị giữ phí hủy. Nhân sự hủy phải ghi lý do và
 // chọn nguyên nhân: khách yêu cầu (áp dụng chính sách như khách tự hủy) hoặc lỗi từ cơ sở (hoàn 100%).
-async function cancelBooking(code, user, { reason, reasonType, acceptPolicy } = {}) {
+async function cancelBooking(code, user, { reason, reasonType, acceptPolicy, refund } = {}) {
+  // Khách chọn luôn cách nhận tiền hoàn; chưa chọn thì chọn sau ở Lịch đặt của tôi
+  const refundInfo = user.role === 'CUSTOMER' && refund ? refundService.parseInfo(refund) : null;
   const result = await withTransaction(async (conn) => {
+    await conn.query('SELECT id FROM bookings WHERE booking_code = ? FOR UPDATE', [code]); // khóa trước khi đọc: hai lần hủy cùng lúc không đọc trạng thái cũ
     const booking = await findByCode(code, conn);
     assertCanView(booking, user);
     if (!user.permissions.includes(user.role === 'CUSTOMER' ? 'booking.cancel_own' : 'booking.cancel')) {
       throw new HttpError(403, 'FORBIDDEN', 'Bạn không có quyền hủy đơn, hãy báo Quản lý');
     }
-    await conn.query('SELECT id FROM bookings WHERE id = ? FOR UPDATE', [booking.id]);
 
     let newStatus;
     let q = null;
@@ -381,6 +390,8 @@ async function cancelBooking(code, user, { reason, reasonType, acceptPolicy } = 
       [newStatus, user.id, why.slice(0, 255), q ? q.refundAmount : null, q ? q.retainedAmount : 0, q ? q.policy : null, booking.id],
     );
     await conn.query("UPDATE booking_slots SET slot_status = 'CANCELLED' WHERE booking_id = ?", [booking.id]);
+    if (newStatus === 'REFUND_PENDING' && refundInfo) await refundService.saveInfo(conn, booking.id, refundInfo);
+    if (q) await mailService.enqueueForBooking(conn, booking.id, 'CANCELLED'); // đơn đã thanh toán
     await audit.log(conn, {
       actorId: user.id, venueId: booking.venueId, actionType: 'CANCEL_BOOKING', entityType: 'BOOKING', entityId: booking.id, oldValues: { paymentStatus: booking.paymentStatus },
       newValues: { paymentStatus: newStatus, ...(q && { policy: q.policy, refundAmount: q.refundAmount, retainedAmount: q.retainedAmount }) }, reason: why,
@@ -388,6 +399,7 @@ async function cancelBooking(code, user, { reason, reasonType, acceptPolicy } = 
     return { booking, newStatus };
   });
   notify([{ bookingCode: code, venueId: result.booking.venueId, date: result.booking.bookingDate, status: result.newStatus }], 'cancel');
+  mailService.flushSoon();
   return findByCode(code);
 }
 
@@ -425,7 +437,7 @@ async function courtImpact(court) {
 // BR17: đổi đơn sang sân khác cùng cơ sở, giữ nguyên giá đã chốt. Khóa UNIQUE active_slot_lock chặn đổi vào ô đã có người.
 async function moveBooking(code, { courtId }, actor) {
   const targetId = Number(courtId);
-  if (!Number.isInteger(targetId)) throw new HttpError(400, 'VALIDATION_ERROR', 'courtId là bắt buộc');
+  if (!Number.isInteger(targetId)) throw new HttpError(400, 'VALIDATION_ERROR', 'Chưa chọn sân');
   const booking = await withTransaction(async (conn) => {
     const current = await findByCode(code, conn);
     assertCanView(current, actor);
@@ -455,19 +467,26 @@ async function moveBooking(code, { courtId }, actor) {
   return findByCode(code);
 }
 
-// UC20, US-M10: Manager xác nhận đã hoàn tiền thủ công cho khách
-async function confirmRefund(code, user, { note } = {}) {
+// UC20, US-M10: Manager xác nhận đã hoàn tiền thủ công cho khách. method: cách thực tế đã trả, bỏ trống thì theo lựa chọn của khách
+async function confirmRefund(code, user, { note, method } = {}) {
+  if (method !== undefined && !refundService.METHODS.includes(method)) throw new HttpError(400, 'VALIDATION_ERROR', 'Cách hoàn tiền phải là chuyển khoản hoặc tiền mặt');
   await withTransaction(async (conn) => {
+    await conn.query('SELECT id FROM bookings WHERE booking_code = ? FOR UPDATE', [code]); // hai người cùng bấm xác nhận: người sau thấy đơn đã hoàn
     const booking = await findByCode(code, conn);
     assertCanView(booking, user);
     if (!['REFUND_PENDING', 'CONFLICT_REFUND_PENDING'].includes(booking.paymentStatus)) {
       throw new HttpError(409, 'NOT_REFUNDABLE', 'Đơn không ở trạng thái chờ hoàn tiền');
     }
-    await invoiceService.issueCredit(conn, booking, user.id, booking.refundAmount);
+    const [[asked]] = await conn.query('SELECT method FROM refund_requests WHERE booking_id = ?', [booking.id]);
+    const paid = method ?? asked?.method ?? (booking.paymentMethod === 'CASH' ? 'CASH' : 'TRANSFER');
+    await invoiceService.issueCredit(conn, booking, user.id, booking.refundAmount, paid === 'CASH' ? 'CASH' : 'VIETQR');
+    await refundService.markPaid(conn, booking.id, paid, user.id);
+    await mailService.enqueueForBooking(conn, booking.id, 'REFUNDED');
     const memo = (typeof note === 'string' && note.trim()) || 'Đã hoàn tiền';
     await conn.query("UPDATE bookings SET payment_status = 'REFUNDED', refunded_at = NOW(), refunded_by = ?, refund_note = ? WHERE id = ?", [user.id, memo.slice(0, 255), booking.id]);
-    await audit.log(conn, { actorId: user.id, venueId: booking.venueId, actionType: 'CONFIRM_REFUND', entityType: 'BOOKING', entityId: booking.id, oldValues: { paymentStatus: booking.paymentStatus }, newValues: { paymentStatus: 'REFUNDED' }, reason: memo });
+    await audit.log(conn, { actorId: user.id, venueId: booking.venueId, actionType: 'CONFIRM_REFUND', entityType: 'BOOKING', entityId: booking.id, oldValues: { paymentStatus: booking.paymentStatus }, newValues: { paymentStatus: 'REFUNDED', refundAmount: booking.refundAmount, method: paid }, reason: memo });
   });
+  mailService.flushSoon();
   return findByCode(code);
 }
 
@@ -478,7 +497,20 @@ async function listRefunds(user, venueId) {
     `${BOOKING_SELECT} WHERE b.payment_status IN ('REFUND_PENDING', 'CONFLICT_REFUND_PENDING') ${scope ? 'AND b.venue_id = ?' : ''} ORDER BY b.cancelled_at`,
     scope ? [scope] : [],
   );
-  return hydrate(rows);
+  return refundService.attach(await hydrate(rows));
+}
+
+// Các đơn đã hoàn tiền trong khoảng ngày, kèm người xử lý, để quản lý và Admin tra lại
+async function listRefundHistory(user, { venueId, from, to } = {}) {
+  const scope = user.role === 'ADMIN' ? (venueId ? Number(venueId) : null) : user.venueId;
+  const range = refundService.historyRange({ from, to });
+  const [rows] = await pool.query(
+    `${BOOKING_SELECT} WHERE b.payment_status = 'REFUNDED' AND UNIX_TIMESTAMP(b.refunded_at) BETWEEN ? AND ? ${scope ? 'AND b.venue_id = ?' : ''} ORDER BY b.refunded_at DESC LIMIT 300`,
+    [range.fromUnix, range.toUnix, ...(scope ? [scope] : [])],
+  );
+  const bookings = await refundService.attach(await hydrate(rows));
+  const sum = (m) => bookings.filter((b) => !m || b.refund?.paidMethod === m).reduce((s, b) => s + Number(b.refundAmount), 0);
+  return { from: range.from, to: range.to, bookings, totals: { all: sum(), transfer: sum('TRANSFER'), cash: sum('CASH') } };
 }
 
 // Job nền: chạy định kỳ để hết hạn giữ chỗ và đánh dấu không đến
@@ -490,6 +522,6 @@ async function runHousekeeping() {
 
 module.exports = {
   cancelQuote,
-  createBooking, cancelBooking, confirmRefund, moveBooking, courtImpact, getForUser, findByCode, listMine, listByVenueDate, listRefunds,
+  createBooking, cancelBooking, confirmRefund, moveBooking, courtImpact, getForUser, findByCode, listMine, listByVenueDate, listRefunds, listRefundHistory,
   runHousekeeping, expireHolds, signBookingCode, qrPayloadOf, assertCanView, vnTimestamp, toTime, toMinutes,
 };

@@ -39,12 +39,13 @@ async function shift(user, { date, venueId } = {}) {
   );
   const lines = [
     ...courtRows.map((r) => ({ type: 'COURT', label: `Tiền sân ${r.code} · ${r.customer}`, at: r.at, amount: r.amount, method: r.method, staff: r.staff })),
-    ...serviceRows.map((r) => ({ type: 'SERVICE', label: r.code ? `Dịch vụ kèm ${r.code}` : `Bán lẻ dịch vụ #${r.id}`, at: r.at, amount: r.amount, method: r.method, staff: r.staff })),
+    ...serviceRows.map((r) => ({ type: 'SERVICE', label: r.code ? `Dịch vụ kèm ${r.code}` : 'Bán lẻ dịch vụ', at: r.at, amount: r.amount, method: r.method, staff: r.staff })),
   ].sort((a, b) => String(a.at).localeCompare(String(b.at)));
   const sum = (f) => lines.filter(f).reduce((s, l) => s + l.amount, 0);
+  const [[venue]] = scope.venueId ? await pool.query('SELECT name FROM venues WHERE id = ?', [scope.venueId]) : [[null]];
   return {
     date: day,
-    scope: user.role === 'STAFF' ? 'Ca của tôi' : scope.venueId ? `Cơ sở #${scope.venueId}` : 'Toàn hệ thống',
+    scope: user.role === 'STAFF' ? 'Ca của tôi' : venue?.name ?? 'Toàn chuỗi',
     totals: {
       court: sum((l) => l.type === 'COURT'),
       service: sum((l) => l.type === 'SERVICE'),
@@ -66,7 +67,7 @@ async function revenue(user, { from, to, venueId } = {}) {
   const start = from || addDays(end, -6);
   assertDate(start, 'from');
   assertDate(end, 'to');
-  if (start > end) throw new HttpError(400, 'VALIDATION_ERROR', 'from phải trước to');
+  if (start > end) throw new HttpError(400, 'VALIDATION_ERROR', 'Ngày bắt đầu phải trước ngày kết thúc');
   const days = Math.round((Date.parse(end) - Date.parse(start)) / 86400e3) + 1;
   if (days > 92) throw new HttpError(400, 'VALIDATION_ERROR', 'Khoảng thời gian tối đa 92 ngày');
   const { venueId: scopeVenue } = scopeOf(user, venueId);

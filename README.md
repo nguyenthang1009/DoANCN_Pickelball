@@ -31,7 +31,7 @@ API chạy tại `http://localhost:3000/api`, Socket.io cùng cổng. Job nền 
 
 Frontend chạy ở địa chỉ khác `http://localhost:5173` thì thêm địa chỉ đó vào `CORS_ORIGINS`, nếu không trình duyệt sẽ không gọi được API kèm cookie.
 
-Thanh toán PayOS: điền đủ `PAYOS_CLIENT_ID`, `PAYOS_API_KEY`, `PAYOS_CHECKSUM_KEY` (và `PAYOS_RETURN_URL` là địa chỉ frontend) vào `.env` để gọi PayOS thật; webhook là `POST /api/payments/payos/webhook`. Thiếu khóa thì hệ thống chạy chế độ **mock**: trang thanh toán có nút "Giả lập chuyển khoản thành công", gửi webhook ký đúng chuẩn PayOS qua cùng bộ xử lý.
+Thanh toán PayOS: điền đủ `PAYOS_CLIENT_ID`, `PAYOS_API_KEY`, `PAYOS_CHECKSUM_KEY` (và `PAYOS_RETURN_URL` là địa chỉ frontend) vào `.env` để gọi PayOS thật; webhook là `POST /api/payments/payos/webhook`. Thiếu khóa thì hệ thống chạy chế độ **mock**: trang thanh toán có nút "Trình diễn: đã chuyển khoản", gửi webhook ký đúng chuẩn PayOS qua cùng bộ xử lý.
 
 ## Chạy frontend (React + Vite)
 
@@ -90,6 +90,11 @@ Các thao tác xóa, sửa của quản lý và Admin bị chặn ở backend kh
 | GET | `/legal/overview`, `/legal/notice`; POST `/legal/packs/:code/ack` | MANAGER (cơ sở mình), ADMIN |
 | PUT; POST | `/legal/choices/:key`; `/legal/packs` (`?preview=1` xem trước), `/legal/overrides`, `/legal/overrides/:code/reset` | ADMIN |
 | GET, PUT | `/payroll/settings` | MANAGER (cơ sở mình), ADMIN |
+| POST | `/auth/forgot-password`, `/auth/reset-password` | Công khai, giới hạn tần suất (chỉ tài khoản khách) |
+| GET, PUT; DELETE | `/admin/price-days`, `/admin/price-days/:date` | ADMIN |
+| PUT | `/bookings/:code/refund-info`, `/bookings/:code/refund-qr` | Chủ đơn đang chờ hoàn tiền |
+| GET | `/bookings/:code/refund-qr` | Chủ đơn; MANAGER của cơ sở, ADMIN |
+| POST; GET | `/bookings/:code/refund-fix`; `/bookings/refunds/history` | MANAGER (cơ sở mình), ADMIN |
 | GET, PATCH | `/account/profile`; PUT, DELETE `/account/avatar` | Đã đăng nhập (trang cá nhân, ảnh đại diện) |
 | GET; PUT, DELETE | `/account/favorites`, `/account/favorites/:courtId` | CUSTOMER (sân yêu thích) |
 | GET | `/reviews/highlights`, `/reviews/venues/:venueId` | Công khai |
@@ -193,6 +198,23 @@ Khóa riêng ở `backend/.vendor-keys/legal-pack.pem`, không commit; mất kh�
 
 Cơ sở dữ liệu tạo trước bản này cần chạy lại `bash scripts/init-db.sh` (thêm bảng `legal_packs`, `legal_overrides`, `legal_choices`, `legal_pack_acks`, `venue_payroll_defaults`).
 
+## Giá ngày lễ
+
+Ngày lễ tính giá cuối tuần. Danh sách ngày lễ lấy từ gói quy định pháp luật nên Tết, 30/4, 2/9 tự có, không nhập hai nơi. Admin thêm ngày sự kiện riêng hoặc cho một ngày lễ tính giá thường ở Quy tắc vận hành, mục Ngày tính giá lễ. Ngày nghỉ nội bộ của công ty không làm tăng giá sân. Đơn đã đặt giữ nguyên giá.
+
+## Thư gửi khách, quên mật khẩu, triển khai
+
+Vé kèm mã QR, báo hủy, hoàn tiền và đặt lại mật khẩu gửi qua email. Khách quên mật khẩu tự lấy lại bằng đường dẫn dùng một lần trong 30 phút; nhân sự do Admin cấp lại. Cấu hình SMTP, HTTPS và `NODE_ENV=production`: [docs/trien-khai.md](docs/trien-khai.md).
+
+## Dữ liệu trình diễn
+
+```bash
+bash scripts/init-demo.sh --csv      # tạo CSDL pickleball_booking_demo, nạp dữ liệu, xuất CSV vào backend/datasets
+npm run demo --prefix backend        # chạy website trên CSDL này
+```
+
+Dữ liệu từ 01/07/2025 tới hôm qua của hai cơ sở: hơn 7.400 đơn, 5.700 lượt bán lẻ, 13.300 hóa đơn kèm sổ kế toán, hủy và hoàn tiền. Có mùa mưa, Tết, ngày lễ, cuối tuần, cơ sở thứ hai mở sau và khách tăng dần; 12 phép đối soát đều khớp. Đây là **dữ liệu mẫu do chương trình sinh ra** (`backend/scripts/demo-data.js`, hạt giống cố định), không phải doanh thu của một cơ sở có thật; website ghi rõ điều này. Không đụng tới CSDL `pickleball_booking` đang dùng. Tài khoản thêm: `manager.td@pickleball.vn`, `staff.td@pickleball.vn`.
+
 ## Dự báo doanh thu
 
 Dành cho Admin: dự báo doanh thu từng ngày và tăng trưởng 30 ngày tới bằng Holt-Winters theo mùa vụ tuần. Chọn mô hình bằng sai số trên các ngày cuối, kèm khoảng dự báo 80% và 95%. Doanh thu đọc từ sổ cái nên khớp báo cáo tài chính. Phương pháp, công thức, tài liệu tham khảo và kết quả đối chiếu với statsmodels: [docs/du-bao-doanh-thu.md](docs/du-bao-doanh-thu.md).
@@ -210,7 +232,7 @@ Dành cho Admin: dự báo doanh thu từng ngày và tăng trưởng 30 ngày t
 
 Giá sân tính theo sân và giờ, đã gồm 4 người (đánh đôi). Mỗi đơn khai số người chơi: thêm tối đa 2 người, mỗi người thêm phụ thu 20.000đ/giờ (VD 6 người chơi 2 giờ phụ thu 80.000đ); quá 6 người không nhận. Phụ thu cộng vào tiền sân, tách dòng trên hóa đơn; lễ tân đối chiếu số người khi check-in. Thuê vợt vẫn tính riêng từng cây, nên một người đặt sân rồi thuê thêm vợt cho nhiều người vào thay nhau không làm mất doanh thu sân, và số người trên sân luôn có giới hạn. Admin chỉnh cả ba con số ở **Tham số vận hành**.
 
-## Tham số vận hành
+## Quy tắc vận hành
 
 Admin chỉnh trên giao diện (chỉ các khóa cho phép, có giới hạn hợp lệ, ghi nhật ký): đặt trước tối đa, thời lượng mỗi lượt, thời gian giữ chỗ, hạn tự hủy, nhận sân sớm, số người gồm trong giá, số người tối đa, phụ thu, vào ca sớm, ngưỡng đi trễ.
 
@@ -241,7 +263,10 @@ Hủy càng sớm hoàn càng nhiều: người hủy sớm không mất tiền,
 - Khách đọc bảng chính sách ở trang thanh toán (trước khi trả tiền) và trên vé. Lịch đặt hiện "Hủy bây giờ: hoàn ..." cho từng đơn; hộp hủy ghi rõ đã trả, được hoàn, phí hủy. Bị giữ phí thì phải bấm "Đồng ý, hủy đơn" (API trả `409 CANCEL_FEE_CONFIRM` nếu chưa xác nhận).
 - Nhân sự hủy đơn đã thanh toán phải chọn nguyên nhân: **khách yêu cầu** (áp dụng chính sách như khách tự hủy) hoặc **lỗi từ cơ sở** (hoàn 100%), kèm lý do. Một người hủy hoàn đủ vì "lỗi cơ sở" từ 3 lần trở lên là cảnh báo cho Admin (chống lách phí hủy cho người quen).
 - Kế toán: quản lý xác nhận đã chuyển tiền thì hệ thống lập hóa đơn điều chỉnh giảm **đúng số tiền hoàn**; phí hủy giữ lại vẫn là doanh thu (nằm trong hóa đơn bán ban đầu, tính vào báo cáo doanh thu tiền sân của ngày chơi). Hủy không hoàn tiền thì không lập hóa đơn điều chỉnh.
-- Admin chỉnh mọi mốc ở **Tham số vận hành**, nhóm "Hủy và hoàn tiền" (mốc hoàn một phần phải nhỏ hơn mốc hoàn đủ). Đơn đã hủy lưu lại quy tắc đã áp dụng (`cancel_policy`), số tiền hoàn và phí hủy để tra cứu.
+- **Cách nhận tiền hoàn:** khách chọn ngay khi hủy (hoặc sau ở Lịch đặt của tôi): **chuyển khoản** kèm ảnh mã QR nhận tiền, hoặc **tiền mặt** tại cơ sở. Website đọc số tài khoản trong ảnh để khách kiểm tra. Ảnh nằm ở `backend/private-uploads/` (không công khai, không commit), chỉ chủ đơn, quản lý của cơ sở và Admin xem được.
+- **Quản lý xử lý** ở mục Hoàn tiền: thấy số tiền, lý do, lời nhắn, ảnh mã QR và một mã QR có sẵn số tiền, nội dung để quét là chuyển. Ảnh không dùng được thì nhờ khách gửi lại. Xác nhận phải ghi mã giao dịch hoặc ghi chú, không sửa lại được.
+- **Lịch sử** đã hoàn (số tiền, cách trả, người xử lý, ghi chú) xem được theo khoảng ngày; Admin xem mọi cơ sở, kèm nhật ký hoạt động. Trả tiền mặt thì sổ quỹ giảm đúng số và tiền phải có khi kết ca được trừ.
+- Admin chỉnh mọi mốc ở **Quy tắc vận hành**, nhóm "Hủy và hoàn tiền" (mốc hoàn một phần phải nhỏ hơn mốc hoàn đủ). Đơn đã hủy lưu lại quy tắc đã áp dụng (`cancel_policy`), số tiền hoàn và phí hủy để tra cứu.
 
 ## Chống dữ liệu giả và gian lận tại quầy
 
@@ -343,6 +368,8 @@ DB_NAME=pickleball_booking node scripts/member-test.js http://localhost:3000/api
 DB_NAME=pickleball_booking node scripts/integrity-test.js http://localhost:3000/api
 DB_NAME=pickleball_booking node scripts/refund-test.js http://localhost:3000/api
 DB_NAME=pickleball_booking node scripts/legal-pack-test.js http://localhost:3000/api
+DB_NAME=pickleball_booking node scripts/customer-care-test.js http://localhost:3000/api
+DB_NAME=pickleball_booking node scripts/production-test.js
 ```
 
 Collection `pickleball-booking-pos` đặt sân tại quầy và check-in nên cần lễ tân, quản lý Quận 7 đang trong ca. Chạy `node scripts/setup-duty.js http://localhost:3000/api` trước khi chạy collection này.

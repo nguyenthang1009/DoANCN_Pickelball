@@ -61,7 +61,7 @@ export function DutyBar() {
   return (
     <div className="duty-bar duty-bar-off">
       <Icon name="clock" className="h-4 w-4 shrink-0" />
-      <span className="min-w-0">Bạn chưa vào ca trực. Đặt sân tại quầy, bán dịch vụ và check-in đang khóa.</span>
+      <span className="min-w-0">Bạn chưa vào ca trực. Đặt sân tại quầy, bán dịch vụ và nhận sân cho khách đang khóa.</span>
       <Link to="/cham-cong" className="duty-bar-link">Vào ca</Link>
     </div>
   );

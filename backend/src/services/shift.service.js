@@ -1,5 +1,6 @@
 const pool = require('../config/db');
 const HttpError = require('../utils/httpError');
+const fieldLabel = require('../utils/fieldLabel');
 const withTransaction = require('../utils/transaction');
 const { assertDate, toMinutes, hhmm } = require('../utils/time');
 const audit = require('./audit.service');
@@ -17,7 +18,7 @@ const nowVN = () => new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 19)
 const addMinutes = (datetime, minutes) => new Date(Date.parse(`${datetime.replace(' ', 'T')}Z`) + minutes * 60000).toISOString().slice(0, 19).replace('T', ' ');
 const minutesBetween = (a, b) => Math.round((Date.parse(`${b.replace(' ', 'T')}Z`) - Date.parse(`${a.replace(' ', 'T')}Z`)) / 60000);
 const normalizeDateTime = (value, field) => {
-  if (typeof value !== 'string' || !DATETIME_RE.test(value.trim())) throw new HttpError(400, 'VALIDATION_ERROR', `${field} phải có dạng YYYY-MM-DD HH:MM`);
+  if (typeof value !== 'string' || !DATETIME_RE.test(value.trim())) throw new HttpError(400, 'VALIDATION_ERROR', `${fieldLabel(field)} chưa đúng ngày giờ`);
   const v = value.trim();
   assertDate(v.slice(0, 10), field);
   return v.length === 16 ? `${v}:00` : v;
@@ -263,7 +264,12 @@ async function cashCollected(db, userId, from, to) {
     "SELECT COALESCE(SUM(total_service_amount), 0) AS n FROM service_orders WHERE sold_by = ? AND booking_id IS NULL AND payment_method = 'CASH' AND UNIX_TIMESTAMP(created_at) BETWEEN ? AND ?",
     [userId, vnEpoch(from), vnEpoch(to)],
   );
-  return Number(b.n) + Number(o.n);
+  // Tiền mặt đã trả lại khách trong lượt này lấy từ tiền vừa thu nên phải trừ; trả nhiều hơn thu thì phần dư lấy từ quỹ cơ sở, người trực không phải bù
+  const [[r]] = await db.query(
+    "SELECT COALESCE(SUM(COALESCE(b.refund_amount, b.total_amount)), 0) AS n FROM refund_requests r JOIN bookings b ON b.id = r.booking_id WHERE r.handled_by = ? AND r.paid_method = 'CASH' AND UNIX_TIMESTAMP(r.handled_at) BETWEEN ? AND ?",
+    [userId, vnEpoch(from), vnEpoch(to)],
+  );
+  return Math.max(0, Number(b.n) + Number(o.n) - Number(r.n));
 }
 
 // Kết ca: nhân viên tự đếm tiền mặt đang giữ (đếm mù), hệ thống so với số đã ghi nhận. Đơn ảo nhập khống sẽ làm lệch tiền
@@ -336,7 +342,7 @@ async function onDuty(user, venueId) {
 // ---------- Quản lý sửa chấm công ----------
 async function listAttendance(user, { venueId, month }) {
   const venue = scopeVenue(user, venueId);
-  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month || '')) throw new HttpError(400, 'VALIDATION_ERROR', 'month phải có dạng YYYY-MM');
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month || '')) throw new HttpError(400, 'VALIDATION_ERROR', 'Chưa chọn tháng hợp lệ');
   const [rows] = await pool.query(`${RECORD_SELECT} WHERE r.venue_id = ? AND r.clock_in >= ? AND r.clock_in < DATE_ADD(?, INTERVAL 1 MONTH) ORDER BY r.clock_in DESC`, [venue, `${month}-01`, `${month}-01`]);
   return rows.map(toRecord);
 }

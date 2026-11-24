@@ -60,7 +60,7 @@ function PackUpload({ onChanged }) {
   return (
     <Card className="p-5">
       <h2 className="font-semibold">Nhận gói quy định gửi riêng</h2>
-      <p className="mt-1 text-sm text-slate-600">Chỉ cần khi máy chủ chưa cập nhật được phần mềm. File .json có chữ ký của nhà cung cấp; sửa một số là bị từ chối.</p>
+      <p className="mt-1 text-sm text-slate-600">Chỉ cần khi chưa cập nhật được phần mềm. File do nhà cung cấp gửi; bị sửa dù một số cũng không nhận.</p>
       <label className="mt-3 inline-flex cursor-pointer items-center rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-semibold hover:bg-slate-50">Chọn file gói<input type="file" accept=".json,application/json" className="sr-only" onChange={pick} /></label>
       {preview && (
         <div className="mt-4 rounded-lg border border-slate-200 p-4 text-sm">
@@ -152,7 +152,7 @@ export default function AdvancedRules({ overview, onChanged }) {
         <Card className="min-w-0 p-0">
           <div className="overflow-x-auto">
             <table className="w-full min-w-[860px] text-sm">
-              <thead className="text-xs text-slate-600"><tr>{['Tham số', 'Đang dùng', 'Số chuẩn', 'Căn cứ', ''].map((h) => <th key={h} className="px-4 py-3 text-left font-medium">{h}</th>)}</tr></thead>
+              <thead className="text-xs text-slate-600"><tr>{['Mục', 'Đang dùng', 'Số chuẩn', 'Căn cứ', ''].map((h) => <th key={h} className="px-4 py-3 text-left font-medium">{h}</th>)}</tr></thead>
               <tbody>
                 {overview.rules.map((r) => (
                   <tr key={r.code} className="border-t border-slate-200 align-top">

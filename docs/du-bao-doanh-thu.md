@@ -64,7 +64,21 @@ Môi trường Python cho bước đối chiếu tạo một lần bằng `pytho
 
 ## 6. Dữ liệu mô phỏng
 
-Hệ thống mới chạy nên sổ cái chưa đủ lịch sử. Trang có lựa chọn "Mô phỏng để trình diễn": 26 tuần doanh thu giả lập, tăng nhẹ theo thời gian, cuối tuần đông hơn, có nhiễu, hạt giống cố định. Khi bật, trang luôn hiện thông báo đây không phải doanh thu thật. Dữ liệu mô phỏng chỉ tạo trong bộ nhớ, không ghi vào CSDL.
+**Bộ dữ liệu trình diễn (dùng khi báo cáo).** `bash scripts/init-demo.sh --csv` tạo CSDL riêng `pickleball_booking_demo` với 511 ngày lịch sử của hai cơ sở, ghi đủ đơn, hóa đơn, sổ kế toán nên dự báo đọc từ sổ như khi chạy thật. Cách sinh: xác suất có khách theo từng giờ và thứ trong tuần, nhân với mức tăng khách theo đường chữ S, mùa mưa (sân ngoài trời vắng), Tết, ngày lễ và nhiễu tự tương quan; hạt giống cố định. Hai file CSV nằm ở `backend/datasets/`: `doanh-thu-ngay.csv` (từng ngày, từng cơ sở) và `don-dat-san.csv` (từng đơn).
+
+Đây là dữ liệu do chương trình sinh ra, không phải doanh thu của một cơ sở có thật. Trang dự báo ghi rõ, và báo cáo cần nói rõ như vậy.
+
+Kết quả trên bộ dữ liệu này (28 ngày cuối làm tập kiểm tra, số thay đổi theo ngày tạo dữ liệu):
+
+| Phạm vi | Mô hình được chọn | MAPE | MASE | MASE của mốc "bằng cùng thứ tuần trước" |
+| --- | --- | --- | --- | --- |
+| Toàn chuỗi | Holt-Winters cộng tính | 20,4% | 1,26 | 1,38 |
+| Quận 7 | Holt-Winters xu hướng giảm dần | 22,0% | 1,00 | 1,21 |
+| Thủ Đức | Holt-Winters xu hướng giảm dần | 23,5% | 1,00 | 1,39 |
+
+Mô hình thắng mốc so sánh ở cả ba phạm vi. MASE của toàn chuỗi trên 1 vì 28 ngày cuối tăng nhanh hơn phần lịch sử trước đó và nhiều ngày mưa: dự báo thấp hơn thực tế trong giai đoạn tăng tốc, đúng với giới hạn của phương pháp.
+
+**Số liệu mô phỏng trong bộ nhớ.** Khi sổ chưa đủ 4 tuần, trang có nút xem thử bằng 26 tuần mô phỏng, luôn hiện thông báo, không ghi vào CSDL.
 
 ## 7. Giới hạn
 

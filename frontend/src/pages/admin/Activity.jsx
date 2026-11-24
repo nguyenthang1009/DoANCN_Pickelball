@@ -10,9 +10,9 @@ import { Tabs } from '../finance/Finance';
 
 // Tên thao tác dễ đọc và màu theo mức độ nhạy cảm
 const ACTIONS = {
-  POS_BOOKING: ['Đặt sân tại quầy', 'teal', 'booking'], SELL_SERVICE: ['Bán dịch vụ', 'teal', 'booking'], CHECK_IN: ['Check-in khách', 'teal', 'booking'],
-  CANCEL_BOOKING: ['Hủy đơn', 'red', 'booking'], CONFIRM_REFUND: ['Xác nhận hoàn tiền', 'red', 'booking'], MOVE_BOOKING: ['Đổi sân cho khách', 'amber', 'booking'],
-  PAYOS_WEBHOOK: ['PayOS báo đã thanh toán', 'slate', 'booking'],
+  POS_BOOKING: ['Đặt sân tại quầy', 'teal', 'booking'], SELL_SERVICE: ['Bán dịch vụ', 'teal', 'booking'], CHECK_IN: ['Nhận sân cho khách', 'teal', 'booking'],
+  CANCEL_BOOKING: ['Hủy đơn', 'red', 'booking'], CONFIRM_REFUND: ['Hoàn tiền cho khách', 'red', 'booking'], REFUND_FIX: ['Nhờ khách gửi lại thông tin nhận tiền', 'amber', 'booking'], MOVE_BOOKING: ['Đổi sân cho khách', 'amber', 'booking'],
+  PAYOS_WEBHOOK: ['Ngân hàng báo đã nhận tiền', 'slate', 'booking'],
   CLOCK_IN: ['Vào ca', 'green', 'shift'], CLOCK_OUT: ['Ra ca', 'green', 'shift'], AUTO_CLOCK_OUT: ['Hệ thống tự kết thúc ca', 'amber', 'shift'],
   ADD_ATTENDANCE: ['Ghi bù chấm công', 'amber', 'shift'], EDIT_ATTENDANCE: ['Sửa giờ chấm công', 'amber', 'shift'], ASSIGN_SHIFT: ['Xếp ca', 'slate', 'shift'],
   UNASSIGN_SHIFT: ['Xóa ca đã xếp', 'slate', 'shift'], SAVE_SHIFT_TEMPLATE: ['Sửa mẫu ca', 'slate', 'shift'], ADD_HOLIDAY: ['Thêm ngày lễ', 'slate', 'shift'], REMOVE_HOLIDAY: ['Bỏ ngày lễ', 'slate', 'shift'],
@@ -26,10 +26,10 @@ const ACTIONS = {
   REMOVE_SERVICE_IMAGE: ['Gỡ ảnh món', 'slate', 'catalog'], LIGHTING_MODE: ['Đổi chế độ đèn', 'slate', 'catalog'], LIGHTING_BULB: ['Gán đèn cho sân', 'slate', 'catalog'],
   SAVE_CONTRACT: ['Lập, sửa hợp đồng lương', 'amber', 'money'], CREATE_PAYROLL: ['Tạo bảng lương', 'slate', 'money'], DELETE_PAYROLL: ['Xóa bảng lương nháp', 'amber', 'money'],
   SYNC_ATTENDANCE: ['Tính lương từ chấm công', 'slate', 'money'], APPROVE_PAYROLL: ['Duyệt bảng lương', 'teal', 'money'], PAY_PAYROLL: ['Chi trả lương', 'teal', 'money'],
-  ADD_LEGAL_PARAMETER: ['Đổi tham số pháp lý', 'amber', 'money'], APPLY_LEGAL_PACK: ['Nhận gói quy định', 'teal', 'money'], LEGAL_OVERRIDE: ['Chỉnh tay số pháp lý', 'red', 'money'],
-  LEGAL_RESET: ['Về số chuẩn pháp lý', 'green', 'money'], LEGAL_CHOICE: ['Chọn lịch nghỉ lễ', 'slate', 'money'], SAVE_PAYROLL_SETUP: ['Thiết lập lương cơ sở', 'slate', 'money'], UPDATE_SITE_SETTINGS: ['Sửa thông tin website', 'slate', 'catalog'],
+  ADD_LEGAL_PARAMETER: ['Đổi mục pháp lý', 'amber', 'money'], APPLY_LEGAL_PACK: ['Nhận gói quy định', 'teal', 'money'], LEGAL_OVERRIDE: ['Chỉnh tay số pháp lý', 'red', 'money'],
+  LEGAL_RESET: ['Về số chuẩn pháp lý', 'green', 'money'], LEGAL_CHOICE: ['Chọn lịch nghỉ lễ', 'slate', 'money'], SAVE_PRICE_DAY: ['Đặt ngày tính giá lễ', 'amber', 'catalog'], REMOVE_PRICE_DAY: ['Bỏ ngày tính giá riêng', 'slate', 'catalog'], SAVE_PAYROLL_SETUP: ['Thiết lập lương cơ sở', 'slate', 'money'], UPDATE_SITE_SETTINGS: ['Sửa thông tin website', 'slate', 'catalog'],
   REPLACE_SITE_IMAGE: ['Đổi ảnh website', 'slate', 'catalog'], RESET_SITE_IMAGE: ['Khôi phục ảnh website', 'slate', 'catalog'],
-  UPDATE_CONFIG: ['Đổi tham số vận hành', 'amber', 'money'],
+  UPDATE_CONFIG: ['Đổi quy tắc vận hành', 'amber', 'money'],
   DELIVER_ONLINE_ORDER: ['Giao món khách gọi', 'teal', 'booking'], REJECT_ONLINE_ORDER: ['Từ chối món khách gọi', 'amber', 'booking'],
   REVIEW_REPLY: ['Trả lời đánh giá', 'slate', 'review'], REVIEW_REPLY_REMOVE: ['Gỡ trả lời đánh giá', 'slate', 'review'],
   REVIEW_HIDE_TEMP: ['Tạm ẩn đánh giá', 'amber', 'review'], REVIEW_HIDE: ['Ẩn đánh giá', 'red', 'review'], REVIEW_RESTORE: ['Hiện lại đánh giá', 'green', 'review'],
@@ -41,10 +41,24 @@ const SEVERITY = { high: ['red', 'Cao'], medium: ['amber', 'Trung bình'], low: 
 const FIELD = {
   bookingCode: 'Mã đơn', paymentMethod: 'Thanh toán', paymentStatus: 'Trạng thái', courtId: 'Sân', date: 'Ngày', start: 'Bắt đầu', end: 'Kết thúc', amount: 'Số tiền',
   clockIn: 'Vào ca', clockOut: 'Ra ca', lateMinutes: 'Trễ (phút)', shift: 'Ca', shiftStart: 'Giờ bắt đầu ca', userId: 'Nhân sự', isActive: 'Đang hoạt động', fullName: 'Họ tên',
-  phone: 'Điện thoại', venueId: 'Cơ sở', role: 'Vai trò', name: 'Tên', status: 'Trạng thái', reason: 'Lý do', ip: 'Địa chỉ IP', month: 'Tháng', imageUrl: 'Ảnh', unitPrice: 'Đơn giá',
+  phone: 'Điện thoại', venueId: 'Cơ sở', role: 'Vai trò', name: 'Tên', status: 'Trạng thái', reason: 'Lý do', ip: 'Địa chỉ mạng', refundAmount: 'Số tiền hoàn', retainedAmount: 'Phí hủy', method: 'Cách trả', policy: 'Mức hoàn', holidayPrice: 'Tính giá lễ', value: 'Giá trị', code: 'Mã', effectiveFrom: 'Áp dụng từ', effectiveTo: 'Đến', packCode: 'Gói', title: 'Tên', changes: 'Số thay đổi', source: 'Nguồn', standard: 'Số chuẩn', legalRef: 'Căn cứ', option: 'Phương án', dates: 'Các ngày', wageRegion: 'Vùng lương', payType: 'Cách trả lương', insured: 'Đóng bảo hiểm', weeklyRestDay: 'Ngày nghỉ tuần', standardDays: 'Ngày công chuẩn', position: 'Vị trí', baseSalary: 'Mức lương', dayType: 'Loại ngày', items: 'Món', total: 'Tổng tiền', warnings: 'Cảnh báo', quantity: 'Số lượng', category: 'Nhóm', email: 'Email', month: 'Tháng', imageUrl: 'Ảnh', unitPrice: 'Đơn giá',
 };
 const label = (a) => ACTIONS[a]?.[0] ?? a;
-const show = (v) => (v === null || v === undefined || v === '' ? '–' : typeof v === 'boolean' ? (v ? 'Có' : 'Không') : typeof v === 'object' ? JSON.stringify(v) : String(v));
+const VALUE = {
+  PENDING_PAYMENT: 'Chờ thanh toán', PAID: 'Đã thanh toán', EXPIRED: 'Hết hạn giữ chỗ', CANCELLED: 'Đã hủy', REFUND_PENDING: 'Chờ hoàn tiền', CONFLICT_REFUND_PENDING: 'Trùng lịch, chờ hoàn tiền', REFUNDED: 'Đã hoàn tiền',
+  VIETQR: 'Chuyển khoản', TRANSFER: 'Chuyển khoản', CASH: 'Tiền mặt', ADMIN: 'Admin', MANAGER: 'Quản lý', STAFF: 'Lễ tân', CUSTOMER: 'Khách hàng', ACTIVE: 'Đang hoạt động', MAINTENANCE: 'Bảo trì', INACTIVE: 'Ngừng',
+  GRACE: 'Đổi ý, hoàn đủ', FULL: 'Hủy sớm, hoàn đủ', PARTIAL: 'Hoàn một phần', LATE: 'Sát giờ, không hoàn tiền sân', VENUE: 'Lỗi cơ sở, hoàn đủ', MONTHLY: 'Theo tháng', DAILY: 'Theo ngày', HOURLY: 'Theo giờ', SHIFT: 'Theo ca',
+  WEEKDAY: 'Ngày thường', WEEKEND: 'Cuối tuần', BUNDLED: 'Theo bản cập nhật', UPLOAD: 'Admin tải lên', AUTO: 'Tự động', MANUAL: 'Thủ công', DRINK: 'Đồ uống', EQUIPMENT: 'Dụng cụ', SNACK: 'Đồ ăn',
+};
+const OBJECT = { ATTENDANCE: 'Lượt chấm công', BOOKING: 'Đơn đặt sân', COURT: 'Sân', HOLIDAY: 'Ngày lễ', LEGAL_PACK: 'Gói quy định', LEGAL_PARAMETER: 'Quy định pháp luật', PAYROLL: 'Bảng lương', REVIEW: 'Đánh giá', ROLE: 'Vai trò', SERVICE: 'Dịch vụ', SERVICE_ORDER: 'Đơn bán dịch vụ', SHIFT: 'Ca làm', SHIFT_TEMPLATE: 'Mẫu ca', SITE_MEDIA: 'Ảnh website', SITE_SETTINGS: 'Thông tin website', SYSTEM_CONFIG: 'Quy tắc vận hành', USER: 'Tài khoản', VENUE: 'Cơ sở', LIGHTING: 'Đèn sân' };
+const show = (v) => {
+  if (v === null || v === undefined || v === '') return '–';
+  if (typeof v === 'boolean') return v ? 'Có' : 'Không';
+  if (Array.isArray(v)) return v.map(show).join(', ');
+  if (typeof v === 'object') return Object.entries(v).map(([k, x]) => `${FIELD[k] ?? k}: ${show(x)}`).join('; ');
+  if (typeof v === 'number' && Math.abs(v) >= 10000) return v.toLocaleString('vi-VN');
+  return VALUE[v] ?? String(v);
+};
 const dateTime = (s) => `${s.slice(8, 10)}/${s.slice(5, 7)} ${s.slice(11, 16)}`;
 
 function Detail({ item, onClose }) {
@@ -55,7 +69,7 @@ function Detail({ item, onClose }) {
         <dt className="text-slate-600">Thời điểm</dt><dd>{item.at}</dd>
         <dt className="text-slate-600">Người thực hiện</dt><dd>{item.actor ? `${item.actor.name} (${ROLE[item.actor.role] ?? item.actor.role})` : 'Hệ thống'}</dd>
         <dt className="text-slate-600">Cơ sở</dt><dd>{item.venue?.name ?? 'Toàn chuỗi'}</dd>
-        <dt className="text-slate-600">Đối tượng</dt><dd>{item.entityLabel ?? `${item.entityType} #${item.entityId}`}</dd>
+        <dt className="text-slate-600">Đối tượng</dt><dd>{item.entityLabel ?? OBJECT[item.entityType] ?? 'Khác'}</dd>
         {item.reason && <><dt className="text-slate-600">Lý do</dt><dd className="font-medium">{item.reason}</dd></>}
       </dl>
       {keys.length > 0 && (
@@ -130,7 +144,7 @@ function Log({ filters, venues, params, setParams }) {
                       <td className="px-4 py-2">{it.actor ? <><span className="font-semibold">{it.actor.name}</span><span className="block text-xs text-slate-600">{ROLE[it.actor.role] ?? it.actor.role}</span></> : <span className="text-slate-600">Hệ thống</span>}</td>
                       <td className="px-4 py-2 text-slate-600">{it.venue?.name?.replace('Cụm sân Pickleball ', '') ?? 'Toàn chuỗi'}</td>
                       <td className="px-4 py-2"><Badge tone={ACTIONS[it.action]?.[1] ?? 'slate'}>{label(it.action)}</Badge></td>
-                      <td className="px-4 py-2">{it.entityLabel ?? <span className="text-slate-600">{it.entityType} #{it.entityId}</span>}{it.reason && <span className="block max-w-[260px] truncate text-xs text-slate-600" title={it.reason}>Lý do: {it.reason}</span>}</td>
+                      <td className="px-4 py-2">{it.entityLabel ?? <span className="text-slate-600">{OBJECT[it.entityType] ?? 'Khác'}</span>}{it.reason && <span className="block max-w-[260px] truncate text-xs text-slate-600" title={it.reason}>Lý do: {it.reason}</span>}</td>
                       <td className="px-4 py-2 text-right"><Button kind="ghost" className="px-3 py-1 text-sm" onClick={() => setViewing(it)}>Chi tiết</Button></td>
                     </tr>
                   ))}

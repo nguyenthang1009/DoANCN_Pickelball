@@ -163,7 +163,7 @@ function PeriodView({ id, onChanged }) {
           {period.status === 'DRAFT' && can('payroll.manage') && <Button kind="secondary" onClick={sync}>Tính lại từ chấm công</Button>}
           {period.status === 'DRAFT' && can('payroll.manage') && <Button kind="ghost" className="text-red-700" onClick={remove}>Xóa nháp</Button>}
           {period.status === 'DRAFT' && can('payroll.approve') && period.createdBy !== user.id && (
-            <Button onClick={() => act('approve', { title: `Duyệt lương tháng ${period.month}?`, message: 'Số liệu sẽ bị khóa và ghi vào sổ cái. Thao tác này không hoàn tác được.', details, tone: 'warning', confirmText: 'Duyệt bảng lương' }, 'Đã duyệt bảng lương')}>Duyệt bảng lương</Button>
+            <Button onClick={() => act('approve', { title: `Duyệt lương tháng ${period.month}?`, message: 'Số liệu sẽ bị khóa và ghi vào sổ kế toán. Thao tác này không hoàn tác được.', details, tone: 'warning', confirmText: 'Duyệt bảng lương' }, 'Đã duyệt bảng lương')}>Duyệt bảng lương</Button>
           )}
           {period.status === 'APPROVED' && can('payroll.approve') && (
             <Button onClick={() => act('pay', { title: 'Xác nhận đã trả lương?', message: 'Ghi nhận đã chuyển lương cho nhân viên.', details: [['Thực trả', vnd(t.net)]], tone: 'warning', confirmText: 'Đã trả lương' }, 'Đã ghi nhận trả lương')}>Xác nhận đã trả lương</Button>

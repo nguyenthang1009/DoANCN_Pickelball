@@ -3,6 +3,7 @@ import { api } from '../../lib/api';
 import { useFeedback } from '../../lib/feedback';
 import { vnd } from '../../lib/format';
 import PageHeader from '../../components/PageHeader';
+import PriceDays from '../../components/PriceDays';
 import { Alert, Button, Card, Spinner } from '../../components/ui';
 
 // Tham số vận hành: Admin chỉnh giới hạn đặt sân, số người chơi và phụ thu, ca trực. Áp dụng ngay cho đơn mới
@@ -19,12 +20,12 @@ export default function Configs() {
 
   async function save() {
     const rows = Object.entries(changes).map(([k, v]) => { const c = list.find((x) => x.key === k); return [c.label, `${c.value} → ${v} ${c.unit}`]; });
-    if (!(await confirm({ title: 'Lưu tham số vận hành?', message: 'Áp dụng ngay cho các đơn đặt mới. Đơn đã đặt giữ nguyên số tiền đã chốt.', details: rows, confirmText: 'Lưu tham số', tone: 'warning' }))) return;
+    if (!(await confirm({ title: 'Lưu quy tắc vận hành?', message: 'Áp dụng ngay cho các đơn đặt mới. Đơn đã đặt giữ nguyên số tiền đã chốt.', details: rows, confirmText: 'Lưu quy tắc', tone: 'warning' }))) return;
     setBusy(true); setError('');
     try {
       const d = await api('/admin/configs', { method: 'PUT', body: { changes: Object.fromEntries(Object.entries(changes).map(([k, v]) => [k, Number(v)])) } });
       setList(d.configs); setDraft({});
-      notify.success('Đã lưu tham số vận hành');
+      notify.success('Đã lưu quy tắc vận hành');
     } catch (e) { setError(e.message); notify.error(e.message); } finally { setBusy(false); }
   }
 
@@ -33,7 +34,7 @@ export default function Configs() {
   const v = (key) => Number(value(list.find((c) => c.key === key)));
   return (
     <div>
-      <PageHeader title="Tham số vận hành" subtitle="Giới hạn đặt sân, số người chơi, ca trực" />
+      <PageHeader title="Quy tắc vận hành" subtitle="Giới hạn đặt sân, số người chơi, ca trực" />
       <Alert>{error}</Alert>
       <div className="grid gap-6 lg:grid-cols-3">
         {groups.map((g) => (
@@ -61,6 +62,7 @@ export default function Configs() {
         <Button onClick={save} loading={busy} disabled={!Object.keys(changes).length}>Lưu {Object.keys(changes).length || ''} thay đổi</Button>
         {Object.keys(changes).length > 0 && <Button kind="ghost" onClick={() => setDraft({})}>Hoàn tác</Button>}
       </div>
+      <PriceDays />
     </div>
   );
 }

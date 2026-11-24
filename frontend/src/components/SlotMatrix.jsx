@@ -12,7 +12,7 @@ const CELL = {
   MAINTENANCE: 'slot-maintenance text-slate-600',
 };
 const STATE_NAME = {
-  FREE: 'Trống', SELECTED: 'Đang chọn', HELD: 'Đang có người giữ', BOOKED: 'Đã đặt', CHECKED_IN: 'Đã check-in',
+  FREE: 'Trống', SELECTED: 'Đang chọn', HELD: 'Đang có người giữ', BOOKED: 'Đã đặt', CHECKED_IN: 'Đã nhận sân',
   PAST: 'Quá giờ', UNPRICED: 'Chưa có giá', MAINTENANCE: 'Bảo trì',
 };
 

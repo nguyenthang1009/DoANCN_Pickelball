@@ -47,6 +47,14 @@ const authLimiter = limiter({
   message: 'Bạn thao tác quá nhiều lần, vui lòng thử lại sau 15 phút',
 });
 
+// Quên mật khẩu: không cho gửi dồn thư vào hộp thư của một người
+const resetLimiter = limiter({
+  windowMs: WINDOW_15_MIN,
+  limit: limits.reset,
+  message: 'Bạn đã yêu cầu nhiều lần, vui lòng thử lại sau 15 phút',
+  keyGenerator: (req) => String(req.body?.email ?? '').trim().toLowerCase().slice(0, 150),
+});
+
 // Chống CSRF lớp thứ hai (lớp đầu là cookie SameSite): request ghi dữ liệu kèm cookie phiên phải đến từ nguồn được phép
 function verifyOrigin(req, res, next) {
   if (['GET', 'HEAD', 'OPTIONS'].includes(req.method)) return next();
@@ -58,4 +66,4 @@ function verifyOrigin(req, res, next) {
   return next();
 }
 
-module.exports = { apiLimiter, deviceLimiter, loginLimiter, authLimiter, verifyOrigin };
+module.exports = { apiLimiter, deviceLimiter, loginLimiter, authLimiter, resetLimiter, verifyOrigin };

@@ -127,7 +127,7 @@ function CustomerShell({ fullBleed = false }) {
 const MENU = [
   ['Quầy lễ tân', [
     { to: '/pos', label: 'Đặt tại quầy', icon: 'pos', any: ['pos.create'] },
-    { to: '/check-in', label: 'Check-in QR', icon: 'qr', any: ['checkin.perform'] },
+    { to: '/check-in', label: 'Nhận sân', icon: 'qr', any: ['checkin.perform'] },
     { to: '/ban-dich-vu', label: 'Bán dịch vụ', icon: 'cart', any: ['pos.sell'] },
     { to: '/don-goi-mon', label: 'Đơn gọi món', icon: 'bell', any: ['pos.sell'] },
     { to: '/don-hom-nay', label: 'Đơn trong ngày', icon: 'list', any: ['booking.view_venue'] },
@@ -156,7 +156,7 @@ const MENU = [
     { to: '/quan-tri/tai-khoan', label: 'Tài khoản', icon: 'users', any: ['user.view'] },
     { to: '/quan-tri/phan-quyen', label: 'Phân quyền', icon: 'shield', any: ['role.manage'] },
     { to: '/quan-tri/noi-dung', label: 'Ảnh & nội dung', icon: 'image', any: ['site.manage'] },
-    { to: '/quan-tri/van-hanh', label: 'Tham số vận hành', icon: 'sliders', any: ['config.manage'] },
+    { to: '/quan-tri/van-hanh', label: 'Quy tắc vận hành', icon: 'sliders', any: ['config.manage'] },
     { to: '/quan-tri/nhat-ky', label: 'Nhật ký hoạt động', icon: 'history', any: ['audit.view'] },
   ]],
 ];
@@ -216,7 +216,7 @@ function StaffShell() {
             <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-lime-300 text-sm font-black text-slate-900">{initials}</span>
             <div className="min-w-0">
               <p className="truncate text-sm font-semibold text-white">{user.fullName}</p>
-              <p className="truncate text-xs text-slate-400">{user.roleName}{user.venueId ? ` · Cơ sở #${user.venueId}` : ' · Toàn chuỗi'}</p>
+              <p className="truncate text-xs text-slate-400">{user.roleName} · {user.venueName ? user.venueName.replace('Cụm sân Pickleball ', '') : 'Toàn chuỗi'}</p>
             </div>
           </div>
           <div className="mt-3 flex gap-2 text-sm">
@@ -259,7 +259,7 @@ function Forbidden({ home, admin }) {
         <h1 className="mt-4 text-2xl font-black italic">Không có quyền truy cập</h1>
         <p className="mt-2 text-slate-600">
           {admin
-            ? 'Tài khoản quản trị chỉ giám sát, không đặt sân, bán hàng hay check-in để không làm sai doanh thu. Các việc này do nhân sự cơ sở làm trong ca trực.'
+            ? 'Tài khoản quản trị chỉ giám sát, không đặt sân, bán hàng hay nhận sân cho khách để không làm sai doanh thu. Các việc này do nhân sự cơ sở làm trong ca trực.'
             : 'Vai trò của bạn chưa được cấp chức năng này. Nếu cần dùng, liên hệ Admin để được cấp quyền.'}
         </p>
         <Link to={home} className="mt-5 inline-flex rounded-lg bg-teal-700 px-5 py-2.5 font-semibold text-white hover:bg-teal-800">Về trang chính</Link>

@@ -271,8 +271,9 @@ CREATE TABLE service_order_items (
 -- 10. BẢNG NGÀY LỄ (HOLIDAYS) - Giải quyết G8, US-A08, BR05
 -- ----------------------------------------------------------------------------
 CREATE TABLE holidays (
-    holiday_date DATE PRIMARY KEY,
+    holiday_date DATE PRIMARY KEY,                -- Ngày tính giá riêng; ngày lễ luật định nằm ở public_holidays
     name VARCHAR(150) NOT NULL,
+    is_holiday BOOLEAN NOT NULL DEFAULT TRUE,     -- FALSE: ngày lễ nhưng vẫn tính giá thường
     created_by INT UNSIGNED NULL,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT fk_holidays_creator FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL
@@ -856,6 +857,43 @@ CREATE TABLE legal_choices (
     updated_by INT UNSIGNED NULL,
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     CONSTRAINT fk_choice_updater FOREIGN KEY (updated_by) REFERENCES users(id) ON DELETE SET NULL
+) ENGINE=InnoDB;
+
+-- Cách khách nhận lại tiền của đơn chờ hoàn: chuyển khoản (kèm ảnh mã QR nhận tiền) hoặc tiền mặt tại cơ sở
+CREATE TABLE refund_requests (
+    booking_id INT UNSIGNED PRIMARY KEY,
+    method ENUM('TRANSFER', 'CASH') NULL,         -- Khách chọn
+    account_name VARCHAR(100) NULL,
+    account_no VARCHAR(25) NULL,                  -- Đọc từ mã QR hoặc khách nhập
+    bank_bin CHAR(6) NULL,
+    qr_file VARCHAR(60) NULL,                     -- Tên file trong private-uploads/refund-qr, không công khai
+    note VARCHAR(200) NULL,                       -- Lời nhắn của khách
+    fix_reason VARCHAR(200) NULL,                 -- Quản lý yêu cầu gửi lại
+    paid_method ENUM('TRANSFER', 'CASH') NULL,    -- Cách thực tế đã trả
+    handled_by INT UNSIGNED NULL,
+    handled_at TIMESTAMP NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    CONSTRAINT fk_refund_booking FOREIGN KEY (booking_id) REFERENCES bookings(id) ON DELETE CASCADE,
+    CONSTRAINT fk_refund_handler FOREIGN KEY (handled_by) REFERENCES users(id) ON DELETE SET NULL,
+    INDEX idx_refund_handler (handled_by, handled_at)
+) ENGINE=InnoDB;
+
+-- Hàng đợi thư gửi khách: ghi cùng transaction với nghiệp vụ, gửi lỗi thì tự thử lại
+CREATE TABLE email_outbox (
+    id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    to_email VARCHAR(150) NOT NULL,
+    template ENUM('TICKET', 'CANCELLED', 'REFUND_FIX', 'REFUNDED') NOT NULL,
+    booking_id INT UNSIGNED NOT NULL,
+    status ENUM('PENDING', 'SENDING', 'SENT', 'SKIPPED', 'FAILED') NOT NULL DEFAULT 'PENDING', -- SKIPPED: đơn đã đổi trạng thái, thư không còn đúng
+    attempts TINYINT UNSIGNED NOT NULL DEFAULT 0,
+    last_error VARCHAR(255) NULL,
+    next_try_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    sent_at TIMESTAMP NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    CONSTRAINT fk_outbox_booking FOREIGN KEY (booking_id) REFERENCES bookings(id) ON DELETE CASCADE,
+    INDEX idx_outbox_due (status, next_try_at)
 ) ENGINE=InnoDB;
 
 -- Câu trả lời khi thiết lập lương của từng cơ sở: điền sẵn vào hợp đồng mới

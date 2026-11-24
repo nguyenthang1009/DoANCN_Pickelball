@@ -1,3 +1,4 @@
+const crypto = require('crypto');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const pool = require('../config/db');
@@ -6,6 +7,7 @@ const HttpError = require('../utils/httpError');
 const { isEmail, isPhone, assertPassword, assertRequired } = require('../utils/validators');
 const { findById, rethrowDuplicate, logAudit, INTERNAL_ROLES } = require('./user.service');
 const sessionService = require('./session.service');
+const mailService = require('./mail.service');
 
 function signToken(user) {
   return jwt.sign(
@@ -78,7 +80,43 @@ async function changePassword(userId, { currentPassword, newPassword }) {
   );
   await sessionService.revokeAllForUser(userId); // đăng xuất các thiết bị khác
   const user = await findById(userId);
+  if (mailService.deliverable(user.email)) mailService.sendPasswordChanged({ full_name: user.fullName, email: user.email }).catch((err) => console.error('Gửi thư lỗi:', err.message));
   return { token: signToken(user), user };
 }
 
-module.exports = { register, login, changePassword, signToken };
+const RESET_MINUTES = 30;
+const tokenHash = (token) => crypto.createHash('sha256').update(token).digest('hex');
+
+// US-C03: khách quên mật khẩu. Trả lời giống nhau dù email có tài khoản hay không, và không chờ gửi thư,
+// để người ngoài không dò được email nào đã đăng ký. CSDL chỉ giữ mã băm của đường dẫn.
+async function requestReset(email) {
+  if (!isEmail(email)) throw new HttpError(400, 'VALIDATION_ERROR', 'Email không hợp lệ');
+  const work = async () => {
+    const [[user]] = await pool.query('SELECT id, full_name, email, role, is_active FROM users WHERE email = ?', [email.trim().toLowerCase()]);
+    if (!user || !user.is_active) return;
+    if (user.role !== 'CUSTOMER') { await mailService.sendStaffReset(user); return; } // nhân sự do Admin cấp lại, có ghi nhật ký
+    const token = crypto.randomBytes(32).toString('base64url');
+    await pool.query('UPDATE users SET password_reset_token = ?, password_reset_expires = NOW() + INTERVAL ? MINUTE WHERE id = ?', [tokenHash(token), RESET_MINUTES, user.id]);
+    await mailService.sendReset(user, token);
+  };
+  work().catch((err) => console.error('Gửi thư đặt lại mật khẩu lỗi:', err.message));
+  return { sent: true, message: `Nếu email này có tài khoản, đường dẫn đặt lại mật khẩu đã được gửi, dùng được trong ${RESET_MINUTES} phút.` };
+}
+
+// Đặt mật khẩu mới bằng đường dẫn trong thư: dùng một lần, hết hạn là bỏ, đăng xuất mọi thiết bị
+async function resetWithToken({ token, newPassword }) {
+  assertPassword(newPassword, 'newPassword');
+  const invalid = () => new HttpError(400, 'RESET_LINK_INVALID', 'Đường dẫn không đúng hoặc đã hết hạn. Hãy yêu cầu gửi lại');
+  if (typeof token !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(token)) throw invalid();
+  const [[user]] = await pool.query("SELECT id, full_name, email FROM users WHERE password_reset_token = ? AND password_reset_expires > NOW() AND is_active = TRUE AND role = 'CUSTOMER'", [tokenHash(token)]);
+  if (!user) throw invalid();
+  const hash = await bcrypt.hash(newPassword, bcryptRounds);
+  // Điều kiện nằm trong câu UPDATE: hai yêu cầu cùng dùng một đường dẫn thì chỉ một yêu cầu thành công
+  const [res] = await pool.query('UPDATE users SET password_hash = ?, must_change_password = FALSE, password_reset_token = NULL, password_reset_expires = NULL WHERE id = ? AND password_reset_token = ? AND password_reset_expires > NOW()', [hash, user.id, tokenHash(token)]);
+  if (!res.affectedRows) throw invalid();
+  await sessionService.revokeAllForUser(user.id);
+  mailService.sendPasswordChanged(user).catch((err) => console.error('Gửi thư lỗi:', err.message));
+  return { reset: true };
+}
+
+module.exports = { register, login, changePassword, requestReset, resetWithToken, signToken };

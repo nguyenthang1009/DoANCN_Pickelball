@@ -21,7 +21,7 @@ async function createOrder(conn, { venueId, bookingId = null, soldBy, paymentMet
   const byId = new Map(services.map((s) => [s.id, s]));
   for (const id of merged.keys()) {
     const s = byId.get(id);
-    if (!s || s.venue_id !== venueId) throw new HttpError(400, 'VALIDATION_ERROR', `Dịch vụ #${id} không thuộc cơ sở này`);
+    if (!s || s.venue_id !== venueId) throw new HttpError(400, 'VALIDATION_ERROR', 'Món đã chọn không thuộc cơ sở này');
     if (!s.is_active) throw new HttpError(409, 'SERVICE_INACTIVE', `${s.name} đã ngừng bán`);
   }
   const lines = [...merged].map(([id, qty]) => ({ serviceId: id, name: byId.get(id).name, quantity: qty, unitPrice: byId.get(id).unit_price, lineTotal: qty * byId.get(id).unit_price }));

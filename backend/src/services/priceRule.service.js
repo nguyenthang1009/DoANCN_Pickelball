@@ -4,6 +4,7 @@ const withTransaction = require('../utils/transaction');
 const { toMinutes, toTime, hhmm, assertHalfHour, assertDate, isWeekend, nowInVietnam } = require('../utils/time');
 const { assertRequired } = require('../utils/validators');
 const configService = require('./config.service');
+const priceDays = require('./priceDay.service');
 const audit = require('./audit.service');
 
 const DAY_TYPES = ['WEEKDAY', 'WEEKEND'];
@@ -97,8 +98,7 @@ async function replaceForCourt(court, venue, input, actor) {
 
 // BR05: Thứ Bảy, Chủ Nhật và ngày lễ tính giá cuối tuần
 async function resolveDayType(date, db = pool) {
-  const [holidays] = await db.query('SELECT name FROM holidays WHERE holiday_date = ?', [date]);
-  const holiday = holidays[0] ? holidays[0].name : null;
+  const holiday = await priceDays.holidayOn(date, db);
   return { dayType: holiday || isWeekend(date) ? 'WEEKEND' : 'WEEKDAY', holiday };
 }
 
@@ -110,7 +110,7 @@ async function quote(court, venue, { date, start, end }) {
   const e = toMinutes(end, 'end');
   assertHalfHour(s, 'start');
   assertHalfHour(e, 'end');
-  if (e <= s) throw new HttpError(400, 'VALIDATION_ERROR', 'end phải sau start');
+  if (e <= s) throw new HttpError(400, 'VALIDATION_ERROR', 'Giờ kết thúc phải sau giờ bắt đầu');
 
   if (!venue.isActive || court.status !== 'ACTIVE') {
     throw new HttpError(409, 'COURT_UNAVAILABLE', `${court.name} hiện không nhận đặt sân`);

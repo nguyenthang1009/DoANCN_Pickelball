@@ -127,13 +127,14 @@ async function issueForServiceOrder(conn, order, actorId, buyer = null) {
 // Hoàn tiền: phát hành hóa đơn điều chỉnh giảm toàn bộ, giữ đúng thuế suất của hóa đơn gốc
 // amount: số tiền hoàn theo chính sách hủy (bỏ trống = hoàn đủ). Hoàn một phần thì dịch vụ hoàn đủ, tiền sân hoàn phần còn lại;
 // phần giữ lại (phí hủy) vẫn nằm trong hóa đơn bán ban đầu nên vẫn là doanh thu
-async function issueCredit(conn, booking, actorId, amount = null) {
+// payBy: trả khách bằng tiền mặt (CASH) hoặc chuyển khoản (VIETQR); bỏ trống thì theo cách khách đã trả
+async function issueCredit(conn, booking, actorId, amount = null, payBy = null) {
   const [sale] = await conn.query("SELECT * FROM invoices WHERE booking_id = ? AND invoice_type = 'SALE'", [booking.id]);
   if (!sale[0]) {
     // Tiền về trễ khi ô đã có người: chưa từng bán nên chỉ trả lại khoản đang giữ hộ khách
     await ledger.post(conn, {
       date: nowInVietnam().date, venueId: booking.venueId, sourceType: 'HELD_REFUND', sourceId: booking.id, memo: `Trả lại tiền khách ${booking.bookingCode}`, actorId,
-      lines: [[HELD_PAYABLE, booking.totalAmount, 0], ['1121', 0, booking.totalAmount]],
+      lines: [[HELD_PAYABLE, booking.totalAmount, 0], [CASH_ACCOUNT[payBy ?? 'VIETQR'], 0, booking.totalAmount]],
     });
     return null;
   }
@@ -156,12 +157,12 @@ async function issueCredit(conn, booking, actorId, amount = null) {
     ];
     return insertInvoice(conn, {
       type: 'CREDIT', originalId: original.id, venueId: original.venue_id, bookingId: booking.id, customerId: original.customer_id, buyerName: original.buyer_name,
-      buyerPhone: original.buyer_phone, paymentMethod: original.payment_method, rateBp: original.vat_rate_bp,
+      buyerPhone: original.buyer_phone, paymentMethod: payBy ?? original.payment_method, rateBp: original.vat_rate_bp,
     }, partial, actorId);
   }
   return insertInvoice(conn, {
     type: 'CREDIT', originalId: original.id, venueId: original.venue_id, bookingId: booking.id, customerId: original.customer_id, buyerName: original.buyer_name,
-    buyerPhone: original.buyer_phone, paymentMethod: original.payment_method, rateBp: original.vat_rate_bp,
+    buyerPhone: original.buyer_phone, paymentMethod: payBy ?? original.payment_method, rateBp: original.vat_rate_bp,
   }, lines.map((l) => ({ description: `Hoàn: ${l.description}`, quantity: l.quantity, unit: l.unit, gross: l.gross_amount, net: l.net_amount, vat: l.vat_amount, account: l.revenue_account })), actorId);
 }
 

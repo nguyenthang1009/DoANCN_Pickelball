@@ -75,11 +75,11 @@ export default function Payment() {
               {payment ? <QRCodeSVG value={payment.qrCode} size={240} marginSize={2} aria-label="Mã VietQR" /> : <Spinner label="Đang tạo mã VietQR…" />}
               <p className="text-[32px] font-bold">{vnd(booking.totalAmount)}</p>
               <p className="text-sm text-slate-600">Mở app ngân hàng, chọn Quét QR. Số tiền và nội dung chuyển khoản <b>{payment?.description}</b> đã điền sẵn.</p>
-              {payment?.checkoutUrl && <a href={payment.checkoutUrl} className="text-sm font-semibold text-teal-700" target="_blank" rel="noreferrer">Mở trang thanh toán PayOS</a>}
+              {payment?.checkoutUrl && <a href={payment.checkoutUrl} className="text-sm font-semibold text-teal-700" target="_blank" rel="noreferrer">Mở trang thanh toán</a>}
               {payment?.mode === 'mock' && (
                 <div className="w-full rounded-lg bg-slate-50 p-3 text-left text-xs text-slate-600">
-                  Đang chạy chế độ thử (chưa cấu hình khóa PayOS). Nút dưới gửi một webhook ký đúng chuẩn PayOS như khi ngân hàng báo đã nhận tiền.
-                  <Button kind="secondary" className="mt-2 w-full" loading={busy === 'pay'} onClick={simulate}>Giả lập chuyển khoản thành công</Button>
+                  Website đang ở chế độ trình diễn, không trừ tiền thật. Bấm nút dưới để thay cho bước chuyển khoản.
+                  <Button kind="secondary" className="mt-2 w-full" loading={busy === 'pay'} onClick={simulate}>Trình diễn: đã chuyển khoản</Button>
                 </div>
               )}
             </>
@@ -89,7 +89,7 @@ export default function Payment() {
         </Card>
         <Card>
           <BookingSummary booking={booking} />
-          <p className="mt-4 rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-600">Trang tự chuyển sang vé điện tử ngay khi PayOS báo đã nhận tiền. Không cần tải lại trang.</p>
+          <p className="mt-4 rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-600">Trang tự chuyển sang vé điện tử ngay khi ngân hàng báo đã nhận tiền. Không cần tải lại trang.</p>
           {/* Khách đọc chính sách hủy trước khi trả tiền */}
           <div className="mt-4"><CancelPolicy items={booking.cancelPolicySummary} /></div>
           {pending && <Button kind="ghost" className="mt-4 w-full" loading={busy === 'cancel'} onClick={cancel}>Hủy giữ chỗ</Button>}

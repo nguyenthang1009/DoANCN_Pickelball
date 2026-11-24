@@ -21,6 +21,11 @@ router.post('/users/:id/reset-password', can('user.manage'), users.resetPassword
 const configs = require('../services/config.service');
 router.get('/configs', can('config.manage'), async (req, res) => res.json({ configs: await configs.list() }));
 router.put('/configs', can('config.manage'), async (req, res) => res.json({ configs: await configs.update(req.body?.changes, req.user) }));
+// Ngày tính giá lễ: ngày lễ luật định lấy từ gói quy định, Admin thêm ngày riêng
+const priceDays = require('../services/priceDay.service');
+router.get('/price-days', can('config.manage'), async (req, res) => res.json({ days: await priceDays.upcoming() }));
+router.put('/price-days', can('config.manage'), async (req, res) => res.json({ days: await priceDays.save(req.body || {}, req.user) }));
+router.delete('/price-days/:date', can('config.manage'), async (req, res) => res.json({ days: await priceDays.remove(req.params.date, req.user) }));
 router.get('/activity', can('audit.view'), async (req, res) => res.json(await activity.list(req.query)));
 router.get('/activity/filters', can('audit.view'), async (req, res) => res.json(await activity.filters()));
 router.get('/activity/alerts', can('audit.view'), async (req, res) => res.json(await activity.alerts(req.query)));

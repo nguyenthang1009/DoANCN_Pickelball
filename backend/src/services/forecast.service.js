@@ -49,7 +49,8 @@ async function forecast(user, { venueId, horizon, demo } = {}) {
   const scope = user.role === 'ADMIN' && venueId ? Number(venueId) : null;
   const isDemo = demo === '1' || demo === true;
   const series = isDemo ? demoSeries() : await dailyRevenue(scope);
-  const base = { source: isDemo ? 'DEMO' : 'LEDGER', venueId: scope, horizon: h, days: series.length };
+  const [[sample]] = await pool.query("SELECT setting_value FROM site_settings WHERE setting_key = 'sample_data'");
+  const base = { source: isDemo ? 'DEMO' : 'LEDGER', venueId: scope, horizon: h, days: series.length, sampleData: !isDemo && sample?.setting_value ? sample.setting_value : null };
   const result = forecastSeries(series.map((d) => d.value), h);
   if (!result.ok) return { ...base, ok: false, reason: result.reason, history: series };
 
@@ -65,7 +66,7 @@ async function forecast(user, { venueId, horizon, demo } = {}) {
     ok: true,
     model: { key: result.chosen, label: result.chosenLabel, params: result.params, sigma: round(result.sigma) },
     evaluation: Object.fromEntries(Object.entries(result.evaluation).map(([k, v]) => [k, { label: v.label, mae: round(v.mae), rmse: round(v.rmse), mape: v.mape === null ? null : Math.round(v.mape * 100) / 100, mase: v.mase === null ? null : Math.round(v.mase * 1000) / 1000 }])),
-    history: series.slice(-120),
+    history: series.slice(-180),
     test: series.slice(testStart).map((d, i) => ({ date: d.date, actual: d.value, forecast: round(chosenTest[i]) })),
     forecast: result.forecast.map((p, i) => ({ date: addDays(last, i + 1), value: round(p.value), lo80: round(p.lo80), hi80: round(p.hi80), lo95: round(p.lo95), hi95: round(p.hi95) })),
     weekly: result.weekly.map((w) => ({ weekday: (firstWeekday + w.offset) % M, label: WEEKDAYS[(firstWeekday + w.offset) % M], effect: round(w.effect) })).sort((a, b) => ((a.weekday + 6) % 7) - ((b.weekday + 6) % 7)),

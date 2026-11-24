@@ -213,7 +213,7 @@ async function createPeriod({ venueId, month, standardDays = 26 }, actor) {
   const venue = actor.role === 'ADMIN' ? Number(venueId) : actor.venueId;
   if (!venue) throw new HttpError(400, 'VALIDATION_ERROR', 'Cần chọn cơ sở');
   assertVenue(actor, venue);
-  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month || '')) throw new HttpError(400, 'VALIDATION_ERROR', 'month phải có dạng YYYY-MM');
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month || '')) throw new HttpError(400, 'VALIDATION_ERROR', 'Chưa chọn tháng hợp lệ');
   if (!Number.isInteger(standardDays) || standardDays < 20 || standardDays > 27) throw new HttpError(400, 'VALIDATION_ERROR', 'Ngày công chuẩn phải từ 20 đến 27');
   const end = monthEnd(month);
   return withTransaction(async (conn) => {

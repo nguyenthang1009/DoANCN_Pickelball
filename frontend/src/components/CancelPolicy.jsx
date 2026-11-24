@@ -15,7 +15,7 @@ export default function CancelPolicy({ items, compact = false }) {
           </li>
         ))}
       </ul>
-      <p className="border-t border-slate-200 px-3 py-2 text-xs text-slate-500">Tiền dịch vụ chưa dùng luôn được hoàn đủ. Tiền hoàn làm tròn xuống tới nghìn đồng, cơ sở chuyển lại trong ngày làm việc.</p>
+      <p className="border-t border-slate-200 px-3 py-2 text-xs text-slate-500">Tiền dịch vụ chưa dùng luôn được hoàn đủ. Tiền hoàn làm tròn xuống tới nghìn đồng. Khi được hoàn, bạn chọn nhận chuyển khoản (gửi kèm mã QR nhận tiền) hoặc tiền mặt tại cơ sở.</p>
     </details>
   );
 }

@@ -1542,7 +1542,7 @@
               "script": {
                 "exec": [
                   "pm.test('200', () => pm.response.to.have.status(200));",
-                  "pm.test('Cơ sở #1', () => pm.expect(pm.response.json().scope).to.eql('Cơ sở #1'));"
+                  "pm.test('Ghi tên cơ sở', () => pm.expect(pm.response.json().scope).to.eql('Cụm sân Pickleball Quận 7'));"
                 ]
               }
             }

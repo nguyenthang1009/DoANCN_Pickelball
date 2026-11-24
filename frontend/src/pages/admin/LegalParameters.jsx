@@ -14,12 +14,12 @@ const PAY_UNIT = { MONTHLY: 'tháng', DAILY: 'ngày', HOURLY: 'giờ', SHIFT: 'c
 // Gói đang áp dụng và kết quả tự soát chữ ký
 function StatusCard({ data }) {
   const [current, ...older] = data.packs;
-  if (!current) return <Alert>Chưa nhận được gói quy định nào. Hãy khởi động lại máy chủ; nếu vẫn báo, liên hệ nhà cung cấp phần mềm.</Alert>;
+  if (!current) return <Alert>Chưa nhận được gói quy định nào. Hãy liên hệ nhà cung cấp phần mềm.</Alert>;
   return (
     <Card className="p-5">
       <div className="flex flex-wrap items-center gap-2">
         <h2 className="text-lg font-semibold">{current.title}</h2>
-        {data.check.ok ? <Badge tone="green">Đã xác minh chữ ký</Badge> : <Badge tone="red">Số liệu không khớp gói</Badge>}
+        {data.check.ok ? <Badge tone="green">Đã xác minh nguồn gốc</Badge> : <Badge tone="red">Số liệu không khớp gói</Badge>}
       </div>
       <p className="mt-1 text-sm text-slate-600">{current.summary}</p>
       <p className="mt-2 text-xs text-slate-600">
@@ -28,7 +28,7 @@ function StatusCard({ data }) {
       </p>
       {!data.check.ok && (
         <div className="mt-3"><Alert>
-          <p className="font-semibold">Có số liệu bị sửa thẳng trong cơ sở dữ liệu, không qua phần mềm:</p>
+          <p className="font-semibold">Có số liệu bị sửa bên ngoài phần mềm:</p>
           <ul className="list-disc pl-5">{data.check.problems.slice(0, 5).map((p) => <li key={p}>{p}</li>)}</ul>
         </Alert></div>
       )}

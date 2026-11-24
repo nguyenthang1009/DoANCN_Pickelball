@@ -34,15 +34,15 @@ export default function Ticket() {
         </div>
         <div className="flex w-full items-center justify-between rounded-lg bg-teal-50 px-4 py-3">
           <div><p className="text-xs text-slate-600">{fullDate(booking.bookingDate).split(',')[0]}</p><p className="font-semibold">{fullDate(booking.bookingDate).split(', ')[1]}</p></div>
-          <div className="text-right"><p className="text-xs text-slate-600">{booking.slots.length} ô · {booking.slots.length * 30} phút</p><p className="font-semibold">{booking.startTime} – {booking.endTime}</p></div>
+          <div className="text-right"><p className="text-xs text-slate-600">{booking.slots.length * 30} phút</p><p className="font-semibold">{booking.startTime} – {booking.endTime}</p></div>
         </div>
-        {booking.qrPayload ? <QRCodeSVG value={booking.qrPayload} size={200} aria-label="Mã QR check-in" /> : <Alert kind="warning">Vé chưa có hiệu lực ({booking.paymentStatus}).</Alert>}
+        {booking.qrPayload ? <QRCodeSVG value={booking.qrPayload} size={200} aria-label="Mã QR nhận sân" /> : <Alert kind="warning">Vé này không dùng để nhận sân được. Xem trạng thái đơn ở Lịch đặt của tôi.</Alert>}
         <p className="font-semibold">{booking.bookingCode}</p>
         <div className="flex w-full flex-col gap-2 border-t border-dashed border-slate-200 pt-3 text-sm">
           <div className="flex justify-between"><span className="text-slate-600">Khách hàng</span><span>{booking.customerName}</span></div>
           <div className="flex justify-between"><span className="text-slate-600">Số người chơi</span><span>{booking.playerCount} người{booking.extraPlayerAmount > 0 ? ` · phụ thu ${vnd(booking.extraPlayerAmount)}` : ''}</span></div>
           <div className="flex justify-between"><span className="text-slate-600">Đã thanh toán</span><span>{vnd(booking.totalAmount)} · {booking.paymentMethod === 'CASH' ? 'Tiền mặt' : 'VietQR'}</span></div>
-          <div className="flex items-center justify-between"><span className="text-slate-600">Check-in</span><CheckinBadge status={booking.checkinStatus} /></div>
+          <div className="flex items-center justify-between"><span className="text-slate-600">Nhận sân</span><CheckinBadge status={booking.checkinStatus} /></div>
         </div>
       </Card>
       {booking.checkinStatus === 'CHECKED_IN' && <OrderPanel booking={booking} />}

@@ -49,6 +49,7 @@ export default function Login() {
         <Input label="Email hoặc số điện thoại" name="identifier" autoComplete="username" required value={form.identifier} onChange={(e) => setForm({ ...form, identifier: e.target.value })} />
         <Input label="Mật khẩu" name="password" type="password" autoComplete="current-password" required value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} />
         <Button type="submit" loading={loading} className="w-full">Đăng nhập</Button>
+        <Link to="/quen-mat-khau" className="text-center text-sm font-semibold text-teal-700">Quên mật khẩu?</Link>
         <p className="text-center text-sm text-slate-600">Chưa có tài khoản? <Link to="/dang-ky" className="font-semibold text-teal-700">Đăng ký</Link></p>
         <p className="rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-600">Nhân viên và quản lý đăng nhập lần đầu bằng mật khẩu được cấp sẽ phải đổi mật khẩu mới.</p>
         <Link to="/dat-san" className="text-center text-sm text-slate-600 hover:text-slate-900">← Xem lịch sân không cần đăng nhập</Link>

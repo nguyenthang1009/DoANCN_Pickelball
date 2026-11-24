@@ -60,7 +60,7 @@ export default function DayBookings() {
       <Card className="overflow-x-auto p-0">
         {!list ? <Spinner /> : (
           <table className="w-full text-left text-sm">
-            <thead className="text-xs text-slate-600"><tr>{['Mã đơn', 'Khách', 'Sân · giờ', 'Nguồn', 'Tổng', 'Thanh toán', 'Check-in', ''].map((h) => <th key={h} className="px-4 py-3 font-medium">{h}</th>)}</tr></thead>
+            <thead className="text-xs text-slate-600"><tr>{['Mã đơn', 'Khách', 'Sân · giờ', 'Nguồn', 'Tổng', 'Thanh toán', 'Nhận sân', ''].map((h) => <th key={h} className="px-4 py-3 font-medium">{h}</th>)}</tr></thead>
             <tbody>
               {list.length === 0 && <tr><td colSpan={8} className="px-4 py-6 text-center text-slate-600">Chưa có đơn nào.</td></tr>}
               {list.map((b) => (
@@ -68,9 +68,9 @@ export default function DayBookings() {
                   <td className="px-4 py-3 font-medium">{b.bookingCode}</td>
                   <td className="px-4 py-3">{b.customerName}<div className="text-xs text-slate-600">{b.customerPhone}</div></td>
                   <td className="px-4 py-3">{b.courtName?.replace(/\s*\(.*\)/, '')} · {b.startTime}–{b.endTime}</td>
-                  <td className="px-4 py-3">{b.source === 'POS' ? 'Tại quầy' : 'Online'}</td>
+                  <td className="px-4 py-3">{b.source === 'POS' ? 'Tại quầy' : 'Trên web'}</td>
                   <td className="px-4 py-3">{vnd(b.totalAmount)}</td>
-                  <td className="px-4 py-3"><PaymentBadge status={b.paymentStatus} /></td>
+                  <td className="px-4 py-3"><PaymentBadge status={b.paymentStatus} />{b.refundAmount !== null && <div className="mt-1 text-xs text-slate-600">{b.paymentStatus === 'REFUNDED' ? `Đã hoàn ${vnd(b.refundAmount)}${b.refund?.paidMethod ? (b.refund.paidMethod === 'CASH' ? ' tiền mặt' : ' chuyển khoản') : ''}${b.refund?.handler ? `, ${b.refund.handler}` : ''}` : `Phải hoàn ${vnd(b.refundAmount)}`}</div>}</td>
                   <td className="px-4 py-3">{b.paymentStatus === 'PAID' ? <CheckinBadge status={b.checkinStatus} /> : '—'}</td>
                   <td className="px-4 py-3 text-right">
                     {canCancel && (b.paymentStatus === 'PENDING_PAYMENT' || (b.paymentStatus === 'PAID' && b.checkinStatus === 'PENDING')) && (
