@@ -1,6 +1,17 @@
+import i18n from './i18n';
+import ERRORS_EN from './locales/errors-en';
+
+// Máy chủ báo lỗi bằng tiếng Việt kèm mã lỗi. Khách chọn tiếng Anh: dịch đúng câu nếu từ điển có,
+// không thì dịch theo mã lỗi; mã lạ thì báo chung chung thay vì hiện tiếng Việt.
+function localize(code, message) {
+  if (i18n.language !== 'en') return message;
+  if (message && i18n.exists(message)) return i18n.t(message);
+  return ERRORS_EN[code] ?? ERRORS_EN.DEFAULT;
+}
+
 export class ApiError extends Error {
   constructor(status, code, message) {
-    super(message);
+    super(localize(code, message));
     this.status = status;
     this.code = code;
   }

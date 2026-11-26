@@ -12,6 +12,7 @@ const legalPackService = require('./services/legalPack.service');
 const mailService = require('./services/mail.service');
 const refundService = require('./services/refund.service');
 const bcrypt = require('bcryptjs');
+const { applySchemaPatches } = require('./config/schemaPatches');
 const { port, host, db, jobIntervalSeconds, isProduction, payos, web, appUrl, allowDefaultPasswords } = require('./config/env');
 
 // Lỗi sót ở một chỗ không được kéo sập cả website; ghi lại để sửa
@@ -29,6 +30,7 @@ async function assertNoDefaultPasswords() {
 
 async function start() {
   await pool.query('SELECT 1'); // dừng sớm nếu không kết nối được MySQL
+  await applySchemaPatches(); // CSDL tạo từ bản cũ: thêm cột mới còn thiếu
   if (isProduction) await assertNoDefaultPasswords();
   await legalPackService.syncQuietly(); // gói quy định pháp luật đi kèm bản cập nhật tự áp dụng
   const tls = web.certFile ? { cert: fs.readFileSync(web.certFile), key: fs.readFileSync(web.keyFile), minVersion: 'TLSv1.2' } : null;
@@ -49,7 +51,7 @@ async function start() {
 
   server.listen(port, host, () => {
     console.log(`API đang chạy tại ${tls ? 'https' : 'http'}://localhost:${port}/api (CSDL ${db.database})`);
-    console.log(mailService.mode === 'SMTP' ? 'Thư gửi khách: qua SMTP' : isProduction ? 'Thư gửi khách: tắt' : `Thư gửi khách: chưa cấu hình SMTP, ghi vào ${mailService.OUTBOX_DIR}`);
+    console.log(mailService.mode === 'SMTP' ? 'Thư gửi khách: qua SMTP' : isProduction ? 'Thư gửi khách: tắt' : mailService.sandbox ? `Thư gửi khách: CSDL thử nghiệm nên không gửi thư thật, ghi vào ${mailService.OUTBOX_DIR}` : `Thư gửi khách: chưa cấu hình SMTP, ghi vào ${mailService.OUTBOX_DIR}`);
     if (isProduction && mailService.mode !== 'SMTP') console.warn('CẢNH BÁO: chưa cấu hình SMTP, khách không nhận được vé và không tự đặt lại mật khẩu được.');
     if (isProduction && payos.mode === 'mock') console.warn('CẢNH BÁO: DEMO_PAYMENTS đang bật, đơn thành đã thanh toán mà không thu tiền thật. Không dùng cho kinh doanh.');
   });

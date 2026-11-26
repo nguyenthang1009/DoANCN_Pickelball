@@ -20,7 +20,7 @@ function signToken(user) {
 }
 
 // US-C01: khách tự đăng ký, luôn nhận vai trò CUSTOMER
-async function register({ fullName, email, phone, password }) {
+async function register({ fullName, email, phone, password, locale }) {
   assertRequired({ fullName, email, phone, password }, ['fullName', 'email', 'phone', 'password']);
   if (!isEmail(email)) throw new HttpError(400, 'VALIDATION_ERROR', 'Email không hợp lệ');
   if (!isPhone(phone)) throw new HttpError(400, 'VALIDATION_ERROR', 'Số điện thoại phải gồm 10 chữ số, bắt đầu bằng 0');
@@ -29,8 +29,8 @@ async function register({ fullName, email, phone, password }) {
   const hash = await bcrypt.hash(password, bcryptRounds);
   try {
     const [result] = await pool.query(
-      `INSERT INTO users (full_name, email, phone, password_hash, role) VALUES (?, ?, ?, ?, 'CUSTOMER')`,
-      [fullName.trim(), email.trim().toLowerCase(), phone, hash],
+      `INSERT INTO users (full_name, email, phone, password_hash, role, locale) VALUES (?, ?, ?, ?, 'CUSTOMER', ?)`,
+      [fullName.trim(), email.trim().toLowerCase(), phone, hash, locale === 'en' ? 'en' : 'vi'],
     );
     const user = await findById(result.insertId);
     return { token: signToken(user), user };
@@ -86,7 +86,7 @@ async function changePassword(userId, { currentPassword, newPassword }) {
   );
   await sessionService.revokeAllForUser(userId); // đăng xuất các thiết bị khác
   const user = await findById(userId);
-  if (mailService.deliverable(user.email)) mailService.sendPasswordChanged({ full_name: user.fullName, email: user.email }).catch((err) => console.error('Gửi thư lỗi:', err.message));
+  if (mailService.deliverable(user.email)) mailService.sendPasswordChanged({ full_name: user.fullName, email: user.email, locale: user.locale }).catch((err) => console.error('Gửi thư lỗi:', err.message));
   return { token: signToken(user), user };
 }
 
@@ -98,7 +98,7 @@ const tokenHash = (token) => crypto.createHash('sha256').update(token).digest('h
 async function requestReset(email) {
   if (!isEmail(email)) throw new HttpError(400, 'VALIDATION_ERROR', 'Email không hợp lệ');
   const work = async () => {
-    const [[user]] = await pool.query('SELECT id, full_name, email, role, is_active FROM users WHERE email = ?', [email.trim().toLowerCase()]);
+    const [[user]] = await pool.query('SELECT id, full_name, email, role, is_active, locale FROM users WHERE email = ?', [email.trim().toLowerCase()]);
     if (!user || !user.is_active || user.email.toLowerCase() !== email.trim().toLowerCase()) return; // trùng đúng từng ký tự
     if (user.role !== 'CUSTOMER') { await mailService.sendStaffReset(user); return; } // nhân sự do Admin cấp lại, có ghi nhật ký
     if (!mailService.canSendSecrets) { console.error('Chưa cấu hình SMTP nên không gửi được đường dẫn đặt lại mật khẩu'); return; } // không ghi đường dẫn ra đĩa ở production
@@ -119,7 +119,7 @@ async function resetWithToken({ token, newPassword }) {
   assertPassword(newPassword, 'newPassword');
   const invalid = () => new HttpError(400, 'RESET_LINK_INVALID', 'Đường dẫn không đúng hoặc đã hết hạn. Hãy yêu cầu gửi lại');
   if (typeof token !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(token)) throw invalid();
-  const [[user]] = await pool.query("SELECT id, full_name, email FROM users WHERE password_reset_token = ? AND password_reset_expires > NOW() AND is_active = TRUE AND role = 'CUSTOMER'", [tokenHash(token)]);
+  const [[user]] = await pool.query("SELECT id, full_name, email, locale FROM users WHERE password_reset_token = ? AND password_reset_expires > NOW() AND is_active = TRUE AND role = 'CUSTOMER'", [tokenHash(token)]);
   if (!user) throw invalid();
   const hash = await bcrypt.hash(newPassword, bcryptRounds);
   // Điều kiện nằm trong câu UPDATE: hai yêu cầu cùng dùng một đường dẫn thì chỉ một yêu cầu thành công

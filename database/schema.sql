@@ -40,6 +40,7 @@ CREATE TABLE users (
     must_change_password BOOLEAN NOT NULL DEFAULT FALSE, -- US-S10: Đổi MK lần đầu với nội bộ
     avatar_url VARCHAR(255) NULL,                -- Ảnh đại diện trên trang cá nhân
     can_review BOOLEAN NOT NULL DEFAULT TRUE,    -- Admin khóa quyền đánh giá khi vi phạm tiêu chuẩn cộng đồng
+    locale ENUM('vi', 'en') NOT NULL DEFAULT 'vi', -- Ngôn ngữ khách chọn: website và thư gửi khách (trang nội bộ luôn tiếng Việt)
     password_reset_token VARCHAR(255) NULL,      -- US-C03: Đặt lại mật khẩu
     password_reset_expires TIMESTAMP NULL,
     token_valid_after INT UNSIGNED NOT NULL DEFAULT 0, -- Giây Unix: token truy cập cấp trước mốc này không dùng được nữa (đổi, đặt lại mật khẩu)

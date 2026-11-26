@@ -9,7 +9,7 @@ const logAudit = (db, e) => db.query('INSERT INTO audit_logs (actor_id, venue_id
 
 // Vai trò hiệu lực: vai trò tự tạo nếu có, nếu không là vai trò hệ thống trùng tên users.role
 const USER_SELECT = `
-  SELECT u.id, u.full_name, u.email, u.phone, u.role, u.venue_id, u.is_active, u.must_change_password, u.created_at, u.avatar_url, u.can_review, u.token_valid_after,
+  SELECT u.id, u.full_name, u.email, u.phone, u.role, u.venue_id, u.is_active, u.must_change_password, u.created_at, u.avatar_url, u.can_review, u.locale, u.token_valid_after,
          r.id AS role_id, r.name AS role_name, v.name AS venue_name
     FROM users u LEFT JOIN venues v ON v.id = u.venue_id JOIN roles r ON r.id = u.custom_role_id OR (u.custom_role_id IS NULL AND r.code = u.role)`;
 const INTERNAL_ROLES = ['ADMIN', 'MANAGER', 'STAFF'];
@@ -29,6 +29,7 @@ function toPublicUser(row) {
     mustChangePassword: Boolean(row.must_change_password),
     avatarUrl: row.avatar_url ?? null,
     canReview: row.can_review === undefined ? true : Boolean(row.can_review),
+    locale: row.locale === 'en' ? 'en' : 'vi',
     createdAt: row.created_at,
   };
 }

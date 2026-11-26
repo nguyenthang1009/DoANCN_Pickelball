@@ -66,14 +66,15 @@ async function quote(booking, { venueFault = false, db = pool, now = Date.now() 
 // Tóm tắt chính sách cho giao diện (trang thanh toán, câu hỏi thường gặp)
 async function summary() {
   const r = await rules();
+  // code, params: giao diện tiếng Anh dựng lại câu từ mã và con số, không phải dịch câu tiếng Việt
   return [
-    { label: `Đổi ý trong ${r.graceMinutes} phút sau khi thanh toán (còn ít nhất ${r.graceMinHours} giờ tới giờ chơi)`, refund: 'Hoàn 100%' },
-    { label: `Hủy trước giờ chơi từ ${r.fullHours} giờ trở lên`, refund: 'Hoàn 100%' },
-    { label: `Hủy trước giờ chơi từ ${r.partialHours} đến dưới ${r.fullHours} giờ`, refund: `Hoàn ${r.partialPercent}% tiền sân` },
-    { label: `Hủy dưới ${r.partialHours} giờ trước giờ chơi`, refund: 'Không hoàn tiền sân, vẫn trả sân cho người khác' },
-    { label: 'Đã tới giờ chơi, đã nhận sân hoặc không đến', refund: 'Không hủy, không hoàn' },
-    { label: 'Cơ sở hủy (bảo trì, sự cố)', refund: 'Hoàn 100%, ưu tiên đổi sân khác' },
-  ];
+    { code: 'GRACE', label: `Đổi ý trong ${r.graceMinutes} phút sau khi thanh toán (còn ít nhất ${r.graceMinHours} giờ tới giờ chơi)`, refund: 'Hoàn 100%' },
+    { code: 'FULL', label: `Hủy trước giờ chơi từ ${r.fullHours} giờ trở lên`, refund: 'Hoàn 100%' },
+    { code: 'PARTIAL', label: `Hủy trước giờ chơi từ ${r.partialHours} đến dưới ${r.fullHours} giờ`, refund: `Hoàn ${r.partialPercent}% tiền sân` },
+    { code: 'LATE', label: `Hủy dưới ${r.partialHours} giờ trước giờ chơi`, refund: 'Không hoàn tiền sân, vẫn trả sân cho người khác' },
+    { code: 'STARTED', label: 'Đã tới giờ chơi, đã nhận sân hoặc không đến', refund: 'Không hủy, không hoàn' },
+    { code: 'VENUE', label: 'Cơ sở hủy (bảo trì, sự cố)', refund: 'Hoàn 100%, ưu tiên đổi sân khác' },
+  ].map((item) => ({ ...item, params: r }));
 }
 
 module.exports = { rules, quote, summary };

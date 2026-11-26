@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { api } from './api';
 import { SITE_MEDIA } from './siteMedia';
+import i18n from './i18n';
 
 const SiteContext = createContext(null);
 
@@ -16,7 +17,7 @@ export function SiteProvider({ children }) {
     const custom = content.media[key];
     const focusX = custom?.focusX ?? base.focusX;
     const focusY = custom?.focusY ?? base.focusY;
-    return { key, src: custom?.url || base.src, alt: custom?.alt || base.alt, focusX, focusY, style: { objectPosition: `${focusX}% ${focusY}%` } };
+    return { key, src: custom?.url || base.src, alt: custom?.alt && custom.alt !== base.alt ? custom.alt : i18n.t(base.alt), focusX, focusY, style: { objectPosition: `${focusX}% ${focusY}%` } };
   }, [content.media]);
 
   const value = useMemo(() => ({ media, settings: content.settings, refresh }), [media, content.settings, refresh]);

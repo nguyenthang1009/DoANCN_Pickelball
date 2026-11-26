@@ -1,4 +1,7 @@
-import { shortPrice } from '../lib/format';
+import { courtName, shortPrice } from '../lib/format';
+import i18n, { msg } from '../lib/i18n';
+
+const t = (k, o) => i18n.t(k, o);
 
 // Màu ô theo design system: Trống, Đang chọn, Đang giữ, Đã đặt, Quá giờ, Bảo trì
 const CELL = {
@@ -12,9 +15,11 @@ const CELL = {
   MAINTENANCE: 'slot-maintenance text-slate-600',
 };
 const STATE_NAME = {
-  FREE: 'Trống', SELECTED: 'Đang chọn', HELD: 'Đang có người giữ', BOOKED: 'Đã đặt', CHECKED_IN: 'Đã nhận sân',
-  PAST: 'Quá giờ', UNPRICED: 'Chưa có giá', MAINTENANCE: 'Bảo trì',
+  FREE: msg('Trống'), SELECTED: msg('Đang chọn'), HELD: msg('Đang có người giữ'), BOOKED: msg('Đã đặt'), CHECKED_IN: msg('Đã nhận sân'),
+  PAST: msg('Quá giờ'), UNPRICED: msg('Chưa có giá'), MAINTENANCE: msg('Bảo trì'),
 };
+
+const COURT_LABEL = { INDOOR: msg('Trong nhà'), OUTDOOR: msg('Ngoài trời'), MAINTENANCE: msg('Bảo trì'), MAINTENANCE_LONG: msg('Đang bảo trì') };
 
 const Icon = ({ path }) => (
   <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -31,10 +36,10 @@ const ICON = {
 
 function CellContent({ state, price, compact }) {
   if (ICON[state]) {
-    const label = state === 'HELD' ? shortPrice(price) : state === 'BOOKED' ? 'Đã đặt' : state === 'CHECKED_IN' ? 'Vào sân' : '';
+    const label = state === 'HELD' ? shortPrice(price) : state === 'BOOKED' ? t('Đã đặt') : state === 'CHECKED_IN' ? t('Vào sân') : '';
     return <><Icon path={ICON[state]} />{!compact && label && <span className="text-[10px] leading-3">{label}</span>}</>;
   }
-  if (state === 'PAST') return compact ? '–' : <span className="text-[10px] leading-3">Quá giờ</span>;
+  if (state === 'PAST') return compact ? '–' : <span className="text-[10px] leading-3">{t('Quá giờ')}</span>;
   if (state === 'UNPRICED') return '?';
   return compact ? null : shortPrice(price);
 }
@@ -45,7 +50,7 @@ export const LEGEND = ['FREE', 'SELECTED', 'HELD', 'BOOKED', 'PAST', 'MAINTENANC
 // checkedIn: tập khóa `${courtId}_${HH:MM}` của các ô khách đã nhận sân.
 // favorites: tập id sân yêu thích; onToggleFavorite có thì hiện nút trái tim cạnh tên sân. highlightId: sân cần làm nổi bật
 export default function SlotMatrix({ courts, selection, onCellClick, compact = false, checkedIn, favorites, onToggleFavorite, highlightId }) {
-  if (!courts?.length) return <p className="py-6 text-center text-sm text-slate-600">Cơ sở chưa có sân nào.</p>;
+  if (!courts?.length) return <p className="py-6 text-center text-sm text-slate-600">{t('Cơ sở chưa có sân nào.')}</p>;
   const slotsCount = courts[0].slots.length;
   const label = compact ? 76 : 112;
   const cols = `${label}px repeat(${slotsCount}, minmax(${compact ? 16 : 36}px, 1fr))`;
@@ -53,7 +58,7 @@ export default function SlotMatrix({ courts, selection, onCellClick, compact = f
   // Nhãn giờ nằm nổi (absolute) để không ép độ rộng cột; bản POS co vừa khung, bản khách cuộn ngang trên màn hẹp
   return (
     <div className="overflow-x-auto overflow-y-hidden pb-1">
-      <div className={`grid gap-0.5 ${compact ? '' : 'min-w-max'}`} style={{ gridTemplateColumns: cols }} role="grid" aria-label="Ma trận lịch sân">
+      <div className={`grid gap-0.5 ${compact ? '' : 'min-w-max'}`} style={{ gridTemplateColumns: cols }} role="grid" aria-label={t('Ma trận lịch sân')}>
         <div className="sticky left-0 z-10 bg-white" />
         {courts[0].slots.map((s, i) => (
           <div key={s.start} className="relative h-5 text-[11px] text-slate-600">
@@ -70,16 +75,17 @@ export default function SlotMatrix({ courts, selection, onCellClick, compact = f
 
 function Row({ court, selection, onCellClick, compact, checkedIn, favorite, onToggleFavorite, highlight }) {
   const height = compact ? 'h-9' : 'h-12';
-  const name = court.name.replace(/\s*\(.*\)/, '');
+  const full = courtName(court.name);
+  const name = full.replace(/\s*\(.*\)/, '');
   return (
     <>
       <div className={`sticky left-0 z-10 flex ${height} items-center gap-1 bg-white pr-2 ${highlight ? 'rounded-md ring-2 ring-rose-300' : ''}`} role="rowheader">
         <span className="flex min-w-0 flex-col justify-center">
           <span className={`${compact ? 'text-sm' : ''} truncate font-semibold leading-tight`}>{name}</span>
-          <span className="text-xs text-slate-600">{court.status === 'ACTIVE' ? (court.courtType === 'INDOOR' ? 'Trong nhà' : 'Ngoài trời') : compact ? 'Bảo trì' : 'Đang bảo trì'}</span>
+          <span className="text-xs text-slate-600">{t(COURT_LABEL[court.status === 'ACTIVE' ? court.courtType : compact ? 'MAINTENANCE' : 'MAINTENANCE_LONG'])}</span>
         </span>
         {onToggleFavorite && (
-          <button type="button" onClick={() => onToggleFavorite(court)} className={`fav-btn ml-auto shrink-0 ${favorite ? 'fav-btn-on' : ''}`} aria-pressed={Boolean(favorite)} aria-label={favorite ? `Bỏ ${name} khỏi sân yêu thích` : `Lưu ${name} vào sân yêu thích`} title={favorite ? 'Bỏ yêu thích' : 'Lưu sân yêu thích'}>
+          <button type="button" onClick={() => onToggleFavorite(court)} className={`fav-btn ml-auto shrink-0 ${favorite ? 'fav-btn-on' : ''}`} aria-pressed={Boolean(favorite)} aria-label={favorite ? t('Bỏ {{court}} khỏi sân yêu thích', { court: name }) : t('Lưu {{court}} vào sân yêu thích', { court: name })} title={favorite ? t('Bỏ yêu thích') : t('Lưu sân yêu thích')}>
             <svg viewBox="0 0 24 24" className="h-4 w-4" fill={favorite ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="M12 20s-7-4.4-9-9a4.8 4.8 0 0 1 9-2.5A4.8 4.8 0 0 1 21 11c-2 4.6-9 9-9 9z" /></svg>
           </button>
         )}
@@ -95,8 +101,8 @@ function Row({ court, selection, onCellClick, compact, checkedIn, favorite, onTo
             role="gridcell"
             disabled={!(slot.state === 'FREE' && onCellClick)}
             onClick={() => onCellClick?.(court, i)}
-            title={`${court.name} · ${slot.start}–${slot.end} · ${STATE_NAME[state]}`}
-            aria-label={`${court.name} ${slot.start} ${STATE_NAME[state]}${slot.price ? ` ${shortPrice(slot.price)}` : ''}`}
+            title={`${full} · ${slot.start}–${slot.end} · ${t(STATE_NAME[state])}`}
+            aria-label={`${full} ${slot.start} ${t(STATE_NAME[state])}${slot.price ? ` ${shortPrice(slot.price)}` : ''}`}
             aria-selected={selected}
             className={`flex ${height} flex-col items-center justify-center gap-0.5 rounded-md text-[11px] font-medium ${CELL[state]} disabled:cursor-default`}
           >
@@ -116,7 +122,7 @@ export function Legend({ showCheckedIn = false }) {
           <span className={`inline-flex h-5 w-5 items-center justify-center rounded ${CELL[state].replace(/hover:\S+|cursor-pointer/g, '')}`}>
             {ICON[state] && <Icon path={ICON[state]} />}
           </span>
-          {STATE_NAME[state]}
+          {t(STATE_NAME[state])}
         </span>
       ))}
     </div>

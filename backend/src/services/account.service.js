@@ -96,6 +96,13 @@ async function updateProfile(user, { fullName, phone }) {
   return userService.findById(user.id);
 }
 
+// Ngôn ngữ của website và thư gửi khách
+async function setLocale(user, locale) {
+  if (!['vi', 'en'].includes(locale)) throw new HttpError(400, 'VALIDATION_ERROR', 'Ngôn ngữ phải là vi hoặc en');
+  await pool.query('UPDATE users SET locale = ? WHERE id = ?', [locale, user.id]);
+  return userService.findById(user.id);
+}
+
 async function setAvatar(user, buffer) {
   if (!Buffer.isBuffer(buffer) || !buffer.length) throw new HttpError(400, 'VALIDATION_ERROR', 'Chưa có file ảnh');
   const ext = require('./site.service').detectImageType(buffer);
@@ -137,4 +144,4 @@ async function removeFavorite(user, courtId) {
   return favorites(user.id);
 }
 
-module.exports = { profile, updateProfile, setAvatar, removeAvatar, favorites, addFavorite, removeFavorite, AVATAR_DIR };
+module.exports = { profile, updateProfile, setLocale, setAvatar, removeAvatar, favorites, addFavorite, removeFavorite, AVATAR_DIR };

@@ -1,7 +1,10 @@
 import { vnd } from '../lib/format';
 import { Icon } from './icons';
+import i18n, { msg } from '../lib/i18n';
 
-const GROUP = { DRINK: 'Nước uống', EQUIPMENT: 'Dụng cụ', OTHER: 'Khác' };
+const t = (k, o) => i18n.t(k, o);
+
+const GROUP = { DRINK: msg('Nước uống'), EQUIPMENT: msg('Dụng cụ'), OTHER: msg('Khác') };
 const FALLBACK = { DRINK: ['drink', 'from-sky-100 to-teal-100 text-teal-700'], EQUIPMENT: ['court', 'from-lime-100 to-emerald-100 text-emerald-700'], OTHER: ['cart', 'from-slate-100 to-slate-200 text-slate-600'] };
 
 // Ảnh món; chưa có ảnh thì hiện ô màu theo nhóm để vẫn phân biệt được nước uống và dụng cụ
@@ -26,9 +29,9 @@ export default function ServiceCart({ services, cart, onChange, columns = 'grid-
               <ServiceThumb item={s} className="aspect-[16/10] w-full" />
               {cart[s.id] > 0 && <span className="service-tile-count">{cart[s.id]}</span>}
             </span>
-            <span className="mt-2 block text-xs text-slate-600">{GROUP[s.category]}</span>
+            <span className="mt-2 block text-xs text-slate-600">{t(GROUP[s.category])}</span>
             <span className="block text-sm font-medium leading-tight">{s.name}</span>
-            <span className="mt-1 block font-semibold text-teal-800">{vnd(s.unitPrice)}<span className="text-xs font-normal text-slate-600"> / {s.unit.toLowerCase()}</span></span>
+            <span className="mt-1 block font-semibold text-teal-800">{vnd(s.unitPrice)}<span className="text-xs font-normal text-slate-600"> / {t(s.unit.toLowerCase())}</span></span>
           </button>
         ))}
       </div>
@@ -37,9 +40,9 @@ export default function ServiceCart({ services, cart, onChange, columns = 'grid-
           <ServiceThumb item={s} className="h-9 w-9" />
           <span className="flex-1">{s.name}</span>
           <span className="flex items-center gap-2">
-            <button type="button" aria-label={`Bớt ${s.name}`} onClick={() => dec(s.id)} className="h-7 w-7 rounded border border-slate-200">−</button>
+            <button type="button" aria-label={t('Bớt {{item}}', { item: s.name })} onClick={() => dec(s.id)} className="h-7 w-7 rounded border border-slate-200">−</button>
             <span className="w-5 text-center">{cart[s.id]}</span>
-            <button type="button" aria-label={`Thêm ${s.name}`} onClick={() => add(s)} className="h-7 w-7 rounded border border-slate-200">+</button>
+            <button type="button" aria-label={t('Thêm {{item}}', { item: s.name })} onClick={() => add(s)} className="h-7 w-7 rounded border border-slate-200">+</button>
           </span>
           <span className="w-20 text-right">{vnd(cart[s.id] * s.unitPrice)}</span>
         </div>

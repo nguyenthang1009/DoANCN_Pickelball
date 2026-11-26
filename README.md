@@ -206,6 +206,18 @@ Ngày lễ tính giá cuối tuần. Danh sách ngày lễ lấy từ gói quy �
 
 Vé kèm mã QR, báo hủy, hoàn tiền và đặt lại mật khẩu gửi qua email. Khách quên mật khẩu tự lấy lại bằng đường dẫn dùng một lần trong 30 phút; nhân sự do Admin cấp lại. Cấu hình SMTP, HTTPS và `NODE_ENV=production`: [docs/trien-khai.md](docs/trien-khai.md).
 
+CSDL thử nghiệm và trình diễn (tên kết thúc bằng `_e2e`, `_demo`, `_test`) không bao giờ gửi thư thật dù `.env` đã có SMTP: thư chỉ ghi vào `backend/outbox` (trừ máy chủ thư nằm ngay trên máy như 127.0.0.1, dùng cho bài thử), vì dữ liệu mẫu có địa chỉ như `customer1@gmail.com` có thể là hộp thư của người khác.
+
+## Song ngữ Anh – Việt cho khách
+
+Khách bấm **VI | EN** trên thanh trên cùng, trang đăng nhập hoặc trang cá nhân. Khách chưa đăng nhập: trình duyệt nhớ lựa chọn; lần đầu vào theo ngôn ngữ trình duyệt. Khách đã đăng nhập: lưu vào tài khoản (`users.locale`), đổi máy vẫn giữ, và vé, báo hủy, hoàn tiền, đặt lại mật khẩu gửi đúng ngôn ngữ. Trang nội bộ luôn tiếng Việt: nhân sự là người Việt, thuật ngữ lương, thuế, hóa đơn theo luật Việt Nam.
+
+- Hóa đơn điện tử giữ tiếng Việt theo quy định; khách chọn tiếng Anh thì có dòng giải thích bằng tiếng Anh.
+- Chính sách hủy bản tiếng Anh dựng lại từ mã chính sách và con số máy chủ tính, không dịch máy câu tiếng Việt.
+- Tên sân, cơ sở dịch phần chung ("Sân 01 (Trong nhà)" thành "Court 01 (Indoor)"), giữ nguyên tên riêng và địa chỉ.
+- Câu cần dịch viết thẳng bằng tiếng Việt trong code: `t('Đặt sân')`. Bản tiếng Anh ở `frontend/src/lib/locales/en.json` (câu giao diện) và `en-server.json` (lỗi máy chủ, ngày lễ, đơn vị tính). Thêm câu mới xong thì chạy `npm run check-i18n --prefix frontend` để biết câu nào chưa dịch.
+- CSDL tạo từ bản cũ tự thêm cột `users.locale` khi khởi động backend (không xóa dữ liệu).
+
 ## Dữ liệu trình diễn
 
 ```bash

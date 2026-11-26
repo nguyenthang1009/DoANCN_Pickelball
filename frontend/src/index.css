@@ -739,7 +739,8 @@ main table tbody tr:hover {
 .policy-pill-full { background: #dcfce7; color: #15803d; }
 .policy-pill-part { background: #fef3c7; color: #b45309; }
 .policy-pill-none { background: #fee2e2; color: #b91c1c; }
-@media (max-width: 420px) { .policy-pill { max-width: 9.5rem; } }
+/* Màn hẹp: nhãn mức hoàn xuống dưới câu, không ép câu thành cột hẹp (câu tiếng Anh thường dài hơn) */
+@media (max-width: 420px) { .policy-row { grid-template-columns: minmax(0, 1fr); gap: 0.35rem; } .policy-row .policy-pill { justify-self: start; max-width: none; text-align: left; } }
 
 /* Khung mở/đóng (details) trượt mượt; trình duyệt cũ thì mở ngay, không lỗi */
 :root { interpolate-size: allow-keywords; }
@@ -808,3 +809,16 @@ main table tbody tr:hover {
 .menu-pop { animation: menu-pop 0.16s cubic-bezier(0.2, 0.9, 0.3, 1.1) both; transform-origin: top right; }
 @keyframes menu-pop { from { opacity: 0; transform: translateY(-4px) scale(0.97); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .menu-pop { animation: none; } }
+
+/* Nút chọn ngôn ngữ: nền trượt sang ô đang chọn */
+.lang-switch { position: relative; display: inline-grid; grid-template-columns: 1fr 1fr; align-items: center; border-radius: 9999px; background: #f1f5f9; padding: 3px; font-size: 0.75rem; font-weight: 700; box-shadow: inset 0 0 0 1px #e2e8f0; }
+.lang-switch button { position: relative; z-index: 1; min-width: 2.1rem; border-radius: 9999px; padding: 0.3rem 0.55rem; color: #64748b; transition: color 0.25s; }
+.lang-switch button[aria-pressed="true"] { color: #fff; }
+.lang-switch button:focus-visible { outline: 2px solid #0f766e; outline-offset: 1px; }
+.lang-switch-thumb { position: absolute; inset: 3px auto 3px 3px; width: calc(50% - 3px); border-radius: 9999px; background: #0f766e; box-shadow: 0 2px 6px rgb(15 118 110 / 0.35); transition: transform 0.3s cubic-bezier(0.2, 0.9, 0.3, 1.1); }
+.lang-switch[data-lang="en"] .lang-switch-thumb { transform: translateX(100%); }
+.lang-switch-dark { background: rgb(255 255 255 / 0.12); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.2); }
+.lang-switch-dark button { color: #e2e8f0; }
+.lang-switch-dark .lang-switch-thumb { background: #bef264; }
+.lang-switch-dark button[aria-pressed="true"] { color: #0f172a; }
+@media (prefers-reduced-motion: reduce) { .lang-switch-thumb { transition: none; } }

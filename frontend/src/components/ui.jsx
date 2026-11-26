@@ -1,5 +1,8 @@
 import { useEffect, useRef } from 'react';
 import { Ball } from './motion';
+import i18n, { msg } from '../lib/i18n';
+
+const t = (k) => i18n.t(k);
 
 // Các thành phần giao diện dùng chung, ánh xạ từ component trong file Figma "Court"
 
@@ -17,7 +20,7 @@ export function Button({ kind = 'primary', className = '', loading, disabled, ch
       disabled={disabled || loading}
       className={`inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-lg px-5 py-2.5 font-semibold transition enabled:hover:-translate-y-px enabled:active:translate-y-0 enabled:active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-40 ${BUTTON[kind]} ${className}`}
     >
-      {loading ? 'Đang xử lý…' : children}
+      {loading ? t('Đang xử lý…') : children}
     </button>
   );
 }
@@ -89,22 +92,22 @@ export const Badge = ({ tone = 'slate', children }) => (
 
 // Badge/Thanh toán và Badge/Check-in: ánh xạ trực tiếp từ giá trị trong CSDL
 const PAYMENT = {
-  PENDING_PAYMENT: ['amber', 'Chờ thanh toán'],
-  PAID: ['green', 'Đã thanh toán'],
-  EXPIRED: ['slate', 'Hết hạn giữ chỗ'],
-  CANCELLED: ['slate', 'Đã hủy'],
-  REFUND_PENDING: ['amber', 'Chờ hoàn tiền'],
-  CONFLICT_REFUND_PENDING: ['red', 'Trùng lịch, chờ hoàn tiền'],
-  REFUNDED: ['teal', 'Đã hoàn tiền'],
+  PENDING_PAYMENT: ['amber', msg('Chờ thanh toán')],
+  PAID: ['green', msg('Đã thanh toán')],
+  EXPIRED: ['slate', msg('Hết hạn giữ chỗ')],
+  CANCELLED: ['slate', msg('Đã hủy')],
+  REFUND_PENDING: ['amber', msg('Chờ hoàn tiền')],
+  CONFLICT_REFUND_PENDING: ['red', msg('Trùng lịch, chờ hoàn tiền')],
+  REFUNDED: ['teal', msg('Đã hoàn tiền')],
 };
-const CHECKIN = { PENDING: ['slate', 'Chưa nhận sân'], CHECKED_IN: ['green', 'Đã nhận sân'], NO_SHOW: ['red', 'Không đến'] };
+const CHECKIN = { PENDING: ['slate', msg('Chưa nhận sân')], CHECKED_IN: ['green', msg('Đã nhận sân')], NO_SHOW: ['red', msg('Không đến')] };
 
-export const PaymentBadge = ({ status }) => <Badge tone={PAYMENT[status]?.[0]}>{PAYMENT[status]?.[1] || status}</Badge>;
-export const CheckinBadge = ({ status }) => <Badge tone={CHECKIN[status]?.[0]}>{CHECKIN[status]?.[1] || status}</Badge>;
+export const PaymentBadge = ({ status }) => <Badge tone={PAYMENT[status]?.[0]}>{PAYMENT[status] ? t(PAYMENT[status][1]) : status}</Badge>;
+export const CheckinBadge = ({ status }) => <Badge tone={CHECKIN[status]?.[0]}>{CHECKIN[status] ? t(CHECKIN[status][1]) : status}</Badge>;
 
-export const Spinner = ({ label = 'Đang tải…' }) => (
+export const Spinner = ({ label }) => (
   <div className="flex flex-col items-center gap-3 py-8 text-sm text-slate-600" role="status">
     <span className="ball-bounce"><Ball className="h-6 w-6" /></span>
-    {label}
+    {label ?? t('Đang tải…')}
   </div>
 );

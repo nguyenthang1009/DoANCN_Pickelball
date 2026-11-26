@@ -1,13 +1,15 @@
 import { useState } from 'react';
+import i18n, { msg } from '../lib/i18n';
 
 const STAR = 'M12 2.5l2.9 6.1 6.6.8-4.9 4.6 1.3 6.6L12 17.3l-5.9 3.3 1.3-6.6-4.9-4.6 6.6-.8z';
-const LABELS = ['', 'Rất tệ', 'Chưa tốt', 'Bình thường', 'Tốt', 'Tuyệt vời'];
+const LABELS = ['', msg('Rất tệ'), msg('Chưa tốt'), msg('Bình thường'), msg('Tốt'), msg('Tuyệt vời')];
+const t = (k, o) => i18n.t(k, o);
 
 // Hiển thị số sao (có nửa sao khi điểm trung bình lẻ)
 export function StarDisplay({ value, size = 16, className = '' }) {
   const v = Number(value) || 0;
   return (
-    <span className={`inline-flex items-center gap-0.5 ${className}`} role="img" aria-label={`${v.toLocaleString('vi-VN')} trên 5 sao`}>
+    <span className={`inline-flex items-center gap-0.5 ${className}`} role="img" aria-label={t('{{n}} trên 5 sao', { n: v.toLocaleString(i18n.language === 'en' ? 'en-US' : 'vi-VN') })}>
       {[1, 2, 3, 4, 5].map((i) => {
         const fill = Math.max(0, Math.min(1, v - i + 1));
         return (
@@ -27,16 +29,16 @@ export function StarInput({ value, onChange, label, size = 32, optional = false 
   const shown = hover || value || 0;
   return (
     <div className="flex flex-col gap-1">
-      {label && <span className="text-sm font-medium text-slate-700">{label}{optional && <span className="font-normal text-slate-500"> (không bắt buộc)</span>}</span>}
+      {label && <span className="text-sm font-medium text-slate-700">{label}{optional && <span className="font-normal text-slate-500"> ({t('không bắt buộc')})</span>}</span>}
       <div className="flex items-center gap-2">
-        <div role="radiogroup" aria-label={label || 'Số sao'} className="flex" onMouseLeave={() => setHover(0)}>
+        <div role="radiogroup" aria-label={label || t('Số sao')} className="flex" onMouseLeave={() => setHover(0)}>
           {[1, 2, 3, 4, 5].map((i) => (
             <button
               key={i}
               type="button"
               role="radio"
               aria-checked={value === i}
-              aria-label={`${i} sao, ${LABELS[i]}`}
+              aria-label={t('{{n}} sao, {{label}}', { n: i, label: t(LABELS[i]) })}
               onMouseEnter={() => setHover(i)}
               onClick={() => onChange(optional && value === i ? null : i)}
               onKeyDown={(e) => {
@@ -51,7 +53,7 @@ export function StarInput({ value, onChange, label, size = 32, optional = false 
             </button>
           ))}
         </div>
-        <span className="min-w-20 text-sm text-slate-600">{shown ? LABELS[shown] : ''}</span>
+        <span className="min-w-20 text-sm text-slate-600">{shown ? t(LABELS[shown]) : ''}</span>
       </div>
     </div>
   );

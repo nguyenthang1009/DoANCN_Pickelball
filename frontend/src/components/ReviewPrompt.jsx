@@ -3,6 +3,7 @@ import { useLocation } from 'react-router';
 import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import ReviewForm from './ReviewForm';
+import i18n from '../lib/i18n';
 
 const KEY = 'pkb:review-later';
 const laterList = () => { try { return JSON.parse(sessionStorage.getItem(KEY) || '[]'); } catch { return []; } };
@@ -28,15 +29,15 @@ export default function ReviewPrompt() {
   if (!expanded) {
     return (
       <button type="button" onClick={() => setExpanded(true)} className="review-prompt fixed bottom-4 right-4 z-30 flex items-center gap-2 rounded-full border border-amber-300 bg-white px-4 py-2.5 text-sm font-semibold shadow-lg" aria-label="Mở thẻ đánh giá buổi chơi">
-        <span className="text-amber-500" aria-hidden="true">★★★★★</span> Đánh giá buổi chơi
+        <span className="text-amber-500" aria-hidden="true">★★★★★</span> {i18n.t('Đánh giá buổi chơi')}
       </button>
     );
   }
   return (
-    <aside className="review-prompt fixed bottom-4 right-4 z-30 w-[min(380px,calc(100vw-2rem))] rounded-2xl border border-slate-200 bg-white p-4 shadow-xl" aria-label="Mời đánh giá buổi chơi">
+    <aside className="review-prompt fixed bottom-4 right-4 z-30 w-[min(380px,calc(100vw-2rem))] rounded-2xl border border-slate-200 bg-white p-4 shadow-xl" aria-label={i18n.t('Mời đánh giá buổi chơi')}>
       <div className="mb-2 flex items-start justify-between gap-2">
-        <p className="text-xs font-semibold uppercase tracking-widest text-teal-700">Đánh giá buổi chơi</p>
-        <button type="button" onClick={close} className="text-sm text-slate-500 hover:text-slate-900" aria-label="Để sau">Để sau</button>
+        <p className="text-xs font-semibold uppercase tracking-widest text-teal-700">{i18n.t('Đánh giá buổi chơi')}</p>
+        <button type="button" onClick={close} className="text-sm text-slate-500 hover:text-slate-900" aria-label={i18n.t('Để sau')}>{i18n.t('Để sau')}</button>
       </div>
       <ReviewForm key={item.bookingCode} item={item} compact onDone={() => setItem(null)} />
     </aside>

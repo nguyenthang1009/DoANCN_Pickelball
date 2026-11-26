@@ -11,6 +11,10 @@ import { DutyBar, DutyProvider } from '../lib/duty';
 import ReviewPrompt from './ReviewPrompt';
 import { PlayingProvider, usePlaying } from '../lib/playing';
 import { useResponsiveTables } from '../lib/responsiveTables';
+import { useTranslation } from 'react-i18next';
+import { preferredLang, setLang } from '../lib/i18n';
+import LanguageSwitch from './LanguageSwitch';
+import { courtName } from '../lib/format';
 
 function Brand({ to = '/', light = false }) {
   return (
@@ -35,22 +39,26 @@ function Avatar({ user, size = 'h-8 w-8' }) {
 // Nút nổi "Gọi món" khi khách đang chơi: bấm một lần là tới thực đơn, không phải vào vé
 function OrderFab({ playing }) {
   const { pathname } = useLocation();
+  const { t } = useTranslation();
   // Trang đặt sân, thanh toán có thanh tạm tính ở đáy màn hình: không che nút giữ chỗ; thanh trên cùng vẫn có nút Gọi món
   if (!playing || pathname === '/goi-mon' || pathname === '/dat-san' || pathname.startsWith('/thanh-toan')) return null;
   return (
     <Link to="/goi-mon" className="order-fab fixed bottom-5 right-4 z-30 flex items-center gap-2 rounded-full bg-teal-700 py-3 pl-4 pr-5 font-semibold text-white shadow-xl">
       <Icon name="drink" className="h-5 w-5" />
       <span className="flex flex-col leading-tight">
-        <span>Gọi nước, vợt</span>
-        <span className="text-[11px] font-normal text-teal-50">{playing.courtName.replace(/\s*\(.*\)/, '')} · tới {playing.endTime}</span>
+        <span>{t('Gọi nước, vợt')}</span>
+        <span className="text-[11px] font-normal text-teal-50">{courtName(playing.courtName).replace(/\s*\(.*\)/, '')} · {t('tới {{time}}', { time: playing.endTime })}</span>
       </span>
-      {playing.pendingRequests > 0 && <span className="ml-1 flex h-6 min-w-6 items-center justify-center rounded-full bg-lime-300 px-1.5 text-xs font-bold text-slate-900" aria-label={`${playing.pendingRequests} đơn đang chờ giao`}>{playing.pendingRequests}</span>}
+      {playing.pendingRequests > 0 && <span className="ml-1 flex h-6 min-w-6 items-center justify-center rounded-full bg-lime-300 px-1.5 text-xs font-bold text-slate-900" aria-label={t('{{n}} đơn đang chờ giao', { n: playing.pendingRequests })}>{playing.pendingRequests}</span>}
     </Link>
   );
 }
 
 function CustomerShell({ fullBleed = false }) {
   const { user, logout, can } = useAuth();
+  const { t } = useTranslation();
+  // Trang khách hiện theo ngôn ngữ khách đã chọn (trang nội bộ có thể vừa ép về tiếng Việt)
+  useEffect(() => { setLang(preferredLang(), { persist: false }); }, []);
   const { notify } = useFeedback();
   const { playing } = usePlaying();
   const navigate = useNavigate();
@@ -60,14 +68,14 @@ function CustomerShell({ fullBleed = false }) {
   const mainRef = useRef(null);
   useResponsiveTables(mainRef, pathname);
   const link = ({ isActive }) => `nav-link ${isActive ? 'active font-semibold text-slate-900' : 'text-slate-600'}`;
-  const doLogout = () => logout().then(() => { notify.info('Đã đăng xuất, hẹn gặp lại trên sân!'); navigate('/'); });
+  const doLogout = () => logout().then(() => { notify.info(t('Đã đăng xuất, hẹn gặp lại trên sân!')); navigate('/'); });
   // Cùng một danh sách mục cho thanh ngang (máy tính) và menu thả xuống (điện thoại)
   const items = [
-    ['/', 'Trang chủ', true],
-    ['/dat-san', 'Đặt sân', true],
-    ...(playing ? [['/goi-mon', 'Gọi món', true]] : []),
-    ...(can('booking.view_own') ? [['/lich-dat', 'Lịch đặt', true]] : []),
-    ...(can('invoice.view_own') ? [['/hoa-don', 'Hóa đơn', true]] : []),
+    ['/', t('Trang chủ'), true],
+    ['/dat-san', t('Đặt sân'), true],
+    ...(playing ? [['/goi-mon', t('Gọi món'), true]] : []),
+    ...(can('booking.view_own') ? [['/lich-dat', t('Lịch đặt'), true]] : []),
+    ...(can('invoice.view_own') ? [['/hoa-don', t('Hóa đơn'), true]] : []),
   ];
   return (
     <div className="min-h-screen">
@@ -75,43 +83,45 @@ function CustomerShell({ fullBleed = false }) {
       <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/90 backdrop-blur">
         <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-2 px-4 lg:px-8">
           <Brand />
-          <nav className="hidden items-center gap-1 text-sm md:flex" aria-label="Điều hướng chính">
+          <nav className="hidden items-center gap-1 text-sm md:flex" aria-label={t('Điều hướng chính')}>
             {items.map(([to, label]) => (
               <NavLink key={to} to={to} end={to === '/'} className={link}>
                 {to === '/goi-mon' && <span className="h-2 w-2 rounded-full bg-lime-500 shadow-[0_0_8px_#84cc16]" aria-hidden="true" />}{label}
               </NavLink>
             ))}
             {user?.role === 'CUSTOMER' && (
-              <NavLink to="/tai-khoan" className={({ isActive }) => `nav-link !py-1 !pl-1 ${isActive ? 'active font-semibold text-slate-900' : 'text-slate-600'}`} aria-label="Trang cá nhân">
-                <Avatar user={user} /><span className="hidden lg:inline">Tài khoản</span>
+              <NavLink to="/tai-khoan" className={({ isActive }) => `nav-link !py-1 !pl-1 ${isActive ? 'active font-semibold text-slate-900' : 'text-slate-600'}`} aria-label={t('Trang cá nhân')}>
+                <Avatar user={user} /><span className="hidden lg:inline">{t('Tài khoản')}</span>
               </NavLink>
             )}
-            {user && user.role !== 'CUSTOMER' && <Link to={homeFor(user)} className="nav-link text-slate-600">Trang quản lý</Link>}
+            {user && user.role !== 'CUSTOMER' && <Link to={homeFor(user)} className="nav-link text-slate-600">{t('Trang quản lý')}</Link>}
             {user
-              ? <button type="button" onClick={doLogout} className="nav-link text-slate-600">Đăng xuất</button>
-              : <Link to="/dang-nhap" className="nav-cta ml-2 rounded-full bg-teal-700 px-4 py-2 font-semibold text-white hover:-translate-y-px hover:bg-teal-800">Đăng nhập</Link>}
+              ? <button type="button" onClick={doLogout} className="nav-link text-slate-600">{t('Đăng xuất')}</button>
+              : <Link to="/dang-nhap" className="nav-cta ml-2 rounded-full bg-teal-700 px-4 py-2 font-semibold text-white hover:-translate-y-px hover:bg-teal-800">{t('Đăng nhập')}</Link>}
+            <LanguageSwitch className="ml-2" />
           </nav>
           {/* Điện thoại: chỉ giữ việc hay làm nhất trên thanh, phần còn lại trong menu */}
           <div className="flex items-center gap-1 md:hidden">
             {playing
-              ? <Link to="/goi-mon" className="nav-cta rounded-full bg-lime-300 px-3 py-1.5 text-sm font-semibold text-slate-900">Gọi món</Link>
-              : <Link to="/dat-san" className="nav-cta rounded-full bg-teal-700 px-3 py-1.5 text-sm font-semibold text-white">Đặt sân</Link>}
-            {user?.role === 'CUSTOMER' && <Link to="/tai-khoan" className="p-1" aria-label="Trang cá nhân"><Avatar user={user} /></Link>}
-            <button type="button" onClick={() => setMenuOpen((v) => !v)} className="nav-link !px-2.5 text-slate-700" aria-expanded={menuOpen} aria-controls="customer-menu" aria-label={menuOpen ? 'Đóng menu' : 'Mở menu'}>
+              ? <Link to="/goi-mon" className="nav-cta rounded-full bg-lime-300 px-3 py-1.5 text-sm font-semibold text-slate-900">{t('Gọi món')}</Link>
+              : <Link to="/dat-san" className="nav-cta rounded-full bg-teal-700 px-3 py-1.5 text-sm font-semibold text-white">{t('Đặt sân')}</Link>}
+            {user?.role === 'CUSTOMER' && <Link to="/tai-khoan" className="p-1" aria-label={t('Trang cá nhân')}><Avatar user={user} /></Link>}
+            <button type="button" onClick={() => setMenuOpen((v) => !v)} className="nav-link !px-2.5 text-slate-700" aria-expanded={menuOpen} aria-controls="customer-menu" aria-label={menuOpen ? t('Đóng menu') : t('Mở menu')}>
               <Icon name={menuOpen ? 'close' : 'menu'} />
             </button>
           </div>
         </div>
         {menuOpen && (
           <nav id="customer-menu" className="mobile-menu border-t border-slate-200 bg-white/95 px-4 pb-4 pt-2 backdrop-blur md:hidden" aria-label="Menu">
+            <div className="flex items-center justify-between py-2"><span className="text-sm text-slate-600">{t('Ngôn ngữ')}</span><LanguageSwitch /></div>
             {items.map(([to, label]) => (
               <NavLink key={to} to={to} end={to === '/'} className={({ isActive }) => `mobile-menu-link ${isActive ? 'mobile-menu-link-active' : ''}`}>{label}</NavLink>
             ))}
-            {user?.role === 'CUSTOMER' && <NavLink to="/tai-khoan" className={({ isActive }) => `mobile-menu-link ${isActive ? 'mobile-menu-link-active' : ''}`}>Trang cá nhân</NavLink>}
-            {user && user.role !== 'CUSTOMER' && <Link to={homeFor(user)} className="mobile-menu-link">Trang quản lý</Link>}
+            {user?.role === 'CUSTOMER' && <NavLink to="/tai-khoan" className={({ isActive }) => `mobile-menu-link ${isActive ? 'mobile-menu-link-active' : ''}`}>{t('Trang cá nhân')}</NavLink>}
+            {user && user.role !== 'CUSTOMER' && <Link to={homeFor(user)} className="mobile-menu-link">{t('Trang quản lý')}</Link>}
             {user
-              ? <button type="button" onClick={doLogout} className="mobile-menu-link w-full text-left text-red-700">Đăng xuất</button>
-              : <Link to="/dang-nhap" className="mt-2 block rounded-xl bg-teal-700 py-3 text-center font-semibold text-white">Đăng nhập</Link>}
+              ? <button type="button" onClick={doLogout} className="mobile-menu-link w-full text-left text-red-700">{t('Đăng xuất')}</button>
+              : <Link to="/dang-nhap" className="mt-2 block rounded-xl bg-teal-700 py-3 text-center font-semibold text-white">{t('Đăng nhập')}</Link>}
           </nav>
         )}
       </header>
@@ -180,6 +190,8 @@ export function StaffLayout() {
 
 function StaffShell() {
   const { user, logout, can } = useAuth();
+  // Trang nội bộ luôn tiếng Việt, không ghi đè ngôn ngữ đã chọn ở trang khách
+  useEffect(() => { setLang('vi', { persist: false }); }, []);
   const { notify } = useFeedback();
   const navigate = useNavigate();
   const { pathname } = useLocation();

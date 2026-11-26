@@ -1,6 +1,10 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { api, sessionHint } from './api';
 import { reconnectSocket } from './socket';
+import i18n, { rememberLang, setLang } from './i18n';
+
+// Khách đăng nhập: ngôn ngữ theo tài khoản để đổi máy vẫn giữ (trang nội bộ luôn tiếng Việt, Layout tự ép)
+const adoptLang = (u) => { if (u?.role === 'CUSTOMER' && u.locale) { rememberLang(u.locale); setLang(u.locale); } };
 
 const AuthContext = createContext(null);
 
@@ -13,7 +17,7 @@ export function AuthProvider({ children }) {
     localStorage.removeItem('pkb_token'); // bản cũ lưu token ở đây, dễ lộ nếu dính XSS
     if (!sessionHint.get()) { setReady(true); return; }
     api('/auth/me')
-      .then((d) => setUser(d.user))
+      .then((d) => { adoptLang(d.user); setUser(d.user); })
       // Chỉ bỏ cờ phiên khi máy chủ nói chưa đăng nhập; bị giới hạn tần suất hay mất mạng thì giữ để lần sau thử lại
       .catch((e) => { if (e.status === 401 || e.status === 403) sessionHint.set(false); })
       .finally(() => setReady(true));
@@ -27,8 +31,13 @@ export function AuthProvider({ children }) {
   }, []);
 
   const applySession = useCallback(({ user: u }) => { sessionHint.set(true); setUser(u); reconnectSocket(); return u; }, []);
-  const login = useCallback(async (identifier, password) => applySession(await api('/auth/login', { method: 'POST', body: { identifier, password } })), [applySession]);
-  const register = useCallback(async (form) => applySession(await api('/auth/register', { method: 'POST', body: form })), [applySession]);
+  // Vừa đăng nhập: khách đang xem bằng ngôn ngữ nào thì lưu ngôn ngữ đó vào tài khoản
+  const login = useCallback(async (identifier, password) => {
+    const u = applySession(await api('/auth/login', { method: 'POST', body: { identifier, password } }));
+    if (u.role === 'CUSTOMER' && u.locale !== i18n.language) api('/account/locale', { method: 'PUT', body: { locale: i18n.language } }).catch(() => {});
+    return u;
+  }, [applySession]);
+  const register = useCallback(async (form) => applySession(await api('/auth/register', { method: 'POST', body: { ...form, locale: i18n.language } })), [applySession]);
   const changePassword = useCallback(async (currentPassword, newPassword) => applySession(await api('/auth/change-password', { method: 'POST', body: { currentPassword, newPassword } })), [applySession]);
   const logout = useCallback(async () => {
     await api('/auth/logout', { method: 'POST' }).catch(() => {});

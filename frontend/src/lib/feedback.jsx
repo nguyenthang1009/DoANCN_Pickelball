@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import i18n from './i18n';
 
 const FeedbackContext = createContext(null);
 const DURATION = { success: 4000, info: 4500, warning: 6000, error: 7000 };
@@ -44,7 +45,7 @@ function ToastStack({ toasts, onDismiss }) {
           <div key={t.id} role={t.kind === 'error' ? 'alert' : 'status'} className="toast-card">
             <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full ${tone.icon}`}><Icon path={ICON_PATH[t.kind]} className="h-4 w-4" /></span>
             <p className="min-w-0 flex-1 text-sm font-medium leading-5 text-white">{t.message}</p>
-            <button type="button" aria-label="Đóng thông báo" onClick={() => onDismiss(t.id)} className="text-slate-400 transition hover:text-white"><Icon path={ICON_PATH.error} className="h-4 w-4" /></button>
+            <button type="button" aria-label={i18n.t('Đóng thông báo')} onClick={() => onDismiss(t.id)} className="text-slate-400 transition hover:text-white"><Icon path={ICON_PATH.error} className="h-4 w-4" /></button>
             <span className={`toast-progress ${tone.bar}`} style={{ animationDuration: `${DURATION[t.kind]}ms` }} />
           </div>
         );
@@ -54,7 +55,7 @@ function ToastStack({ toasts, onDismiss }) {
 }
 
 function ConfirmDialog({ request, onClose }) {
-  const { title, message, details = [], tone = 'primary', confirmText = 'Xác nhận', cancelText = 'Để sau', input } = request;
+  const { title, message, details = [], tone = 'primary', confirmText = i18n.t('Xác nhận'), cancelText = i18n.t('Để sau'), input } = request;
   const ref = useRef(null);
   const cancelRef = useRef(null);
   const [value, setValue] = useState(input?.defaultValue ?? '');

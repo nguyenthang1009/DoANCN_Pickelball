@@ -3,7 +3,7 @@ const path = require('path');
 const nodemailer = require('nodemailer');
 const QRCode = require('qrcode');
 const pool = require('../config/db');
-const { mail, appUrl, isProduction } = require('../config/env');
+const { mail, appUrl, isProduction, db } = require('../config/env');
 const { nowInVietnam } = require('../utils/time');
 
 // Thư gửi khách. Thư theo đơn được xếp hàng trong CSDL cùng transaction với nghiệp vụ: nghiệp vụ lỗi thì không có thư,
@@ -13,61 +13,119 @@ const OUTBOX_DIR = path.join(__dirname, '..', '..', 'outbox');
 const RETRY_MINUTES = [1, 5, 15, 60, 240];
 const MAX_PER_DAY = 30; // thư theo đơn cho một địa chỉ
 
-const transport = mail.host
+// CSDL thử nghiệm, trình diễn (tên kết thúc bằng _e2e, _demo, _test) chứa email mẫu như customer1@gmail.com có thể là hộp thư
+// của người lạ: dù đã cấu hình SMTP cũng chỉ ghi thư ra thư mục outbox, không gửi ra ngoài.
+// Ngoại lệ: máy chủ thư nằm ngay trên máy này (máy chủ giả của bài thử, hộp thư thử như MailHog) không gửi ra Internet được.
+const sandboxDb = /_(e2e|demo|test)$/i.test(db.database);
+const localSmtp = /^(127\.\d+\.\d+\.\d+|localhost|::1)$/i.test(mail.host);
+const transport = mail.host && (!sandboxDb || localSmtp)
   ? nodemailer.createTransport({ host: mail.host, port: mail.port, secure: mail.port === 465, requireTLS: mail.requireTls, auth: mail.user ? { user: mail.user, pass: mail.password } : undefined, connectionTimeout: 10000, greetingTimeout: 10000, socketTimeout: 20000 })
   : null;
 
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const vnd = (n) => `${Number(n || 0).toLocaleString('vi-VN')}đ`;
+const vnd = (n, lang = 'vi') => (lang === 'en' ? `${Number(n || 0).toLocaleString('en-US')}₫` : `${Number(n || 0).toLocaleString('vi-VN')}đ`);
 const dmy = (d) => `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}`;
-const METHOD = { TRANSFER: 'chuyển khoản', CASH: 'tiền mặt tại cơ sở' };
+const METHOD = { vi: { TRANSFER: 'chuyển khoản', CASH: 'tiền mặt tại cơ sở' }, en: { TRANSFER: 'bank transfer', CASH: 'cash at the venue' } };
+// Thư gửi khách theo ngôn ngữ khách chọn (users.locale). Tên sân, tên cơ sở, địa chỉ giữ nguyên như Admin đặt.
+const FOOTER = {
+  vi: 'Thư tự động, vui lòng không trả lời. Bạn nhận thư này vì có tài khoản tại Pickleball Booking.',
+  en: 'This is an automated email, please do not reply. You are receiving it because you have an account at Pickleball Booking.',
+};
+const courtEn = (name) => String(name ?? '').replace(/^Sân\b/, 'Court').replace(/\(Trong nhà\)/, '(Indoor)').replace(/\(Ngoài trời\)/, '(Outdoor)');
+const venueEn = (name) => String(name ?? '').replace(/^Cụm sân Pickleball\b/, 'Pickleball Courts').replace(/\bQuận (\d+)/, 'District $1');
+// Lý do hủy hệ thống tự ghi; lý do nhân sự tự gõ thì giữ nguyên
+const REASON_EN = { 'Khách tự hủy': 'Cancelled by you', 'Quản lý hủy': 'Cancelled by the venue' };
 
-function layout({ heading, lead, rows = [], button, note, image }) {
+function layout({ heading, lead, rows = [], button, note, image, lang = 'vi' }) {
   const table = rows.length ? `<table role="presentation" width="100%" style="border-collapse:collapse;margin:16px 0">${rows.map(([k, v]) => `<tr><td style="padding:8px 0;border-bottom:1px solid #e2e8f0;color:#475569">${esc(k)}</td><td style="padding:8px 0;border-bottom:1px solid #e2e8f0;text-align:right;font-weight:600">${esc(v)}</td></tr>`).join('')}</table>` : '';
-  return `<!doctype html><html lang="vi"><body style="margin:0;background:#f1f5f9;font-family:Arial,Helvetica,sans-serif;color:#0f172a">
+  return `<!doctype html><html lang="${lang === 'en' ? 'en' : 'vi'}"><body style="margin:0;background:#f1f5f9;font-family:Arial,Helvetica,sans-serif;color:#0f172a">
 <table role="presentation" width="100%"><tr><td align="center" style="padding:24px 12px"><table role="presentation" width="100%" style="max-width:520px;background:#fff;border-radius:12px;overflow:hidden">
 <tr><td style="background:#0f766e;color:#fff;padding:18px 24px;font-size:18px;font-weight:700">Pickleball Booking</td></tr>
 <tr><td style="padding:24px;font-size:15px;line-height:1.6"><h1 style="margin:0 0 8px;font-size:20px">${esc(heading)}</h1><p style="margin:0">${esc(lead)}</p>${table}
-${image ? '<p style="text-align:center;margin:16px 0"><img src="cid:qr" alt="Mã QR nhận sân" width="200" height="200"></p>' : ''}
+${image ? `<p style="text-align:center;margin:16px 0"><img src="cid:qr" alt="${lang === 'en' ? 'Check-in QR code' : 'Mã QR nhận sân'}" width="200" height="200"></p>` : ''}
 ${button ? `<p style="text-align:center;margin:20px 0"><a href="${esc(button.href)}" style="background:#0f766e;color:#fff;text-decoration:none;padding:12px 24px;border-radius:8px;font-weight:600;display:inline-block">${esc(button.label)}</a></p>` : ''}
 ${note ? `<p style="margin:0;font-size:13px;color:#475569">${esc(note)}</p>` : ''}</td></tr>
-<tr><td style="padding:16px 24px;background:#f8fafc;font-size:12px;color:#64748b">Thư tự động, vui lòng không trả lời. Bạn nhận thư này vì có tài khoản tại Pickleball Booking.</td></tr>
+<tr><td style="padding:16px 24px;background:#f8fafc;font-size:12px;color:#64748b">${FOOTER[lang] ?? FOOTER.vi}</td></tr>
 </table></td></tr></table></body></html>`;
 }
 
 const plain = ({ heading, lead, rows = [], button, note }) => [heading, '', lead, ...rows.map(([k, v]) => `${k}: ${v}`), ...(button ? ['', `${button.label}: ${button.href}`] : []), ...(note ? ['', note] : [])].join('\n');
 
-// Thư theo đơn: đọc lại đơn lúc gửi nên luôn đúng trạng thái mới nhất; đơn đổi trạng thái thì thư cũ không còn đúng sẽ bỏ qua
+// Thư theo đơn: đọc lại đơn lúc gửi nên luôn đúng trạng thái mới nhất; đơn đổi trạng thái thì thư cũ không còn đúng sẽ bỏ qua.
+// Ngôn ngữ đọc lúc gửi: khách đổi ngôn ngữ trước khi thư đi thì thư theo ngôn ngữ mới.
 async function bookingMail(template, bookingId) {
   const bookings = require('./booking.service');
   const refunds = require('./refund.service');
-  const [[row]] = await pool.query('SELECT booking_code FROM bookings WHERE id = ?', [bookingId]);
+  const [[row]] = await pool.query('SELECT b.booking_code, u.locale FROM bookings b LEFT JOIN users u ON u.id = b.customer_id WHERE b.id = ?', [bookingId]);
   if (!row) return null;
   const [b] = await refunds.attach([await bookings.findByCode(row.booking_code)]);
+  return row.locale === 'en' ? bookingMailEn(template, b) : bookingMailVi(template, b);
+}
+
+async function ticketQr(b) {
+  return [{ filename: `ve-${b.bookingCode}.png`, content: await QRCode.toBuffer(b.qrPayload, { width: 400, margin: 2 }), cid: 'qr' }];
+}
+
+async function bookingMailVi(template, b) {
+  const money = (n) => vnd(n);
   const when = [['Cơ sở', b.venueName], ['Sân', b.courtName], ['Ngày', dmy(b.bookingDate)], ['Giờ', `${b.startTime} đến ${b.endTime}`], ['Mã đơn', b.bookingCode]];
   const myBookings = { href: `${appUrl}/lich-dat`, label: 'Xem lịch đặt của tôi' };
+  const method = METHOD.vi;
   if (template === 'TICKET') {
     if (b.paymentStatus !== 'PAID' || b.checkinStatus !== 'PENDING') return null;
     return {
       subject: `Vé đặt sân ${b.bookingCode}: ${dmy(b.bookingDate)} lúc ${b.startTime}`,
-      body: { heading: 'Đặt sân thành công', lead: `Chào ${b.customerName}, cơ sở đã nhận ${vnd(b.totalAmount)}. Đưa mã QR dưới đây cho lễ tân khi đến sân.`, rows: [...when, ['Số người chơi', b.playerCount], ['Đã thanh toán', vnd(b.totalAmount)]], image: true, button: { href: `${appUrl}/ve/${b.bookingCode}`, label: 'Mở vé' }, note: 'Không gửi mã QR này cho người lạ: ai có mã cũng nhận được sân của bạn. Hủy càng sớm được hoàn càng nhiều, xem ở Lịch đặt của tôi.' },
-      attachments: [{ filename: `ve-${b.bookingCode}.png`, content: await QRCode.toBuffer(b.qrPayload, { width: 400, margin: 2 }), cid: 'qr' }],
+      body: { heading: 'Đặt sân thành công', lead: `Chào ${b.customerName}, cơ sở đã nhận ${money(b.totalAmount)}. Đưa mã QR dưới đây cho lễ tân khi đến sân.`, rows: [...when, ['Số người chơi', b.playerCount], ['Đã thanh toán', money(b.totalAmount)]], image: true, button: { href: `${appUrl}/ve/${b.bookingCode}`, label: 'Mở vé' }, note: 'Không gửi mã QR này cho người lạ: ai có mã cũng nhận được sân của bạn. Hủy càng sớm được hoàn càng nhiều, xem ở Lịch đặt của tôi.' },
+      attachments: await ticketQr(b),
     };
   }
   if (template === 'CANCELLED') {
     const refund = b.paymentStatus === 'REFUND_PENDING';
     return {
       subject: `Đã hủy đơn ${b.bookingCode}`,
-      body: { heading: 'Đơn đặt sân đã hủy', lead: refund ? `Chào ${b.customerName}, bạn được hoàn ${vnd(b.refundAmount)}.${b.refund?.ready ? ` Cơ sở sẽ trả bằng ${METHOD[b.refund.method]}.` : ' Hãy chọn cách nhận tiền để cơ sở hoàn cho bạn.'}` : `Chào ${b.customerName}, đơn đã hủy và không có tiền hoàn theo chính sách hủy.`, rows: [...when, ['Lý do', b.cancelReason ?? 'Không ghi'], ['Đã thanh toán', vnd(b.totalAmount)], ['Được hoàn', vnd(b.refundAmount ?? 0)], ...(b.retainedAmount ? [['Phí hủy', vnd(b.retainedAmount)]] : [])], button: refund && !b.refund?.ready ? { ...myBookings, label: 'Chọn cách nhận tiền' } : myBookings },
+      body: { heading: 'Đơn đặt sân đã hủy', lead: refund ? `Chào ${b.customerName}, bạn được hoàn ${money(b.refundAmount)}.${b.refund?.ready ? ` Cơ sở sẽ trả bằng ${method[b.refund.method]}.` : ' Hãy chọn cách nhận tiền để cơ sở hoàn cho bạn.'}` : `Chào ${b.customerName}, đơn đã hủy và không có tiền hoàn theo chính sách hủy.`, rows: [...when, ['Lý do', b.cancelReason ?? 'Không ghi'], ['Đã thanh toán', money(b.totalAmount)], ['Được hoàn', money(b.refundAmount ?? 0)], ...(b.retainedAmount ? [['Phí hủy', money(b.retainedAmount)]] : [])], button: refund && !b.refund?.ready ? { ...myBookings, label: 'Chọn cách nhận tiền' } : myBookings },
     };
   }
   if (template === 'REFUND_FIX') {
     if (!b.refund?.fixReason) return null;
-    return { subject: `Cần bạn gửi lại thông tin nhận tiền, đơn ${b.bookingCode}`, body: { heading: 'Nhờ bạn gửi lại thông tin nhận tiền', lead: `Chào ${b.customerName}, cơ sở chưa hoàn được ${vnd(b.refundAmount)} cho bạn.`, rows: [['Cơ sở nhắn', b.refund.fixReason], ['Mã đơn', b.bookingCode]], button: { ...myBookings, label: 'Gửi lại thông tin' } } };
+    return { subject: `Cần bạn gửi lại thông tin nhận tiền, đơn ${b.bookingCode}`, body: { heading: 'Nhờ bạn gửi lại thông tin nhận tiền', lead: `Chào ${b.customerName}, cơ sở chưa hoàn được ${money(b.refundAmount)} cho bạn.`, rows: [['Cơ sở nhắn', b.refund.fixReason], ['Mã đơn', b.bookingCode]], button: { ...myBookings, label: 'Gửi lại thông tin' } } };
   }
   if (template === 'REFUNDED') {
     if (b.paymentStatus !== 'REFUNDED') return null;
-    return { subject: `Đã hoàn ${vnd(b.refundAmount)} cho đơn ${b.bookingCode}`, body: { heading: 'Cơ sở đã hoàn tiền', lead: `Chào ${b.customerName}, cơ sở ghi nhận đã trả bạn ${vnd(b.refundAmount)}${b.refund?.paidMethod ? ` bằng ${METHOD[b.refund.paidMethod]}` : ''}.`, rows: [['Mã đơn', b.bookingCode], ['Số tiền', vnd(b.refundAmount)], ['Ghi chú', b.refundNote ?? ''], ...(b.refund?.paidMethod === 'TRANSFER' ? [['Nội dung chuyển khoản', b.refund.memo]] : [])], button: myBookings, note: 'Nếu bạn chưa nhận được tiền, hãy gọi cho cơ sở và đọc mã đơn.' } };
+    return { subject: `Đã hoàn ${money(b.refundAmount)} cho đơn ${b.bookingCode}`, body: { heading: 'Cơ sở đã hoàn tiền', lead: `Chào ${b.customerName}, cơ sở ghi nhận đã trả bạn ${money(b.refundAmount)}${b.refund?.paidMethod ? ` bằng ${method[b.refund.paidMethod]}` : ''}.`, rows: [['Mã đơn', b.bookingCode], ['Số tiền', money(b.refundAmount)], ['Ghi chú', b.refundNote ?? ''], ...(b.refund?.paidMethod === 'TRANSFER' ? [['Nội dung chuyển khoản', b.refund.memo]] : [])], button: myBookings, note: 'Nếu bạn chưa nhận được tiền, hãy gọi cho cơ sở và đọc mã đơn.' } };
+  }
+  return null;
+}
+
+// Bản tiếng Anh: cùng nội dung, cách viết của website đặt chỗ quốc tế. Lý do, ghi chú do nhân sự gõ giữ nguyên.
+async function bookingMailEn(template, b) {
+  const money = (n) => vnd(n, 'en');
+  const when = [['Venue', venueEn(b.venueName)], ['Court', courtEn(b.courtName)], ['Date', dmy(b.bookingDate)], ['Time', `${b.startTime} to ${b.endTime}`], ['Booking code', b.bookingCode]];
+  const myBookings = { href: `${appUrl}/lich-dat`, label: 'View my bookings' };
+  const method = METHOD.en;
+  const lang = 'en';
+  if (template === 'TICKET') {
+    if (b.paymentStatus !== 'PAID' || b.checkinStatus !== 'PENDING') return null;
+    return {
+      subject: `Your court booking ${b.bookingCode}: ${dmy(b.bookingDate)} at ${b.startTime}`,
+      body: { lang, heading: 'Your court is booked', lead: `Hi ${b.customerName}, we have received ${money(b.totalAmount)}. Show the QR code below at the front desk when you arrive.`, rows: [...when, ['Players', b.playerCount], ['Paid', money(b.totalAmount)]], image: true, button: { href: `${appUrl}/ve/${b.bookingCode}`, label: 'Open ticket' }, note: 'Do not share this QR code: anyone with it can check in to your court. The earlier you cancel, the more you get back. See My bookings for details.' },
+      attachments: await ticketQr(b),
+    };
+  }
+  if (template === 'CANCELLED') {
+    const refund = b.paymentStatus === 'REFUND_PENDING';
+    return {
+      subject: `Booking ${b.bookingCode} cancelled`,
+      body: { lang, heading: 'Your booking has been cancelled', lead: refund ? `Hi ${b.customerName}, you will get ${money(b.refundAmount)} back.${b.refund?.ready ? ` The venue will pay you by ${method[b.refund.method]}.` : ' Please choose how you would like to receive your refund.'}` : `Hi ${b.customerName}, your booking has been cancelled. Under the cancellation policy there is no refund.`, rows: [...when, ['Reason', REASON_EN[b.cancelReason] ?? b.cancelReason ?? 'Not given'], ['Paid', money(b.totalAmount)], ['Refund', money(b.refundAmount ?? 0)], ...(b.retainedAmount ? [['Cancellation fee', money(b.retainedAmount)]] : [])], button: refund && !b.refund?.ready ? { ...myBookings, label: 'Choose refund method' } : myBookings },
+    };
+  }
+  if (template === 'REFUND_FIX') {
+    if (!b.refund?.fixReason) return null;
+    return { subject: `Please resend your refund details, booking ${b.bookingCode}`, body: { lang, heading: 'Please resend your refund details', lead: `Hi ${b.customerName}, the venue could not refund ${money(b.refundAmount)} to you yet.`, rows: [['Message from the venue', b.refund.fixReason], ['Booking code', b.bookingCode]], button: { ...myBookings, label: 'Resend details' } } };
+  }
+  if (template === 'REFUNDED') {
+    if (b.paymentStatus !== 'REFUNDED') return null;
+    return { subject: `${money(b.refundAmount)} refunded for booking ${b.bookingCode}`, body: { lang, heading: 'Your refund has been paid', lead: `Hi ${b.customerName}, the venue has paid you ${money(b.refundAmount)}${b.refund?.paidMethod ? ` by ${method[b.refund.paidMethod]}` : ''}.`, rows: [['Booking code', b.bookingCode], ['Amount', money(b.refundAmount)], ['Note', b.refundNote ?? ''], ...(b.refund?.paidMethod === 'TRANSFER' ? [['Transfer reference', b.refund.memo]] : [])], button: myBookings, note: 'If you have not received the money, please call the venue and quote your booking code.' } };
   }
   return null;
 }
@@ -130,9 +188,12 @@ async function flush() {
 // Gửi ngay sau khi nghiệp vụ xong, không bắt khách chờ
 const flushSoon = () => setImmediate(() => flush().catch((err) => console.error('Gửi thư lỗi:', err.message)));
 
-const hhmmNow = () => { const n = nowInVietnam(); return `${n.time} ngày ${dmy(n.date)}`; };
+const hhmmNow = (lang = 'vi') => { const n = nowInVietnam(); return lang === 'en' ? `${n.time} on ${dmy(n.date)}` : `${n.time} ngày ${dmy(n.date)}`; };
 
-const sendReset = (user, token) => deliver(user.email, {
+const sendReset = (user, token) => deliver(user.email, user.locale === 'en' ? {
+  subject: 'Reset your Pickleball Booking password',
+  body: { lang: 'en', heading: 'Reset your password', lead: `Hi ${user.full_name}, tap the button below to set a new password. The link works once, for 30 minutes.`, button: { href: `${appUrl}/dat-lai-mat-khau#${token}`, label: 'Set a new password' }, note: 'If you did not ask for this, you can ignore this email. Your current password still works.' },
+} : {
   subject: 'Đặt lại mật khẩu Pickleball Booking',
   body: { heading: 'Đặt lại mật khẩu', lead: `Chào ${user.full_name}, bấm nút dưới để đặt mật khẩu mới. Đường dẫn dùng được một lần trong 30 phút.`, button: { href: `${appUrl}/dat-lai-mat-khau#${token}`, label: 'Đặt mật khẩu mới' }, note: 'Nếu bạn không yêu cầu, hãy bỏ qua thư này. Mật khẩu cũ vẫn dùng được.' },
 }, 'reset');
@@ -140,9 +201,12 @@ const sendStaffReset = (user) => deliver(user.email, {
   subject: 'Yêu cầu đặt lại mật khẩu',
   body: { heading: 'Tài khoản nhân sự', lead: `Chào ${user.full_name}, tài khoản nhân sự do quản trị viên đặt lại mật khẩu. Hãy liên hệ quản trị viên để được cấp mật khẩu mới.`, note: 'Nếu bạn không yêu cầu, hãy báo quản trị viên.' },
 }, 'staff-reset');
-const sendPasswordChanged = (user) => deliver(user.email, {
+const sendPasswordChanged = (user) => deliver(user.email, user.locale === 'en' ? {
+  subject: 'Your password was just changed',
+  body: { lang: 'en', heading: 'Password changed', lead: `Hi ${user.full_name}, your account password was changed at ${hhmmNow('en')} (Vietnam time). All signed-in devices have been signed out.`, note: 'If this was not you, use "Forgot password" on the sign-in page right away.' },
+} : {
   subject: 'Mật khẩu của bạn vừa được đổi',
   body: { heading: 'Mật khẩu đã đổi', lead: `Chào ${user.full_name}, mật khẩu tài khoản của bạn được đổi lúc ${hhmmNow()}. Các thiết bị đang đăng nhập đã bị đăng xuất.`, note: 'Nếu không phải bạn, hãy dùng "Quên mật khẩu" ở trang đăng nhập ngay.' },
 }, 'password-changed');
 
-module.exports = { enqueueForBooking, flush, flushSoon, sendReset, sendStaffReset, sendPasswordChanged, deliverable, OUTBOX_DIR, canSendSecrets: Boolean(transport) || !isProduction, mode: transport ? 'SMTP' : 'FILE' };
+module.exports = { enqueueForBooking, flush, flushSoon, sendReset, sendStaffReset, sendPasswordChanged, deliverable, OUTBOX_DIR, canSendSecrets: Boolean(transport) || !isProduction, mode: transport ? 'SMTP' : 'FILE', sandbox: Boolean(mail.host && sandboxDb && !localSmtp) };

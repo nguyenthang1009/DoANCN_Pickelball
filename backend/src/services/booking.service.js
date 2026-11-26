@@ -130,7 +130,7 @@ async function withRules(bookings) {
     out.push({
       ...b, invoiceNo: invoiceNoOf.get(b.id) ?? null, cancelDeadlineHours, checkinEarlyMinutes,
       canCancelOnline: b.paymentStatus === 'PENDING_PAYMENT' || paidCancellable,
-      cancelQuote: cancelQuote && { policy: cancelQuote.policy, percent: cancelQuote.percent, refundAmount: cancelQuote.refundAmount, retainedAmount: cancelQuote.retainedAmount, title: cancelQuote.title },
+      cancelQuote: cancelQuote && { policy: cancelQuote.policy, percent: cancelQuote.percent, refundAmount: cancelQuote.refundAmount, retainedAmount: cancelQuote.retainedAmount, hoursLeft: cancelQuote.hoursLeft, rules: cancelQuote.rules, title: cancelQuote.title },
     });
   }
   return out;
