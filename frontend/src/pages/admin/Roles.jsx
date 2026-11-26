@@ -67,7 +67,7 @@ export default function Roles() {
     <div className="pb-24">
       <PageHeader title="Phân quyền" subtitle="Vai trò nào được dùng chức năng nào. Mọi thay đổi đều ghi nhật ký." />
       <Card className="mt-4 overflow-x-auto p-0">
-        <table className="w-full min-w-[720px] text-left text-sm">
+        <table className="table-keep w-full min-w-[720px] text-left text-sm">
           <thead>
             <tr className="align-top">
               <th className="sticky left-0 bg-white px-4 py-3 font-medium text-slate-600">Quyền</th>

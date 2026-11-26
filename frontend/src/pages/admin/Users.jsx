@@ -4,6 +4,7 @@ import { api } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { useFeedback } from '../../lib/feedback';
 import PageHeader from '../../components/PageHeader';
+import ActionMenu, { MenuItem } from '../../components/ActionMenu';
 import { Alert, Badge, Button, Card, Input, Modal, Select, Spinner } from '../../components/ui';
 
 const ROLE = { ADMIN: 'Admin', MANAGER: 'Quản lý', STAFF: 'Lễ tân', CUSTOMER: 'Khách hàng' };
@@ -21,11 +22,13 @@ export default function Users() {
   const [error, setError] = useState('');
   const [created, setCreated] = useState(null);
   const [editing, setEditing] = useState(null);
+  const [creating, setCreating] = useState(false);
   const load = useCallback(() => { api(`/admin/users${filter ? `?role=${filter}` : ''}`).then((d) => setUsers(d.users)).catch((e) => setError(e.message)); }, [filter]);
   useEffect(() => { load(); }, [load]);
   useEffect(() => { api('/admin/venues').then((d) => setVenues(d.venues)).catch(() => {}); }, []);
   useEffect(() => { if (can('role.manage')) api('/admin/roles').then((d) => setRoles(d.roles.filter((r) => r.baseRole !== 'CUSTOMER'))).catch(() => {}); }, [can]);
   const venueName = (id) => venues.find((v) => v.id === id)?.name || '—';
+  const shortVenue = (id) => venueName(id).replace('Cụm sân Pickleball ', '');
 
   async function create(e) {
     e.preventDefault();
@@ -35,6 +38,7 @@ export default function Users() {
       setCreated(r);
       notify.success(`Đã tạo tài khoản ${r.user.fullName}`);
       setForm({ fullName: '', email: '', phone: '', role: 'STAFF', venueId: '' });
+      setCreating(false);
       load();
     } catch (err) { notify.error(err.message); }
   }
@@ -116,29 +120,33 @@ export default function Users() {
           <option value="">Tất cả</option>
           {Object.entries(ROLE).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
         </Select>
+        {can('user.manage') && <Button onClick={() => setCreating(true)} className="h-11">+ Tạo tài khoản</Button>}
       </PageHeader>
       <Alert>{error}</Alert>
       {created && <Alert kind="success">{created.reset ? 'Đã đặt lại mật khẩu' : 'Đã tạo'} {created.user.fullName}. Mật khẩu tạm: <b>{created.tempPassword}</b> (chỉ hiện một lần, nhân viên phải đổi ở lần đăng nhập đầu).</Alert>}
-      <div className="mt-4 grid gap-6 xl:grid-cols-[1fr_360px]">
+      <div className="mt-4">
         <Card className="overflow-x-auto p-0">
           {!users ? <Spinner /> : (
             <table className="w-full text-left text-sm">
-              <thead className="text-xs text-slate-600"><tr>{['Họ tên', 'Liên hệ', 'Vai trò', 'Cơ sở', 'Trạng thái', ''].map((h) => <th key={h} className="px-4 py-3 font-medium">{h}</th>)}</tr></thead>
+              <thead className="text-xs text-slate-600"><tr>{['Họ tên', 'Liên hệ', 'Vai trò', 'Trạng thái', ''].map((h) => <th key={h} className="px-4 py-3 font-medium">{h}</th>)}</tr></thead>
               <tbody>
                 {users.map((u) => (
                   <tr key={u.id} className="border-t border-slate-200">
                     <td className="px-4 py-3 font-medium">{u.fullName}{u.mustChangePassword && <div className="text-xs text-amber-700">Chưa đổi mật khẩu tạm</div>}</td>
                     <td className="px-4 py-3">{u.email}<div className="text-xs text-slate-600">{u.phone}</div></td>
-                    <td className="px-4 py-3">{u.roleName}</td>
-                    <td className="px-4 py-3">{u.venueId ? venueName(u.venueId) : '—'}</td>
+                    <td className="whitespace-nowrap px-4 py-3" title={u.venueId ? venueName(u.venueId) : undefined}>{u.roleName}{u.venueId && <div className="text-xs text-slate-500">{shortVenue(u.venueId)}</div>}</td>
                     <td className="px-4 py-3"><Badge tone={u.isActive ? 'green' : 'red'}>{u.isActive ? 'Hoạt động' : 'Đã khóa'}</Badge></td>
                     <td className="px-4 py-3 text-right">{u.id !== me.id && (
-                      <div className="flex justify-end gap-2">
-                        {u.role !== 'CUSTOMER' && can('audit.view') && <Link to={`/quan-tri/nhat-ky?actor=${u.id}`} className="rounded-lg px-3 py-1 text-sm font-semibold text-teal-700 hover:bg-teal-50">Nhật ký</Link>}
-                        {u.role !== 'CUSTOMER' && can('user.manage') && <Button kind="ghost" className="px-3 py-1 text-sm" onClick={() => setEditing({ user: u, fullName: u.fullName, phone: u.phone, venueId: u.venueId ?? '' })}>Sửa</Button>}
-                        {u.role !== 'CUSTOMER' && can('user.manage') && <Button kind="ghost" className="px-3 py-1 text-sm" onClick={() => resetPassword(u)}>Đặt lại mật khẩu</Button>}
-                        {u.role !== 'CUSTOMER' && roles.length > 0 && <Button kind="ghost" className="px-3 py-1 text-sm" onClick={() => setAssigning({ user: u, roleId: u.roleId, venueId: u.venueId ?? '' })}>Đổi vai trò</Button>}
+                      <div className="flex items-center justify-end gap-1 whitespace-nowrap">
                         <Button kind="secondary" className="px-3 py-1 text-sm" onClick={() => toggle(u)}>{u.isActive ? 'Khóa' : 'Mở khóa'}</Button>
+                        {u.role !== 'CUSTOMER' && (can('audit.view') || can('user.manage') || roles.length > 0) && (
+                          <ActionMenu>
+                            {can('user.manage') && <MenuItem onClick={() => setEditing({ user: u, fullName: u.fullName, phone: u.phone, venueId: u.venueId ?? '' })}>Sửa thông tin</MenuItem>}
+                            {roles.length > 0 && <MenuItem onClick={() => setAssigning({ user: u, roleId: u.roleId, venueId: u.venueId ?? '' })}>Đổi vai trò</MenuItem>}
+                            {can('user.manage') && <MenuItem onClick={() => resetPassword(u)}>Đặt lại mật khẩu</MenuItem>}
+                            {can('audit.view') && <MenuItem as={Link} to={`/quan-tri/nhat-ky?actor=${u.id}`}>Xem nhật ký</MenuItem>}
+                          </ActionMenu>
+                        )}
                       </div>
                     )}</td>
                   </tr>
@@ -147,9 +155,11 @@ export default function Users() {
             </table>
           )}
         </Card>
-        <Card>
-          <form className="flex flex-col gap-3" onSubmit={create}>
-            <h2 className="text-xl font-semibold">Tạo tài khoản nội bộ</h2>
+      </div>
+      {creating && (
+        <Modal title="Tạo tài khoản nội bộ" onClose={() => setCreating(false)} footer={<><Button kind="ghost" onClick={() => setCreating(false)}>Đóng</Button><Button type="submit" form="create-user">Tạo tài khoản</Button></>}>
+          <p className="mb-3 text-sm text-slate-600">Mật khẩu tạm hiện một lần sau khi tạo, nhân viên phải đổi ở lần đăng nhập đầu.</p>
+          <form id="create-user" className="flex flex-col gap-3" onSubmit={create}>
             <Input label="Họ tên" required value={form.fullName} onChange={(e) => setForm({ ...form, fullName: e.target.value })} />
             <Input label="Email" type="email" required value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
             <Input label="Số điện thoại" required value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} />
@@ -162,10 +172,9 @@ export default function Users() {
                 {venues.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
               </Select>
             )}
-            <Button type="submit">Tạo tài khoản</Button>
           </form>
-        </Card>
-      </div>
+        </Modal>
+      )}
       {editing && (
         <Modal
           title={`Sửa thông tin: ${editing.user.fullName}`}

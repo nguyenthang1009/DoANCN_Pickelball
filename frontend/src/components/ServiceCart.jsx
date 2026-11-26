@@ -13,7 +13,7 @@ export function ServiceThumb({ item, className = 'h-12 w-12' }) {
 
 // Lưới thẻ món có ảnh để bấm thêm vào giỏ + danh sách món trong giỏ có tăng/giảm số lượng.
 // onChange nhận hàm cập nhật (setState) để bấm nhanh nhiều món liên tiếp không ghi đè nhau.
-export default function ServiceCart({ services, cart, onChange, columns = 'grid-cols-2 sm:grid-cols-3' }) {
+export default function ServiceCart({ services, cart, onChange, columns = 'grid-cols-[repeat(auto-fill,minmax(8.5rem,1fr))]' }) {
   const add = (s) => onChange((c) => ({ ...c, [s.id]: (c[s.id] || 0) + 1 }));
   const dec = (id) => onChange((c) => { const next = { ...c, [id]: (c[id] || 0) - 1 }; if (next[id] <= 0) delete next[id]; return next; });
   const lines = services.filter((s) => cart[s.id]);
@@ -23,7 +23,7 @@ export default function ServiceCart({ services, cart, onChange, columns = 'grid-
         {services.map((s) => (
           <button key={s.id} type="button" onClick={() => add(s)} className={`service-tile ${cart[s.id] ? 'service-tile-active' : ''}`}>
             <span className="relative block">
-              <ServiceThumb item={s} className="aspect-[4/3] w-full" />
+              <ServiceThumb item={s} className="aspect-[16/10] w-full" />
               {cart[s.id] > 0 && <span className="service-tile-count">{cart[s.id]}</span>}
             </span>
             <span className="mt-2 block text-xs text-slate-600">{GROUP[s.category]}</span>

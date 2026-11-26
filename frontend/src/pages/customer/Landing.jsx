@@ -68,7 +68,7 @@ const Marquee = ({ images, reverse = false }) => (
 );
 
 const Score = ({ label, value, format }) => (
-  <div className="flex-1 px-4 py-5 text-center sm:px-8">
+  <div className="px-2 py-4 text-center sm:px-6 sm:py-5">
     <p className="text-4xl font-black italic text-lime-300 lg:text-5xl">{value === null ? '–' : <CountUp value={value} format={format} />}</p>
     <p className="mt-1 text-xs font-semibold uppercase tracking-widest text-slate-300">{label}</p>
   </div>
@@ -164,7 +164,7 @@ export default function Landing() {
       </Section>
 
       <section className="slash-band bg-slate-900">
-        <div className="mx-auto flex max-w-5xl flex-wrap divide-x divide-white/10 px-4 py-6">
+        <div className="mx-auto grid max-w-5xl grid-cols-2 px-4 py-6 sm:grid-cols-4 sm:divide-x sm:divide-white/10">
           <Score label="Cơ sở" value={venues.length ? venues.length : null} />
           <Score label="Sân đang mở" value={total('courtCount')} />
           <Score label="Sân ngoài trời" value={total('outdoor')} />

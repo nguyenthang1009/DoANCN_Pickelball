@@ -61,7 +61,7 @@ function Week({ venueId, query }) {
       </div>
       {!data ? <Spinner /> : (
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[980px] table-fixed text-sm">
+          <table className="w-full min-w-[820px] table-fixed text-sm">
             <thead>
               <tr className="text-xs text-slate-600">
                 <th className="w-40 px-3 py-2 text-left font-medium">Nhân sự</th>

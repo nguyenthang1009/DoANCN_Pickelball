@@ -134,7 +134,7 @@ function Log({ filters, venues, params, setParams }) {
           <>
             <div className="flex items-center justify-between px-4 py-3 text-sm text-slate-600"><span>{data.total.toLocaleString('vi-VN')} thao tác từ {data.from.split('-').reverse().join('/')} đến {data.to.split('-').reverse().join('/')}</span></div>
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[860px] text-sm">
+              <table className="w-full min-w-[800px] text-sm">
                 <thead className="text-xs text-slate-600"><tr>{['Thời gian', 'Người thực hiện', 'Cơ sở', 'Thao tác', 'Đối tượng', ''].map((h) => <th key={h} className="px-4 py-2 text-left font-medium">{h}</th>)}</tr></thead>
                 <tbody>
                   {data.items.length === 0 && <tr><td colSpan={6} className="px-4 py-8 text-center text-slate-600">Không có thao tác nào khớp bộ lọc.</td></tr>}

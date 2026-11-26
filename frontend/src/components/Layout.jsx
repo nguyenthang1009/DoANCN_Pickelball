@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate } from 'react-router';
 import { useAuth, homeFor } from '../lib/auth';
 import { useFeedback } from '../lib/feedback';
@@ -10,6 +10,7 @@ import { Spinner } from './ui';
 import { DutyBar, DutyProvider } from '../lib/duty';
 import ReviewPrompt from './ReviewPrompt';
 import { PlayingProvider, usePlaying } from '../lib/playing';
+import { useResponsiveTables } from '../lib/responsiveTables';
 
 function Brand({ to = '/', light = false }) {
   return (
@@ -56,6 +57,8 @@ function CustomerShell({ fullBleed = false }) {
   const { pathname } = useLocation();
   const [menuOpen, setMenuOpen] = useState(false);
   useEffect(() => setMenuOpen(false), [pathname]);
+  const mainRef = useRef(null);
+  useResponsiveTables(mainRef, pathname);
   const link = ({ isActive }) => `nav-link ${isActive ? 'active font-semibold text-slate-900' : 'text-slate-600'}`;
   const doLogout = () => logout().then(() => { notify.info('Đã đăng xuất, hẹn gặp lại trên sân!'); navigate('/'); });
   // Cùng một danh sách mục cho thanh ngang (máy tính) và menu thả xuống (điện thoại)
@@ -113,7 +116,7 @@ function CustomerShell({ fullBleed = false }) {
         )}
       </header>
       {fullBleed ? <main><Outlet /></main> : (
-        <main key={pathname} className="page-enter mx-auto max-w-7xl px-4 py-8 lg:px-8">
+        <main ref={mainRef} key={pathname} className="page-enter mx-auto max-w-7xl px-4 py-6 lg:px-8 lg:py-8">
           <Outlet />
         </main>
       )}
@@ -182,6 +185,8 @@ function StaffShell() {
   const { pathname } = useLocation();
   const [open, setOpen] = useState(false);
   useEffect(() => setOpen(false), [pathname]);
+  const mainRef = useRef(null);
+  useResponsiveTables(mainRef, pathname);
   // Lễ tân, quản lý nhận cảnh báo ở mọi trang khi có người vào sân mà không có đơn
   const onAlert = useCallback((a) => notify.warning(a.message), [notify]);
   useLightingWatch(can('lighting.view') ? user.venueId : null, null, onAlert);
@@ -191,21 +196,22 @@ function StaffShell() {
   const initials = user.fullName.replace(/\(.*\)/, '').trim().split(/\s+/).slice(-2).map((w) => w[0]).join('').toUpperCase();
 
   return (
-    <div className="staff-shell min-h-screen lg:flex">
+    <div className="staff-shell min-h-screen">
       <RouteProgress />
       {open && <button type="button" aria-label="Đóng menu" className="fixed inset-0 z-30 bg-slate-950/60 lg:hidden" onClick={() => setOpen(false)} />}
-      <aside className={`staff-sidebar fixed inset-y-0 left-0 z-40 flex w-64 shrink-0 flex-col transition-transform duration-300 lg:sticky lg:top-0 lg:h-screen lg:translate-x-0 ${open ? 'translate-x-0' : '-translate-x-full'}`}>
-        <div className="flex items-center justify-between px-5 pb-3 pt-5">
+      {/* Màn 1024–1279px: menu thu thành dải biểu tượng, rê chuột hoặc dùng phím Tab thì mở ra đè lên nội dung */}
+      <aside className={`staff-sidebar fixed inset-y-0 left-0 z-40 flex w-64 flex-col transition-[transform,width] duration-300 ease-out lg:translate-x-0 ${open ? 'translate-x-0' : '-translate-x-full'}`}>
+        <div className="flex items-center justify-between px-5 pb-3 pt-5 rail-pad">
           <Brand to={homeFor(user)} light />
           <button type="button" aria-label="Đóng menu" className="text-slate-400 lg:hidden" onClick={() => setOpen(false)}><Icon name="close" /></button>
         </div>
         <nav className="flex-1 overflow-y-auto px-3 pb-3">
           {groups.map(([title, items]) => (
             <div key={title} className="mt-4">
-              <p className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-widest text-slate-500">{title}</p>
+              <p className="rail-title px-3 pb-1 text-[11px] font-semibold uppercase tracking-widest text-slate-500">{title}</p>
               {items.map((m) => (
-                <NavLink key={m.to} to={m.to} className={({ isActive }) => `staff-link ${isActive ? 'staff-link-active' : ''}`}>
-                  <Icon name={m.icon} className="h-[18px] w-[18px] shrink-0" />{m.label}
+                <NavLink key={m.to} to={m.to} title={m.label} className={({ isActive }) => `staff-link ${isActive ? 'staff-link-active' : ''}`}>
+                  <Icon name={m.icon} className="h-[18px] w-[18px] shrink-0" /><span className="rail-label truncate">{m.label}</span>
                 </NavLink>
               ))}
             </div>
@@ -214,25 +220,25 @@ function StaffShell() {
         <div className="border-t border-white/10 p-4">
           <div className="flex items-center gap-3">
             <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-lime-300 text-sm font-black text-slate-900">{initials}</span>
-            <div className="min-w-0">
+            <div className="rail-label min-w-0">
               <p className="truncate text-sm font-semibold text-white">{user.fullName}</p>
               <p className="truncate text-xs text-slate-400">{user.roleName} · {user.venueName ? user.venueName.replace('Cụm sân Pickleball ', '') : 'Toàn chuỗi'}</p>
             </div>
           </div>
-          <div className="mt-3 flex gap-2 text-sm">
-            <Link to="/dat-san" className="staff-action"><Icon name="globe" className="h-4 w-4" />Website</Link>
-            <button type="button" onClick={() => logout().then(() => { notify.info('Đã đăng xuất'); navigate('/dang-nhap'); })} className="staff-action"><Icon name="logout" className="h-4 w-4" />Thoát</button>
+          <div className="rail-actions mt-3 flex gap-2 text-sm">
+            <Link to="/dat-san" className="staff-action" title="Website"><Icon name="globe" className="h-4 w-4 shrink-0" /><span className="rail-label">Website</span></Link>
+            <button type="button" onClick={() => logout().then(() => { notify.info('Đã đăng xuất'); navigate('/dang-nhap'); })} className="staff-action" title="Thoát"><Icon name="logout" className="h-4 w-4 shrink-0" /><span className="rail-label">Thoát</span></button>
           </div>
         </div>
       </aside>
-      <div className="min-w-0 flex-1">
+      <div className="min-w-0 lg:pl-20 xl:pl-64">
         <div className="sticky top-0 z-20 flex h-14 items-center gap-3 border-b border-slate-200 bg-white/85 px-4 backdrop-blur lg:px-8">
           <button type="button" aria-label="Mở menu" className="text-slate-700 lg:hidden" onClick={() => setOpen(true)}><Icon name="menu" /></button>
           <p className="min-w-0 truncate text-sm text-slate-600">{current?.group} <span className="px-1 text-slate-300">/</span> <span className="font-semibold text-slate-900">{current?.label}</span></p>
           <div className="ml-auto"><Clock /></div>
         </div>
         <DutyBar />
-        <main key={pathname} className="page-enter min-w-0 p-4 lg:p-8"><Outlet /></main>
+        <main ref={mainRef} key={pathname} className="page-enter min-w-0 p-4 lg:p-8"><Outlet /></main>
       </div>
     </div>
   );

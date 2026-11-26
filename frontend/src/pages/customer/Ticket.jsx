@@ -8,7 +8,15 @@ import { Alert, Card, CheckinBadge, PaymentBadge, Spinner } from '../../componen
 import OrderPanel from '../../components/OrderPanel';
 import CancelPolicy from '../../components/CancelPolicy';
 
-// Vé điện tử: mã QR chứa mã đơn + chữ ký HMAC (BR13), lễ tân quét để nhận sân
+const Row = ({ label, children }) => (
+  <div className="flex items-center justify-between gap-4 py-2">
+    <span className="shrink-0 text-sm text-slate-500">{label}</span>
+    <span className="min-w-0 text-right text-sm font-medium">{children}</span>
+  </div>
+);
+
+// Vé điện tử: mã QR chứa mã đơn + chữ ký HMAC (BR13), lễ tân quét để nhận sân.
+// Máy tính: vé bên trái, thông tin và chính sách bên phải để vừa một màn hình; điện thoại xếp dọc.
 export default function Ticket() {
   const { code } = useParams();
   const [booking, setBooking] = useState(null);
@@ -20,36 +28,56 @@ export default function Ticket() {
   if (!booking) return error ? <Alert>{error}</Alert> : <Spinner />;
   const opensAt = minutesOf(booking.startTime) - booking.checkinEarlyMinutes;
   const opens = `${String(Math.floor(opensAt / 60)).padStart(2, '0')}:${String(opensAt % 60).padStart(2, '0')}`;
+  const [weekday, day] = fullDate(booking.bookingDate).split(', ');
 
   return (
-    <div className="mx-auto flex max-w-sm flex-col gap-4">
-      <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-semibold">Vé của bạn</h1>
+    <div className="mx-auto flex max-w-4xl flex-col gap-5">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="sport-title text-2xl lg:text-3xl">Vé của bạn</h1>
+          <p className="text-sm text-slate-600">Đưa mã QR cho lễ tân từ {opens} để nhận sân</p>
+        </div>
         <PaymentBadge status={booking.paymentStatus} />
       </div>
-      <Card className="flex flex-col items-center gap-4">
-        <div className="w-full">
-          <p className="text-xl font-semibold">{booking.courtName}</p>
-          <p className="text-xs text-slate-600">{booking.venueName}</p>
+
+      <div className="stagger grid items-start gap-5 md:grid-cols-[minmax(0,22rem)_minmax(0,1fr)]">
+        <Card className="ticket-card flex flex-col items-center gap-4 p-5">
+          <div className="w-full">
+            <p className="text-xl font-semibold">{booking.courtName}</p>
+            <p className="text-xs text-slate-600">{booking.venueName}</p>
+          </div>
+          <div className="flex w-full items-center justify-between rounded-lg bg-teal-50 px-4 py-3">
+            <div><p className="text-xs text-slate-600">{weekday}</p><p className="font-semibold">{day}</p></div>
+            <div className="text-right"><p className="text-xs text-slate-600">{booking.slots.length * 30} phút</p><p className="font-semibold">{booking.startTime} – {booking.endTime}</p></div>
+          </div>
+          {booking.qrPayload
+            ? <div className="qr-frame"><QRCodeSVG value={booking.qrPayload} size={184} marginSize={1} className="qr-in" aria-label="Mã QR nhận sân" /></div>
+            : <Alert kind="warning">Vé này không dùng để nhận sân được. Xem trạng thái đơn ở Lịch đặt của tôi.</Alert>}
+          <p className="font-mono text-sm font-semibold tracking-wider">{booking.bookingCode}</p>
+        </Card>
+
+        <div className="flex flex-col gap-4">
+          <Card className="p-5">
+            <div className="divide-y divide-slate-100">
+              <Row label="Khách hàng">{booking.customerName}</Row>
+              <Row label="Số người chơi">{booking.playerCount} người{booking.extraPlayerAmount > 0 ? ` · phụ thu ${vnd(booking.extraPlayerAmount)}` : ''}</Row>
+              <Row label="Đã thanh toán">{vnd(booking.totalAmount)} · {booking.paymentMethod === 'CASH' ? 'Tiền mặt' : 'VietQR'}</Row>
+              <Row label="Nhận sân"><CheckinBadge status={booking.checkinStatus} /></Row>
+            </div>
+            <div className="mt-3 flex flex-wrap gap-2 border-t border-slate-200 pt-3 text-sm">
+              {booking.invoiceNo && <Link to={`/hoa-don/${booking.invoiceNo}`} className="rounded-lg border border-slate-200 px-3 py-1.5 font-semibold transition hover:-translate-y-px hover:border-teal-700 hover:text-teal-700">Xem hóa đơn</Link>}
+              <Link to="/lich-dat" className="rounded-lg border border-slate-200 px-3 py-1.5 font-semibold transition hover:-translate-y-px hover:border-teal-700 hover:text-teal-700">Lịch đặt của tôi</Link>
+            </div>
+          </Card>
+          {booking.checkinStatus === 'CHECKED_IN' && <OrderPanel booking={booking} />}
+          {booking.checkinStatus === 'PENDING' && (
+            <>
+              <p className="text-xs text-slate-600">Hủy được tới trước giờ chơi ở mục Lịch đặt, số tiền hoàn theo chính sách dưới đây.</p>
+              <CancelPolicy items={booking.cancelPolicySummary} compact />
+            </>
+          )}
         </div>
-        <div className="flex w-full items-center justify-between rounded-lg bg-teal-50 px-4 py-3">
-          <div><p className="text-xs text-slate-600">{fullDate(booking.bookingDate).split(',')[0]}</p><p className="font-semibold">{fullDate(booking.bookingDate).split(', ')[1]}</p></div>
-          <div className="text-right"><p className="text-xs text-slate-600">{booking.slots.length * 30} phút</p><p className="font-semibold">{booking.startTime} – {booking.endTime}</p></div>
-        </div>
-        {booking.qrPayload ? <QRCodeSVG value={booking.qrPayload} size={200} aria-label="Mã QR nhận sân" /> : <Alert kind="warning">Vé này không dùng để nhận sân được. Xem trạng thái đơn ở Lịch đặt của tôi.</Alert>}
-        <p className="font-semibold">{booking.bookingCode}</p>
-        <div className="flex w-full flex-col gap-2 border-t border-dashed border-slate-200 pt-3 text-sm">
-          <div className="flex justify-between"><span className="text-slate-600">Khách hàng</span><span>{booking.customerName}</span></div>
-          <div className="flex justify-between"><span className="text-slate-600">Số người chơi</span><span>{booking.playerCount} người{booking.extraPlayerAmount > 0 ? ` · phụ thu ${vnd(booking.extraPlayerAmount)}` : ''}</span></div>
-          <div className="flex justify-between"><span className="text-slate-600">Đã thanh toán</span><span>{vnd(booking.totalAmount)} · {booking.paymentMethod === 'CASH' ? 'Tiền mặt' : 'VietQR'}</span></div>
-          <div className="flex items-center justify-between"><span className="text-slate-600">Nhận sân</span><CheckinBadge status={booking.checkinStatus} /></div>
-        </div>
-      </Card>
-      {booking.checkinStatus === 'CHECKED_IN' && <OrderPanel booking={booking} />}
-      <p className="rounded-lg bg-white px-3 py-2 text-xs text-slate-600">Đưa mã QR cho lễ tân từ {opens}. Hủy được tới trước giờ chơi ở mục Lịch đặt, số tiền hoàn theo chính sách bên dưới.</p>
-      {booking.checkinStatus === 'PENDING' && <CancelPolicy items={booking.cancelPolicySummary} compact />}
-      {booking.invoiceNo && <Link to={`/hoa-don/${booking.invoiceNo}`} className="text-center text-sm font-semibold text-teal-700">Xem hóa đơn {booking.invoiceNo}</Link>}
-      <Link to="/lich-dat" className="text-center text-sm font-semibold text-teal-700">← Lịch đặt của tôi</Link>
+      </div>
     </div>
   );
 }

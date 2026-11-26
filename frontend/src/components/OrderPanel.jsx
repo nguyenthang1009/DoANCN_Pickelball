@@ -64,7 +64,7 @@ export default function OrderPanel({ booking, standalone = false }) {
       </div>
       {open && menu.canOrder && (
         <div className="flex flex-col gap-3 border-t border-slate-200 pt-3">
-          {menu.items.length === 0 ? <p className="text-sm text-slate-600">Cơ sở chưa có món nào.</p> : <ServiceCart services={menu.items} cart={cart} onChange={setCart} columns={standalone ? 'grid-cols-2 sm:grid-cols-3 lg:grid-cols-4' : 'grid-cols-2'} />}
+          {menu.items.length === 0 ? <p className="text-sm text-slate-600">Cơ sở chưa có món nào.</p> : <ServiceCart services={menu.items} cart={cart} onChange={setCart} columns={standalone ? 'grid-cols-[repeat(auto-fill,minmax(9rem,1fr))]' : 'grid-cols-2'} />}
           <input value={note} onChange={(e) => setNote(e.target.value.slice(0, 200))} placeholder="Ghi chú (VD: nước lạnh, vợt nhẹ)" className="h-10 rounded-lg border border-slate-200 px-3 text-sm" aria-label="Ghi chú cho lễ tân" />
           {/* Trang Gọi món: thanh gửi đơn bám đáy màn hình để trên điện thoại không phải cuộn xuống */}
           <div className={`flex items-center justify-between gap-2 ${standalone ? 'sticky bottom-3 z-10 rounded-xl border border-teal-700/30 bg-white/90 p-3 shadow-lg backdrop-blur' : ''}`}>

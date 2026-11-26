@@ -53,7 +53,7 @@ export default function Courts() {
     <div>
       <PageHeader title="Sân & bảng giá" subtitle={scope.venue ? `${scope.venue.name} · mở cửa ${scope.venue.openTime}–${scope.venue.closeTime}` : ''} scope={scope} />
       <Alert>{error}</Alert>
-      <div className="mt-4 grid gap-6 xl:grid-cols-[1fr_420px]">
+      <div className={`mt-4 grid gap-6 ${editing ? 'xl:grid-cols-[1fr_420px]' : ''}`}>
         <Card className="overflow-x-auto p-0">
           {!courts ? <Spinner /> : (
             <table className="w-full text-left text-sm">
@@ -64,13 +64,13 @@ export default function Courts() {
                     <td className="px-4 py-3 font-semibold">{c.name}</td>
                     <td className="px-4 py-3">{c.courtType === 'INDOOR' ? 'Trong nhà' : 'Ngoài trời'}</td>
                     <td className="px-4 py-3"><Badge tone={STATUS[c.status][0]}>{STATUS[c.status][1]}</Badge></td>
-                    <td className="flex flex-wrap justify-end gap-2 px-4 py-3">
+                    <td className="px-4 py-3"><div className="flex justify-end gap-2 whitespace-nowrap">
                       {can('price.manage') && <Button kind="ghost" className="px-3 py-1 text-sm" onClick={() => setEditing(c)}>Sửa giá</Button>}
                       {can('court.manage') && (c.status === 'ACTIVE'
                         ? <Button kind="secondary" className="px-3 py-1 text-sm" onClick={() => setClosing(c)}>Đặt bảo trì</Button>
                         : <Button kind="secondary" className="px-3 py-1 text-sm" onClick={() => reopen(c)}>Mở lại sân</Button>)}
                       {can('court.manage') && <Button kind="ghost" className="px-3 py-1 text-sm text-red-700" onClick={() => remove(c)}>Xóa</Button>}
-                    </td>
+                    </div></td>
                   </tr>
                 ))}
               </tbody>

@@ -59,13 +59,12 @@ export default function Venues() {
       <Card className="mt-4 overflow-x-auto p-0">
         {!venues ? <Spinner /> : (
           <table className="w-full text-left text-sm">
-            <thead className="text-xs text-slate-600"><tr>{['Cơ sở', 'Địa chỉ', 'Giờ mở cửa', 'Quản lý', 'Trạng thái', ''].map((h) => <th key={h} className="px-4 py-3 font-medium">{h}</th>)}</tr></thead>
+            <thead className="text-xs text-slate-600"><tr>{['Cơ sở', 'Giờ mở cửa', 'Quản lý', 'Trạng thái', ''].map((h) => <th key={h} className="px-4 py-3 font-medium">{h}</th>)}</tr></thead>
             <tbody>
               {venues.map((v) => (
                 <tr key={v.id} className="border-t border-slate-200">
-                  <td className="px-4 py-3 font-semibold">{v.name}</td>
-                  <td className="px-4 py-3">{v.address}</td>
-                  <td className="px-4 py-3">{v.openTime}–{v.closeTime}</td>
+                  <td className="px-4 py-3"><p className="min-w-[12rem] font-semibold">{v.name}</p><p className="text-xs text-slate-500">{v.address}</p></td>
+                  <td className="whitespace-nowrap px-4 py-3">{v.openTime}–{v.closeTime}</td>
                   <td className="px-4 py-3">
                     <select aria-label={`Quản lý ${v.name}`} className="h-9 rounded-lg border border-slate-200 px-2" value={v.managerId ?? ''} onChange={(e) => changeManager(v, e.target.value)}>
                       <option value="">Chưa có</option>
@@ -73,10 +72,10 @@ export default function Venues() {
                     </select>
                   </td>
                   <td className="px-4 py-3"><Badge tone={v.isActive ? 'green' : 'slate'}>{v.isActive ? 'Hoạt động' : 'Ngừng'}</Badge></td>
-                  <td className="flex justify-end gap-2 px-4 py-3">
+                  <td className="px-4 py-3"><div className="ml-auto flex w-max max-w-[9rem] flex-wrap justify-end gap-1.5 xl:max-w-none">
                     <Button kind="ghost" className="px-3 py-1 text-sm" onClick={() => editHours(v)}>Đổi giờ</Button>
                     <Button kind="secondary" className="px-3 py-1 text-sm" onClick={() => toggleVenue(v)}>{v.isActive ? 'Tạm ngừng' : 'Mở lại'}</Button>
-                  </td>
+                  </div></td>
                 </tr>
               ))}
             </tbody>

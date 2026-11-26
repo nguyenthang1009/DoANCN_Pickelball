@@ -60,31 +60,33 @@ export default function Services() {
       <Card className="mt-4 overflow-x-auto p-0">
         {!items ? <Spinner /> : (
           <table className="w-full text-left text-sm">
-            <thead className="text-xs text-slate-600"><tr>{['Ảnh', 'Tên', 'Nhóm', 'Đơn vị', 'Đơn giá', 'Trạng thái', ''].map((h) => <th key={h} className="px-4 py-3 font-medium">{h}</th>)}</tr></thead>
+            <thead className="text-xs text-slate-600"><tr>{['Món', 'Đơn giá', 'Trạng thái', ''].map((h) => <th key={h} className="px-4 py-3 font-medium">{h}</th>)}</tr></thead>
             <tbody>
               {items.map((s) => (
                 <tr key={s.id} className={`border-t border-slate-200 ${s.isActive ? '' : 'text-slate-600'}`}>
+                  {/* Ảnh, tên, nhóm, đơn vị gộp một ô: bảng gọn, không bị ép chữ trên màn nhỏ */}
                   <td className="px-4 py-3">
-                    <div className="flex items-center gap-2">
-                      <ServiceThumb item={s} className="h-14 w-14" />
-                      <div className="flex flex-col items-start gap-0.5 text-xs">
-                        <label className="cursor-pointer font-semibold text-teal-700 hover:underline">
-                          {s.imageUrl ? 'Đổi ảnh' : 'Thêm ảnh'}
-                          <input type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" onChange={(e) => pickImage(s, e)} />
-                        </label>
-                        {s.imageUrl && <button type="button" className="text-slate-600 hover:text-red-700" onClick={() => removeImage(s)}>Gỡ ảnh</button>}
+                    <div className="flex items-center gap-3">
+                      <ServiceThumb item={s} className="h-14 w-14 shrink-0" />
+                      <div className="min-w-[10rem]">
+                        <p className="font-medium">{s.name}</p>
+                        <p className="text-xs text-slate-500">{GROUP[s.category]} · tính theo {s.unit.toLowerCase()}</p>
+                        <div className="mt-1 flex gap-3 text-xs">
+                          <label className="cursor-pointer font-semibold text-teal-700 hover:underline">
+                            {s.imageUrl ? 'Đổi ảnh' : 'Thêm ảnh'}
+                            <input type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" onChange={(e) => pickImage(s, e)} />
+                          </label>
+                          {s.imageUrl && <button type="button" className="text-slate-600 hover:text-red-700" onClick={() => removeImage(s)}>Gỡ ảnh</button>}
+                        </div>
                       </div>
                     </div>
                   </td>
-                  <td className="px-4 py-3 font-medium">{s.name}</td>
-                  <td className="px-4 py-3">{GROUP[s.category]}</td>
-                  <td className="px-4 py-3">{s.unit}</td>
-                  <td className="px-4 py-3">{vnd(s.unitPrice)}</td>
+                  <td className="whitespace-nowrap px-4 py-3 font-semibold">{vnd(s.unitPrice)}</td>
                   <td className="px-4 py-3"><Badge tone={s.isActive ? 'green' : 'slate'}>{s.isActive ? 'Đang bán' : 'Ngừng bán'}</Badge></td>
-                  <td className="flex justify-end gap-2 px-4 py-3">
+                  <td className="px-4 py-3"><div className="flex justify-end gap-2 whitespace-nowrap">
                     <Button kind="ghost" className="px-3 py-1 text-sm" onClick={() => editPrice(s)}>Sửa giá</Button>
                     <Button kind="secondary" className="px-3 py-1 text-sm" onClick={() => toggle(s)}>{s.isActive ? 'Ngừng bán' : 'Bán lại'}</Button>
-                  </td>
+                  </div></td>
                 </tr>
               ))}
             </tbody>
