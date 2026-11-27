@@ -66,7 +66,9 @@ Các thao tác xóa, sửa của quản lý và Admin bị chặn ở backend kh
 | Xóa sân | Chỉ sân chưa từng có lịch đặt; sân đã có lịch sử thì chuyển ngừng sử dụng |
 | Sửa, xóa khung giá | Xóa một khung thì giờ của khung đó gộp vào khung liền trước (hoặc liền sau), nên bảng giá luôn phủ kín giờ mở cửa. Thêm khung thì chia đôi khung dài nhất. Đơn đã đặt chốt giá theo từng ô lúc giữ chỗ nên không đổi tiền; lưu xong báo số ô đã đặt giữ giá cũ |
 | Tạm ngừng cơ sở | Không làm được khi còn đơn sắp tới |
-| Đổi giờ mở cửa | Không làm được nếu giờ mới làm đơn đã đặt nằm ngoài giờ mở cửa |
+| Đổi giờ mở cửa | Không làm được khi hôm nay còn khách chưa chơi xong (kể cả khi giờ mới vẫn phủ đơn đó), hoặc giờ mới làm đơn đã đặt nằm ngoài giờ mở cửa. Bảng giá các sân tự co giãn theo giờ mới; đơn đã đặt giữ giá cũ |
+| Đổi địa chỉ cơ sở | Không làm được khi còn đơn chưa chơi, vì vé đã gửi khách ghi địa chỉ cũ. Đổi tên thì luôn được, hóa đơn đã xuất giữ tên cũ |
+| Xóa cơ sở | Phải tạm ngừng trước và gõ lại đúng tên. Bị chặn khi còn: đơn từ hôm nay trở đi, đơn chờ hoàn tiền, khoản thanh toán trong 24 giờ chưa có kết quả, yêu cầu gọi món chưa xử lý, người đang trong ca, ca đã xếp từ hôm nay, lương chưa chi trả, tài khoản nhân viên còn thuộc cơ sở. Cơ sở chưa từng có giao dịch thì xóa hẳn; đã có thì ẩn đi nhưng giữ đơn, hóa đơn, sổ sách, lương (chứng từ kế toán lưu tối thiểu 10 năm) và khôi phục được |
 | Chỉnh đèn tay | Khi sân đang có khách, chỉnh tay chỉ tăng sáng được, không tắt hay giảm dưới mức Fuzzy tính |
 | Khóa tài khoản nhân sự | Đang trong ca thì lượt chấm công kết thúc ngay lúc khóa |
 | Đổi vai trò, chuyển cơ sở | Không làm được khi nhân sự đang trong ca |
@@ -110,11 +112,13 @@ Các thao tác xóa, sửa của quản lý và Admin bị chặn ở backend kh
 | GET | `/admin/activity`, `/admin/activity/alerts` | ADMIN (nhật ký hoạt động, cảnh báo bất thường) |
 | GET, POST | `/admin/roles` | ADMIN (ma trận quyền, tạo vai trò) |
 | PUT, DELETE | `/admin/roles/:id` | ADMIN |
-| GET | `/admin/venues` | ADMIN (cả cơ sở đã ngừng) |
+| GET | `/admin/venues` | ADMIN (cả cơ sở đã ngừng; `?includeDeleted=true` kèm cơ sở đã xóa) |
 | GET | `/venues/:venueId/staff` | ADMIN, MANAGER của đúng cơ sở |
 | GET | `/venues`, `/venues/:venueId`, `/venues/:venueId/courts` | Công khai |
 | GET | `/venues/:venueId/availability?date=YYYY-MM-DD` | Công khai (ma trận lịch trống) |
 | POST, PATCH | `/venues`, `/venues/:venueId` | ADMIN |
+| GET | `/venues/:venueId/delete-check` | ADMIN (danh sách việc còn dang dở trước khi xóa) |
+| DELETE | `/venues/:venueId` (body `confirmName`), POST `/venues/:venueId/restore` | ADMIN |
 | POST | `/venues/:venueId/courts` | ADMIN, MANAGER của đúng cơ sở |
 | GET | `/courts/:courtId`, `/courts/:courtId/price-rules` | Công khai |
 | GET | `/courts/:courtId/quote?date=YYYY-MM-DD&start=HH:MM&end=HH:MM` | Công khai (báo giá) |
@@ -267,6 +271,7 @@ Admin chỉnh trên giao diện (chỉ các khóa cho phép, có giới hạn h�
 | Hai người cùng xếp người vào một ca đã đủ người | Mỗi mẫu ca có số người cần (`staff_needed`). Xếp ca khóa dòng mẫu ca (`SELECT … FOR UPDATE`) rồi mới đếm, người sau phải chờ và nhận `SHIFT_FULL` |
 | Hai nhân viên cùng bấm vào ca trực chỉ cần một người | Chỉ người đã được xếp mới vào ca được (`NO_ASSIGNED_SHIFT`); mỗi người một lượt mở nhờ khóa duy nhất `open_user_id` |
 | Hai lễ tân cùng bấm giao một đơn gọi món | Khóa dòng đơn gọi món; người sau thấy đơn đã xử lý, tiền chỉ ghi một lần |
+| Khách đặt sân đúng lúc Admin đổi giờ, tạm ngừng hay xóa cơ sở | Đặt sân đọc lại giờ mở cửa và trạng thái cơ sở, sân dưới khóa chia sẻ (`FOR SHARE`); Admin khóa dòng cơ sở (`FOR UPDATE`) trước khi đếm đơn. Một bên phải chờ bên kia xong, nên không đơn nào lọt ra ngoài giờ mới hay vào cơ sở đã ngừng |
 | Khách bấm gửi đơn gọi món dồn dập | Khóa đơn đặt sân ngay câu lệnh đầu tiên của transaction rồi mới đếm đơn chờ, nên không lọt quá 3 đơn |
 
 ## Chính sách hủy và hoàn tiền
@@ -399,6 +404,7 @@ DB_NAME=pickleball_booking node scripts/legal-pack-test.js http://localhost:3000
 DB_NAME=pickleball_booking node scripts/customer-care-test.js http://localhost:3000/api
 DB_NAME=pickleball_booking node scripts/attack-test.js http://localhost:3000/api
 DB_NAME=pickleball_booking node scripts/paging-test.js http://localhost:3000/api
+DB_NAME=pickleball_booking_e2e node scripts/venue-manage-test.js http://localhost:3000/api
 DB_NAME=pickleball_booking node scripts/production-test.js
 ```
 

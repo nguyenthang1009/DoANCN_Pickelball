@@ -295,7 +295,7 @@
           ]
         },
         {
-          "name": "Rút giờ đóng cửa làm hở bảng giá",
+          "name": "Đổi giờ không tròn 30 phút bị từ chối",
           "request": {
             "method": "PATCH",
             "url": "{{baseUrl}}/venues/1",
@@ -311,7 +311,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"closeTime\": \"21:00\"\n}"
+              "raw": "{\n  \"closeTime\": \"21:15\"\n}"
             }
           },
           "event": [
@@ -319,7 +319,47 @@
               "listen": "test",
               "script": {
                 "exec": [
-                  "pm.test('409 PRICE_RULES_MISMATCH', () => { pm.response.to.have.status(409); pm.expect(pm.response.json().error.code).to.eql('PRICE_RULES_MISMATCH'); });"
+                  "pm.test('400 VALIDATION_ERROR', () => { pm.response.to.have.status(400); pm.expect(pm.response.json().error.code).to.eql('VALIDATION_ERROR'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Xóa cơ sở đang hoạt động bị chặn, kèm danh sách việc cần xử lý",
+          "request": {
+            "method": "DELETE",
+            "url": {
+              "raw": "{{baseUrl}}/venues/{{newVenueId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "venues",
+                "{{newVenueId}}"
+              ]
+            },
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{ \"confirmName\": \"Cụm sân Pickleball Quận 2 #{{suffix}}\" }"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('409 VENUE_DELETE_BLOCKED, yêu cầu tạm ngừng trước', () => { pm.response.to.have.status(409); const err = pm.response.json().error; pm.expect(err.code).to.eql('VENUE_DELETE_BLOCKED'); pm.expect(err.details.blockers.map(b => b.code)).to.include('VENUE_ACTIVE'); });"
                 ]
               }
             }

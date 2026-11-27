@@ -326,6 +326,15 @@ async function createBooking(actor, body, { extra } = {}) {
   const expired = await withTransaction((conn) => expireHolds(conn, { venueId: venue.id, date: quote.date }), { retries: 3 });
 
   const { code, changes } = await withTransaction(async (conn) => {
+    // Đọc lại cơ sở và sân dưới khóa chia sẻ: Admin vừa đổi giờ, tạm ngừng hay xóa cơ sở, hoặc sân vừa chuyển bảo trì
+    // trong lúc khách bấm đặt thì đơn không được lọt vào khung giờ không còn phục vụ
+    const [[live]] = await conn.query('SELECT is_active, deleted_at, open_time, close_time FROM venues WHERE id = ? FOR SHARE', [venue.id]);
+    if (!live || !live.is_active || live.deleted_at) throw new HttpError(409, 'VENUE_CLOSED', 'Cơ sở này vừa tạm ngừng nhận đặt sân');
+    const [[liveCourt]] = await conn.query('SELECT status FROM courts WHERE id = ? FOR SHARE', [court.id]);
+    if (!liveCourt || liveCourt.status !== 'ACTIVE') throw new HttpError(409, 'COURT_NOT_ACTIVE', `${court.name} vừa tạm ngừng nhận khách`);
+    if (toMinutes(quote.slots[0].startTime) < toMinutes(hhmm(live.open_time)) || toMinutes(quote.slots.at(-1).endTime) > toMinutes(hhmm(live.close_time))) {
+      throw new HttpError(409, 'VENUE_HOURS_CHANGED', 'Cơ sở vừa đổi giờ mở cửa, khung giờ này không còn nhận đặt. Vui lòng chọn lại');
+    }
     let bookingId;
     let bookingCode;
     for (let attempt = 0; !bookingId; attempt++) {

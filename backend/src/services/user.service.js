@@ -89,7 +89,7 @@ async function createInternalUser({ fullName, email, phone, role, venueId }, act
   let venue = null;
   if (role !== 'ADMIN') {
     if (!venueId) throw new HttpError(400, 'VALIDATION_ERROR', 'Quản lý và lễ tân phải thuộc một cơ sở');
-    const [venues] = await pool.query('SELECT id FROM venues WHERE id = ?', [venueId]);
+    const [venues] = await pool.query('SELECT id FROM venues WHERE id = ? AND deleted_at IS NULL', [venueId]);
     if (!venues.length) throw new HttpError(404, 'VENUE_NOT_FOUND', 'Không tìm thấy cơ sở');
     venue = venueId;
   }

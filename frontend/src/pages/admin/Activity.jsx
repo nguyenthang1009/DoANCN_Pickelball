@@ -21,7 +21,7 @@ const ACTIONS = {
   UNLOCK_USER: ['Mở khóa tài khoản', 'green', 'account'], ASSIGN_ROLE: ['Đổi vai trò', 'amber', 'account'], CREATE_ROLE: ['Tạo vai trò', 'slate', 'account'],
   UPDATE_ROLE: ['Sửa quyền của vai trò', 'amber', 'account'], DELETE_ROLE: ['Xóa vai trò', 'red', 'account'],
   UPDATE_PRICE: ['Đổi bảng giá sân', 'amber', 'catalog'], COURT_STATUS: ['Đổi trạng thái sân', 'amber', 'catalog'], CREATE_COURT: ['Thêm sân', 'slate', 'catalog'],
-  UPDATE_COURT: ['Sửa sân', 'slate', 'catalog'], DELETE_COURT: ['Xóa sân', 'red', 'catalog'], CREATE_VENUE: ['Thêm cơ sở', 'slate', 'catalog'], UPDATE_VENUE: ['Sửa cơ sở', 'slate', 'catalog'],
+  UPDATE_COURT: ['Sửa sân', 'slate', 'catalog'], DELETE_COURT: ['Xóa sân', 'red', 'catalog'], CREATE_VENUE: ['Thêm cơ sở', 'slate', 'catalog'], UPDATE_VENUE: ['Sửa cơ sở', 'slate', 'catalog'], DELETE_VENUE: ['Xóa cơ sở', 'red', 'catalog'], RESTORE_VENUE: ['Khôi phục cơ sở', 'amber', 'catalog'],
   CREATE_SERVICE: ['Thêm món dịch vụ', 'slate', 'catalog'], UPDATE_SERVICE: ['Sửa món, giá dịch vụ', 'amber', 'catalog'], UPDATE_SERVICE_IMAGE: ['Đổi ảnh món', 'slate', 'catalog'],
   REMOVE_SERVICE_IMAGE: ['Gỡ ảnh món', 'slate', 'catalog'], LIGHTING_MODE: ['Đổi chế độ đèn', 'slate', 'catalog'], LIGHTING_BULB: ['Gán đèn cho sân', 'slate', 'catalog'],
   SAVE_CONTRACT: ['Lập, sửa hợp đồng lương', 'amber', 'money'], CREATE_PAYROLL: ['Tạo bảng lương', 'slate', 'money'], DELETE_PAYROLL: ['Xóa bảng lương nháp', 'amber', 'money'],

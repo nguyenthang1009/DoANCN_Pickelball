@@ -5,6 +5,7 @@ const pool = require('./db');
 // after: chạy ngay sau khi thêm cột (VD: tài khoản có từ trước khi có xác thực email thì coi như đã xác thực)
 const PATCHES = [
   { table: 'users', column: 'locale', ddl: "ALTER TABLE users ADD COLUMN locale ENUM('vi', 'en') NOT NULL DEFAULT 'vi' AFTER can_review" },
+  { table: 'venues', column: 'deleted_at', ddl: 'ALTER TABLE venues ADD COLUMN deleted_at TIMESTAMP NULL AFTER is_active' },
   { table: 'users', column: 'email_verified_at', ddl: 'ALTER TABLE users ADD COLUMN email_verified_at TIMESTAMP NULL AFTER locale', after: 'UPDATE users SET email_verified_at = NOW()' },
 ];
 const TABLES = [

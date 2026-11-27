@@ -48,6 +48,24 @@ function coverageError(rules, openMin, closeMin) {
   return null;
 }
 
+// Co giãn bảng giá theo giờ mở cửa mới: bỏ khung nằm ngoài, cắt khung vắt qua mép, khung đầu kéo về giờ mở, khung cuối kéo tới giờ đóng.
+// Giờ mới không chạm giờ cũ thì lấy giá của khung gần nhất cho cả ngày. rules: [{ dayType, startTime, endTime, pricePerHour }]
+function fitToHours(rules, openMin, closeMin) {
+  const out = [];
+  for (const dayType of DAY_TYPES) {
+    const list = rules.filter((r) => r.dayType === dayType)
+      .map((r) => ({ dayType, start: toMinutes(r.startTime), end: toMinutes(r.endTime), pricePerHour: r.pricePerHour }))
+      .sort((a, b) => a.start - b.start);
+    if (!list.length) continue;
+    let kept = list.filter((r) => r.end > openMin && r.start < closeMin).map((r) => ({ ...r, start: Math.max(r.start, openMin), end: Math.min(r.end, closeMin) }));
+    if (!kept.length) kept = [{ ...(closeMin <= list[0].start ? list[0] : list.at(-1)) }];
+    kept[0].start = openMin;
+    kept.at(-1).end = closeMin;
+    out.push(...kept);
+  }
+  return out;
+}
+
 function normalizeRules(input) {
   if (!Array.isArray(input) || !input.length) {
     throw new HttpError(400, 'VALIDATION_ERROR', 'rules phải là mảng khung giá không rỗng');
@@ -150,4 +168,4 @@ async function quote(court, venue, { date, start, end }) {
   };
 }
 
-module.exports = { listByCourt, coverageError, replaceForCourt, resolveDayType, quote };
+module.exports = { listByCourt, coverageError, fitToHours, replaceForCourt, resolveDayType, quote };

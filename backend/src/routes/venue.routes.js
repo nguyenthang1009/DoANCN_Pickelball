@@ -23,6 +23,9 @@ router.get('/:venueId/availability', loadVenue, venues.availability); // ma tr�
 // Admin quản lý cụm sân
 router.post('/', verifyToken, can('venue.manage'), venues.create);
 router.patch('/:venueId', verifyToken, can('venue.manage'), loadVenue, venues.update);
+router.get('/:venueId/delete-check', verifyToken, can('venue.manage'), loadVenue, venues.deleteCheck);
+router.delete('/:venueId', verifyToken, can('venue.manage'), loadVenue, venues.remove);
+router.post('/:venueId/restore', verifyToken, can('venue.manage'), loadVenue, venues.restore);
 
 // Manager (cơ sở của mình) và Admin quản lý sân con, dịch vụ
 router.post('/:venueId/courts', ...inVenue('court.manage'), courts.create);

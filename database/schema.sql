@@ -21,6 +21,7 @@ CREATE TABLE venues (
     close_time TIME NOT NULL DEFAULT '22:00:00', -- BR01: Giờ đóng > Giờ mở
     manager_id INT UNSIGNED NULL UNIQUE,         -- US-A01: Mỗi cơ sở tối đa 1 Manager
     is_active BOOLEAN NOT NULL DEFAULT TRUE,
+    deleted_at TIMESTAMP NULL,                   -- Đã xóa nhưng còn giao dịch: ẩn đi, giữ hóa đơn và sổ sách
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
 ) ENGINE=InnoDB;

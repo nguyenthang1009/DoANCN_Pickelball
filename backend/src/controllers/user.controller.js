@@ -23,7 +23,7 @@ async function setActive(req, res) {
 }
 
 async function listAllVenues(req, res) {
-  res.json({ venues: await require('../services/venue.service').list({ includeInactive: true }) });
+  res.json({ venues: await require('../services/venue.service').list({ includeInactive: true, includeDeleted: req.query.includeDeleted === 'true' }) });
 }
 
 async function updateProfile(req, res) {

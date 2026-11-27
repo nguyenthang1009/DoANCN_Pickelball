@@ -180,7 +180,9 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR
     await call('/lighting/courts/3/mode', { method: 'PUT', token: manager, body: { mode: 'AUTO' } });
   }
   expectError('Không tạm ngừng cơ sở còn đơn sắp tới', await call('/venues/1', { method: 'PATCH', token: admin, body: { isActive: false } }), 409, 'VENUE_HAS_BOOKINGS');
-  expectError('Không đổi giờ mở cửa làm đơn đã đặt nằm ngoài giờ', await call('/venues/1', { method: 'PATCH', token: admin, body: { openTime: '10:30' } }), 409, 'BOOKINGS_OUTSIDE_HOURS');
+  // Hôm nay có khách đang chơi nên quy tắc "còn đơn hôm nay" chặn trước; không có thì quy tắc "đơn nằm ngoài giờ" chặn
+  const hours = await call('/venues/1', { method: 'PATCH', token: admin, body: { openTime: '10:30' } });
+  check('Không đổi giờ mở cửa khi khách đã đặt', hours.status === 409 && ['TODAY_HAS_BOOKINGS', 'BOOKINGS_OUTSIDE_HOURS'].includes(hours.data?.error?.code), JSON.stringify(hours.data));
   const rules = (await call('/courts/2/price-rules')).data.rules.map(({ dayType, startTime, endTime, pricePerHour }) => ({ dayType, startTime, endTime, pricePerHour }));
   const saved = await call('/courts/2/price-rules', { method: 'PUT', token: manager, body: { rules: rules.map((r) => ({ ...r, pricePerHour: r.pricePerHour + 10000 })) } });
   check('Lưu bảng giá báo số ô đã đặt giữ giá cũ', saved.status === 200 && Number.isInteger(saved.data.keptSlots), JSON.stringify(saved.data).slice(0, 200));
