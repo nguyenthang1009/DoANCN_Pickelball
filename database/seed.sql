@@ -24,6 +24,8 @@ INSERT INTO venues (id, name, address, open_time, close_time, manager_id) VALUES
 (2, 'Cụm sân Pickleball Thủ Đức', '45 Lê Văn Việt, TP. Thủ Đức, TP.HCM', '06:00:00', '22:00:00', NULL);
 
 UPDATE users SET venue_id = 1 WHERE id IN (2, 3);
+-- Tài khoản mẫu coi như đã xác thực email
+UPDATE users SET email_verified_at = NOW();
 
 -- 5. Tạo Sân con cho Cơ sở Quận 7
 INSERT INTO courts (id, venue_id, name, court_type, status) VALUES

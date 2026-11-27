@@ -9,6 +9,8 @@ import { useTranslation } from 'react-i18next';
 import i18n, { msg } from '../../lib/i18n';
 import { courtName, dayMonth, venueName, vnd } from '../../lib/format';
 import LanguageSwitch from '../../components/LanguageSwitch';
+import { useDebounced, usePaged } from '../../lib/usePaged';
+import { EmptyResult, Pager, SearchBox } from '../../components/ListTools';
 import StatCard from '../../components/StatCard';
 import ReviewForm from '../../components/ReviewForm';
 import { StarDisplay } from '../../components/Stars';
@@ -54,7 +56,11 @@ export default function Account() {
   const { refresh } = useAuth();
   const { notify, confirm } = useFeedback();
   const [data, setData] = useState(null);
-  const [mine, setMine] = useState([]);
+  const [reviewSearch, setReviewSearch] = useState('');
+  const [reviewRating, setReviewRating] = useState('');
+  const reviewQ = useDebounced(reviewSearch);
+  const myReviews = usePaged('/reviews/mine', { q: reviewQ, rating: reviewRating, size: 5 });
+  const mine = myReviews.data?.reviews ?? [];
   const [pending, setPending] = useState([]);
   const [form, setForm] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -63,7 +69,6 @@ export default function Account() {
 
   const load = useCallback(() => {
     api('/account/profile').then((d) => { setData(d); setForm({ fullName: d.user.fullName, phone: d.user.phone }); }).catch((e) => setError(e.message));
-    api('/reviews/mine').then((d) => setMine(d.reviews)).catch(() => {});
     api('/reviews/pending?all=1').then((d) => setPending(d.pending)).catch(() => {});
   }, []);
   useEffect(() => { load(); }, [load]);
@@ -131,7 +136,7 @@ export default function Account() {
           <div className="grid gap-4 lg:grid-cols-2">
             {pending.map((p) => (
               <div key={p.bookingCode} className="rounded-xl border border-slate-200 p-4">
-                <ReviewForm item={p} onDone={() => { setPending((list) => list.filter((x) => x.bookingCode !== p.bookingCode)); load(); }} />
+                <ReviewForm item={p} onDone={() => { setPending((list) => list.filter((x) => x.bookingCode !== p.bookingCode)); load(); myReviews.reload(); }} />
               </div>
             ))}
           </div>
@@ -189,8 +194,17 @@ export default function Account() {
         <Card>
           <h2 className="mb-3 text-xl font-semibold">{t('Đánh giá của tôi')}</h2>
           {user.canReview === false && <Alert kind="warning">{t('Tài khoản đang bị khóa quyền đánh giá do vi phạm tiêu chuẩn cộng đồng. Liên hệ cơ sở nếu bạn cần hỗ trợ.')}</Alert>}
-          {mine.length === 0 ? <p className="text-sm text-slate-600">{t('Bạn chưa viết đánh giá nào.')}</p> : (
-            <ul className="flex flex-col divide-y divide-slate-200">
+          {(mine.length > 0 || reviewQ || reviewRating) && (
+            <div className="mb-2 flex flex-wrap gap-2">
+              <SearchBox value={reviewSearch} onChange={setReviewSearch} placeholder={t('Tìm trong đánh giá, tên sân')} className="min-w-0 flex-1" />
+              <select value={reviewRating} onChange={(e) => setReviewRating(e.target.value)} className="h-11 rounded-xl border border-slate-200 bg-white px-3 text-sm" aria-label={t('Lọc số sao')}>
+                <option value="">{t('Mọi số sao')}</option>
+                {[5, 4, 3, 2, 1].map((n) => <option key={n} value={n}>{t('{{n}} sao', { n })}</option>)}
+              </select>
+            </div>
+          )}
+          {mine.length === 0 ? (reviewQ || reviewRating ? <EmptyResult filtered onReset={() => { setReviewSearch(''); setReviewRating(''); }} /> : <p className="text-sm text-slate-600">{t('Bạn chưa viết đánh giá nào.')}</p>) : (
+            <ul className={`flex flex-col divide-y divide-slate-200 ${myReviews.loading ? 'list-busy' : 'list-ready'}`}>
               {mine.map((r) => (
                 <li key={r.id} className="flex flex-col gap-1 py-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
@@ -204,6 +218,7 @@ export default function Account() {
               ))}
             </ul>
           )}
+          <Pager data={myReviews.data} page={myReviews.page} onChange={myReviews.setPage} loading={myReviews.loading} />
         </Card>
       </div>
     </div>

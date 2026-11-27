@@ -50,6 +50,11 @@ const ERRORS_EN = {
   NOT_REVIEWABLE: 'You can review only sessions you have played recently.',
   REVIEW_LOCKED: 'Reviews are disabled for your account because of a community guidelines violation.',
   REVIEW_NOT_FOUND: 'Review not found.',
+  EMAIL_DOMAIN: 'Only Gmail addresses (@gmail.com) are accepted.',
+  EMAIL_NOT_VERIFIED: 'Your email is not verified yet. Enter the code we just sent you.',
+  OTP_INVALID: 'That code is not right. Please check and try again.',
+  OTP_EXPIRED: 'This code has expired. Please request a new one.',
+  MAIL_UNAVAILABLE: 'We could not send the verification code. Please try again later.',
   PAYOS_ERROR: 'The payment gateway did not accept the request. Please try again.',
 };
 

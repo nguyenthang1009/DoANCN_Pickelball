@@ -12,8 +12,19 @@ async function startSession(res, { token, user }, status = 200) {
   res.status(status).json(isProduction ? { user } : { token, user });
 }
 
+// Đăng ký xong chưa có phiên: trả thông tin để giao diện hiện ô nhập mã OTP
 async function register(req, res) {
-  await startSession(res, await authService.register(req.body || {}), 201);
+  const result = await authService.register(req.body || {});
+  if (result.verification) { res.status(201).json({ verification: result.verification }); return; }
+  await startSession(res, result, 201);
+}
+
+async function verifyEmail(req, res) {
+  await startSession(res, await authService.verifyEmail(req.body || {}));
+}
+
+async function resendCode(req, res) {
+  res.json(await require('../services/emailVerify.service').resend(req.body?.email));
 }
 
 async function login(req, res) {
@@ -63,4 +74,4 @@ async function resetPassword(req, res) {
   res.json(done);
 }
 
-module.exports = { socketTicket, forgotPassword, resetPassword, register, login, refresh, logout, me, changePassword };
+module.exports = { socketTicket, forgotPassword, resetPassword, register, verifyEmail, resendCode, login, refresh, logout, me, changePassword };

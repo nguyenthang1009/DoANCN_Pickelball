@@ -15,7 +15,7 @@ async function create(req, res) {
 }
 
 async function mine(req, res) {
-  res.json({ bookings: await bookingService.listMine(req.user) });
+  res.json(await bookingService.listMine(req.user, req.query));
 }
 
 async function get(req, res) {

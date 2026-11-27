@@ -33,7 +33,6 @@ export default function ForgotPassword() {
             <Button type="submit" loading={busy} className="w-full">{t('Gửi đường dẫn')}</Button>
           </>
         )}
-        <p className="rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-600">{t('Tài khoản nhân viên, quản lý do quản trị viên cấp lại mật khẩu.')}</p>
         <Link to="/dang-nhap" className="text-center text-sm font-semibold text-teal-700">← {t('Quay lại đăng nhập')}</Link>
       </form>
     </AuthShell>

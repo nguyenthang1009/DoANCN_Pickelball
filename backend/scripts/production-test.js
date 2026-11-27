@@ -31,7 +31,7 @@ execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days
 
 const ENV = {
   ...process.env, NODE_ENV: 'production', PORT: String(PORT), HTTP_REDIRECT_PORT: String(REDIRECT), TLS_CERT_FILE: CERT, TLS_KEY_FILE: KEY, FRONTEND_DIST: DIST,
-  CORS_ORIGINS: ORIGIN, APP_URL: ORIGIN, PAYOS_CLIENT_ID: '', PAYOS_API_KEY: '', PAYOS_CHECKSUM_KEY: '', COOKIE_SECURE: '', SMTP_HOST: '', DEMO_PAYMENTS: '', ALLOW_DEFAULT_PASSWORDS: '',
+  CORS_ORIGINS: ORIGIN, APP_URL: ORIGIN, PAYOS_CLIENT_ID: '', PAYOS_API_KEY: '', PAYOS_CHECKSUM_KEY: '', COOKIE_SECURE: '', SMTP_HOST: '', DEMO_PAYMENTS: '', ALLOW_DEFAULT_PASSWORDS: '', SKIP_EMAIL_VERIFY: '',
 };
 function start(extra = {}) {
   const child = spawn(process.execPath, ['src/server.js'], { cwd: ROOT, env: { ...ENV, ...extra } });
@@ -63,6 +63,8 @@ function request(p, { method = 'GET', body, headers = {}, port = PORT, plain = f
   check('Khóa đăng nhập yếu thì không chạy', (await s.exit) !== 0 && /JWT_SECRET/.test(s.output()));
   s = start({ DEMO_PAYMENTS: 'true', TLS_KEY_FILE: '' });
   check('Thiếu khóa của chứng chỉ thì không chạy', (await s.exit) !== 0 && /TLS_KEY_FILE/.test(s.output()));
+  s = start({ DEMO_PAYMENTS: 'true', SKIP_EMAIL_VERIFY: 'true' });
+  check('Bỏ qua xác thực email (chỉ dành cho bài thử) thì không chạy', (await s.exit) !== 0 && /SKIP_EMAIL_VERIFY/.test(s.output()));
 
   s = start({ DEMO_PAYMENTS: 'true' });
   check('Nhân sự còn mật khẩu mẫu thì không chạy', (await s.exit) !== 0 && /mật khẩu mẫu: .*admin@pickleball\.vn/.test(s.output()), s.output());

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { useFeedback } from '../../lib/feedback';
@@ -6,6 +6,7 @@ import { todayVN, vnd } from '../../lib/format';
 import { useSlotsWatch } from '../../lib/socket';
 import { useVenueScope } from '../../lib/useVenueScope';
 import PageHeader from '../../components/PageHeader';
+import { FilterChips, SearchBox } from '../../components/ListTools';
 import { Alert, Button, Card, CheckinBadge, Input, Modal, PaymentBadge, Spinner } from '../../components/ui';
 
 // Danh sách đơn trong ngày của cơ sở; Manager/Admin hủy được đơn (chuyển chờ hoàn tiền)
@@ -21,6 +22,22 @@ export default function DayBookings() {
   }, [scope.venueId, date]);
   useEffect(() => { load(); }, [load]);
   useSlotsWatch(scope.venueId, date, load);
+
+  // Tìm nhanh trong ngày theo tên, số điện thoại, mã đơn, sân; lọc theo tình trạng (danh sách một ngày nên lọc ngay trên máy)
+  const [search, setSearch] = useState('');
+  const [state, setState] = useState('');
+  const shown = useMemo(() => {
+    const key = search.trim().toLowerCase();
+    return (list ?? []).filter((b) => {
+      if (key && ![b.customerName, b.customerPhone, b.bookingCode, b.courtName].some((v) => String(v ?? '').toLowerCase().includes(key))) return false;
+      if (state === 'paid') return b.paymentStatus === 'PAID';
+      if (state === 'pending') return b.paymentStatus === 'PENDING_PAYMENT';
+      if (state === 'arrived') return b.checkinStatus === 'CHECKED_IN';
+      if (state === 'waiting') return b.paymentStatus === 'PAID' && b.checkinStatus === 'PENDING';
+      if (state === 'cancelled') return !['PAID', 'PENDING_PAYMENT'].includes(b.paymentStatus);
+      return true;
+    });
+  }, [list, search, state]);
 
   const [cancelling, setCancelling] = useState(null);
 
@@ -56,14 +73,18 @@ export default function DayBookings() {
       <PageHeader title="Đơn trong ngày" subtitle={list ? `${list.length} đơn` : ''} scope={scope}>
         <Input label="Ngày" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
       </PageHeader>
+      <div className="mb-4 flex flex-wrap items-center gap-3">
+        <SearchBox value={search} onChange={setSearch} placeholder="Tìm tên khách, số điện thoại, mã đơn, sân" className="w-full sm:w-80" />
+        <FilterChips options={[['', 'Tất cả'], ['waiting', 'Chờ nhận sân'], ['arrived', 'Đã nhận sân'], ['pending', 'Chờ thanh toán'], ['cancelled', 'Đã hủy, hoàn']]} value={state} onChange={setState} label="Lọc tình trạng đơn" />
+      </div>
       <Alert>{error}</Alert>
       <Card className="overflow-x-auto p-0">
         {!list ? <Spinner /> : (
           <table className="w-full text-left text-sm">
             <thead className="text-xs text-slate-600"><tr>{['Mã đơn', 'Khách', 'Sân · giờ', 'Nguồn', 'Tổng', 'Thanh toán', 'Nhận sân', ''].map((h) => <th key={h} className="px-4 py-3 font-medium">{h}</th>)}</tr></thead>
             <tbody>
-              {list.length === 0 && <tr><td colSpan={8} className="px-4 py-6 text-center text-slate-600">Chưa có đơn nào.</td></tr>}
-              {list.map((b) => (
+              {shown.length === 0 && <tr><td colSpan={8} className="px-4 py-6 text-center text-slate-600">{list.length ? 'Không có đơn nào khớp tìm kiếm.' : 'Chưa có đơn nào.'}</td></tr>}
+              {shown.map((b) => (
                 <tr key={b.bookingCode} className="border-t border-slate-200">
                   <td className="px-4 py-3 font-medium">{b.bookingCode}</td>
                   <td className="px-4 py-3">{b.customerName}<div className="text-xs text-slate-600">{b.customerPhone}</div></td>

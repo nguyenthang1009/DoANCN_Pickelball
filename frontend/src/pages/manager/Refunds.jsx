@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
 import { api } from '../../lib/api';
+import { useDebounced, usePaged } from '../../lib/usePaged';
+import { FilterChips, Pager, SearchBox } from '../../components/ListTools';
 import { useFeedback } from '../../lib/feedback';
 import { addDays, dateTime, fullDate, todayVN, vnd } from '../../lib/format';
 import { useVenueScope } from '../../lib/useVenueScope';
@@ -120,27 +122,26 @@ function Waiting({ scope }) {
 
 function History({ scope }) {
   const [range, setRange] = useState({ from: addDays(todayVN(), -29), to: todayVN() });
-  const [data, setData] = useState(null);
-  const [error, setError] = useState('');
-  useEffect(() => {
-    setError('');
-    const q = new URLSearchParams({ ...range, ...(scope.isAdmin && scope.venueId ? { venueId: String(scope.venueId) } : {}) });
-    api(`/bookings/refunds/history?${q}`).then(setData).catch((e) => setError(e.message));
-  }, [range, scope.isAdmin, scope.venueId]);
+  const [search, setSearch] = useState('');
+  const [method, setMethod] = useState('');
+  const q = useDebounced(search);
+  const { data, error, loading, page, setPage } = usePaged('/bookings/refunds/history', { ...range, q, method, venueId: scope.isAdmin && scope.venueId ? scope.venueId : '' });
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-end gap-3">
         <Input label="Từ ngày" type="date" value={range.from} onChange={(e) => setRange({ ...range, from: e.target.value })} />
         <Input label="Đến ngày" type="date" value={range.to} onChange={(e) => setRange({ ...range, to: e.target.value })} />
-        {data && <p className="pb-2 text-sm text-slate-600">Đã hoàn <b>{vnd(data.totals.all)}</b>, chuyển khoản {vnd(data.totals.transfer)}, tiền mặt {vnd(data.totals.cash)}</p>}
+        <SearchBox value={search} onChange={setSearch} placeholder="Tìm mã đơn, tên hoặc số điện thoại khách" className="w-full sm:w-80" />
+        <FilterChips options={[['', 'Mọi cách trả'], ['TRANSFER', 'Chuyển khoản'], ['CASH', 'Tiền mặt']]} value={method} onChange={setMethod} label="Lọc cách trả" />
       </div>
+      {data && <p className="text-sm text-slate-600">Trong khoảng ngày đã chọn đã hoàn <b>{vnd(data.totals.all)}</b>, chuyển khoản {vnd(data.totals.transfer)}, tiền mặt {vnd(data.totals.cash)}</p>}
       <Alert>{error}</Alert>
-      <Card className="min-w-0 overflow-x-auto p-0">
+      <Card className={`min-w-0 overflow-x-auto p-0 ${loading ? 'list-busy' : 'list-ready'}`}>
         {!data ? <Spinner /> : (
           <table className="w-full min-w-[860px] text-left text-sm">
             <thead className="text-xs text-slate-600"><tr>{['Hoàn lúc', 'Mã đơn', 'Khách', 'Số tiền', 'Cách trả', 'Người xử lý', 'Lý do hủy', 'Ghi chú'].map((h) => <th key={h} className="px-4 py-3 font-medium">{h}</th>)}</tr></thead>
             <tbody>
-              {data.bookings.length === 0 && <tr><td colSpan={8} className="px-4 py-6 text-center text-slate-600">Chưa hoàn tiền đơn nào trong khoảng này.</td></tr>}
+              {data.bookings.length === 0 && <tr><td colSpan={8} className="px-4 py-6 text-center text-slate-600">{q || method ? 'Không tìm thấy kết quả phù hợp.' : 'Chưa hoàn tiền đơn nào trong khoảng này.'}</td></tr>}
               {data.bookings.map((b) => (
                 <tr key={b.bookingCode} className="border-t border-slate-200 align-top">
                   <td className="whitespace-nowrap px-4 py-3">{dateTime(b.refundedAt)}</td>
@@ -157,6 +158,7 @@ function History({ scope }) {
           </table>
         )}
       </Card>
+      <Pager data={data} page={page} onChange={setPage} loading={loading} />
     </div>
   );
 }

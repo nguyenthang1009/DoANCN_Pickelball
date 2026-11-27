@@ -5,7 +5,7 @@ const legalService = require('../services/legal.service');
 const send = (fn) => async (req, res) => res.json(await fn(req));
 
 module.exports = {
-  myInvoices: send(async (req) => ({ invoices: await invoiceService.listMine(req.user) })),
+  myInvoices: send((req) => invoiceService.listMine(req.user, req.query)),
   listInvoices: send((req) => invoiceService.listForStaff(req.user, req.query)),
   getInvoice: send(async (req) => ({ invoice: await invoiceService.getForUser(req.params.no, req.user) })),
   overview: send((req) => financeService.overview(req.user, req.query)),

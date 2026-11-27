@@ -1,7 +1,9 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Link } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { api } from '../../lib/api';
+import { useDebounced, usePaged } from '../../lib/usePaged';
+import { EmptyResult, FilterChips, Pager, SearchBox } from '../../components/ListTools';
 import { useFeedback } from '../../lib/feedback';
 import { msg } from '../../lib/i18n';
 import { courtName, dateTime, fullDate, venueName, vnd } from '../../lib/format';
@@ -10,6 +12,7 @@ import RefundForm, { emptyRefund, refundBody, refundReady, saveRefund } from '..
 import { Alert, Button, Card, CheckinBadge, Modal, PaymentBadge, Spinner } from '../../components/ui';
 
 const METHOD = { TRANSFER: msg('chuyển khoản'), CASH: msg('tiền mặt tại cơ sở') };
+const STATUS = [['', msg('Tất cả')], ['upcoming', msg('Sắp chơi')], ['pending', msg('Chờ thanh toán')], ['played', msg('Đã chơi')], ['refund', msg('Hoàn tiền')], ['cancelled', msg('Đã hủy')]];
 
 // Hủy đơn đã thanh toán: đọc chính sách, số tiền được hoàn, chọn cách nhận lại tiền
 function CancelDialog({ booking: b, quote: q, onClose, onDone }) {
@@ -90,14 +93,15 @@ function RefundStatus({ booking: b, onEdit }) {
 // US-C06: lịch sử đặt sân của khách, kèm thanh toán tiếp / xem vé / hủy
 export default function MyBookings() {
   const { t } = useTranslation();
-  const [bookings, setBookings] = useState(null);
-  const [error, setError] = useState('');
   const [cancelling, setCancelling] = useState(null);
   const [refunding, setRefunding] = useState(null);
+  const [search, setSearch] = useState('');
+  const [status, setStatus] = useState('');
+  const q = useDebounced(search);
+  const { data, error, loading, page, setPage, reload: load } = usePaged('/bookings/my', { q, status });
+  const bookings = data?.bookings;
+  const filtered = Boolean(q || status);
   const { notify, confirm } = useFeedback();
-
-  const load = useCallback(() => api('/bookings/my').then((d) => setBookings(d.bookings)).catch((e) => setError(e.message)), []);
-  useEffect(() => { load(); }, [load]);
 
   async function cancel(b) {
     // Đơn đã thanh toán: lấy số tiền hoàn mới nhất theo chính sách (mốc giờ có thể đã đổi từ lúc mở trang)
@@ -114,9 +118,13 @@ export default function MyBookings() {
   if (!bookings) return error ? <Alert>{error}</Alert> : <Spinner />;
   return (
     <div className="flex flex-col gap-6">
-      <h1 className="text-2xl font-semibold">{t('Lịch đặt của tôi')}</h1>
-      {bookings.length === 0 && <Card><p className="text-slate-600">{t('Bạn chưa có đơn đặt sân nào.')} <Link to="/dat-san" className="font-semibold text-teal-700">{t('Đặt sân ngay')}</Link></p></Card>}
-      <div className="grid gap-4 md:grid-cols-2">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <h1 className="text-2xl font-semibold">{t('Lịch đặt của tôi')}</h1>
+        <SearchBox value={search} onChange={setSearch} placeholder={t('Tìm mã đơn, tên sân, cơ sở')} className="w-full sm:w-80" />
+      </div>
+      <FilterChips options={STATUS.map(([v, label]) => [v, t(label)])} value={status} onChange={setStatus} label={t('Lọc theo trạng thái')} />
+      {bookings.length === 0 && <Card><EmptyResult filtered={filtered} onReset={() => { setSearch(''); setStatus(''); }}>{t('Bạn chưa có đơn đặt sân nào.')} <Link to="/dat-san" className="font-semibold text-teal-700">{t('Đặt sân ngay')}</Link></EmptyResult></Card>}
+      <div className={`grid gap-4 md:grid-cols-2 ${loading ? 'list-busy' : 'list-ready'}`}>
         {bookings.map((b) => (
           <Card key={b.bookingCode} className="flex min-w-0 flex-col gap-3">
             <div className="flex items-start justify-between gap-2">
@@ -147,6 +155,7 @@ export default function MyBookings() {
           </Card>
         ))}
       </div>
+      <Pager data={data} page={page} onChange={(p) => { setPage(p); window.scrollTo({ top: 0, behavior: 'smooth' }); }} loading={loading} />
       {cancelling && <CancelDialog {...cancelling} onClose={() => setCancelling(null)} onDone={done} />}
       {refunding && <RefundDialog booking={refunding} onClose={() => setRefunding(null)} onDone={done} />}
     </div>

@@ -1,8 +1,9 @@
 const userService = require('../services/user.service');
 
 async function listUsers(req, res) {
-  const users = await userService.listUsers({ role: req.query.role, venueId: req.query.venueId });
-  res.json({ users });
+  const { role, venueId, q, active, page, size } = req.query;
+  const result = await userService.listUsers({ role, venueId, q, active, page, size });
+  res.json(Array.isArray(result) ? { users: result } : result);
 }
 
 async function createInternalUser(req, res) {

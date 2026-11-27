@@ -1,5 +1,6 @@
 const pool = require('../config/db');
 const HttpError = require('../utils/httpError');
+const { paging, meta, likeTerm } = require('../utils/paging');
 const withTransaction = require('../utils/transaction');
 const { nowInVietnam } = require('../utils/time');
 const audit = require('./audit.service');
@@ -120,10 +121,21 @@ async function getOne(id, opts) {
   return toReview(rows[0], opts);
 }
 
-async function mine(user) {
-  const [rows] = await pool.query(`${REVIEW_SELECT} WHERE r.customer_id = ? ORDER BY r.created_at DESC`, [user.id]);
+// Đánh giá của khách: tìm theo nội dung, tên sân, cơ sở; lọc số sao; phân trang (?page=)
+async function mine(user, query = {}) {
+  const pg = paging(query, { size: 5 });
+  const where = ['r.customer_id = ?'];
+  const params = [user.id];
+  const term = likeTerm(query.q);
+  if (term) { where.push('(r.comment LIKE ? OR c.name LIKE ? OR v.name LIKE ? OR b.booking_code LIKE ?)'); params.push(term, term, term, term); }
+  if (Number(query.rating) >= 1 && Number(query.rating) <= 5) { where.push('r.rating = ?'); params.push(Number(query.rating)); }
+  const cond = `WHERE ${where.join(' AND ')}`;
+  const [rows] = await pool.query(`${REVIEW_SELECT} ${cond} ORDER BY r.created_at DESC ${pg.enabled ? 'LIMIT ? OFFSET ?' : ''}`, pg.enabled ? [...params, pg.size, pg.offset] : params);
   // Khách thấy đánh giá của mình kể cả khi bị ẩn, kèm trạng thái để biết vì sao không hiện công khai
-  return rows.map((r) => ({ ...toReview(r), status: r.status }));
+  const reviews = rows.map((r) => ({ ...toReview(r), status: r.status }));
+  if (!pg.enabled) return { reviews };
+  const [[{ n }]] = await pool.query(`SELECT COUNT(*) AS n FROM reviews r JOIN bookings b ON b.id = r.booking_id JOIN venues v ON v.id = r.venue_id JOIN courts c ON c.id = r.court_id ${cond}`, params);
+  return { reviews, ...meta(n, pg) };
 }
 
 // Trang chủ: đánh giá tích cực có nhận xét, mới nhất trước
@@ -156,7 +168,7 @@ function scopeOf(user, venueId) {
   return user.venueId;
 }
 
-async function manageList(user, { venueId, status, rating, page = 1 } = {}) {
+async function manageList(user, { venueId, status, rating, page = 1, q } = {}) {
   const where = [];
   const params = [];
   const scope = scopeOf(user, venueId);
@@ -166,10 +178,13 @@ async function manageList(user, { venueId, status, rating, page = 1 } = {}) {
     where.push('r.status = ?'); params.push(status);
   }
   if (rating) { where.push('r.rating = ?'); params.push(Number(rating)); }
+  // Tìm theo nội dung, tên khách, số điện thoại, mã đơn
+  const term = likeTerm(q);
+  if (term) { where.push('(r.comment LIKE ? OR u.full_name LIKE ? OR u.phone LIKE ? OR b.booking_code LIKE ?)'); params.push(term, term, term, term); }
   const size = 20;
   const p = Math.max(1, Number(page) || 1);
   const cond = where.length ? `WHERE ${where.join(' AND ')}` : '';
-  const [[{ total }]] = await pool.query(`SELECT COUNT(*) AS total FROM reviews r ${cond}`, params);
+  const [[{ total }]] = await pool.query(`SELECT COUNT(*) AS total FROM reviews r JOIN bookings b ON b.id = r.booking_id JOIN users u ON u.id = r.customer_id ${cond}`, params);
   const [rows] = await pool.query(`${REVIEW_SELECT} ${cond} ORDER BY r.status = 'PENDING_REVIEW' DESC, r.created_at DESC LIMIT ? OFFSET ?`, [...params, size, (p - 1) * size]);
   const [[counts]] = await pool.query(
     `SELECT SUM(status = 'VISIBLE') AS visible, SUM(status = 'PENDING_REVIEW') AS pending, SUM(status = 'HIDDEN') AS hidden FROM reviews r ${scope ? 'WHERE r.venue_id = ?' : ''}`,

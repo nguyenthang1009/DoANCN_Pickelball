@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '../../lib/api';
+import { useDebounced } from '../../lib/usePaged';
+import { Pager, SearchBox } from '../../components/ListTools';
 import { useAuth } from '../../lib/auth';
 import { useFeedback } from '../../lib/feedback';
 import { dayMonth } from '../../lib/format';
@@ -38,14 +40,17 @@ export default function Reviews() {
   const [status, setStatus] = useState(admin ? 'PENDING_REVIEW' : '');
   const [rating, setRating] = useState('');
   const [page, setPage] = useState(1);
+  const [search, setSearch] = useState('');
+  const q = useDebounced(search);
+  useEffect(() => { setPage(1); }, [q]);
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
 
   const load = useCallback(() => {
     if (!scope.venueId && !scope.isAdmin) return;
-    const q = new URLSearchParams({ page: String(page), ...(status && { status }), ...(rating && { rating }), ...(scope.venueId && { venueId: String(scope.venueId) }) });
-    api(`/reviews/manage?${q}`).then(setData).catch((e) => setError(e.message));
-  }, [scope.venueId, scope.isAdmin, status, rating, page]);
+    const query = new URLSearchParams({ page: String(page), ...(status && { status }), ...(rating && { rating }), ...(q && { q }), ...(scope.venueId && { venueId: String(scope.venueId) }) });
+    api(`/reviews/manage?${query}`).then(setData).catch((e) => setError(e.message));
+  }, [scope.venueId, scope.isAdmin, status, rating, page, q]);
   useEffect(() => { load(); }, [load]);
 
   async function hide(r) {
@@ -96,6 +101,7 @@ export default function Reviews() {
           <option value="">Tất cả</option>
           {[5, 4, 3, 2, 1].map((s) => <option key={s} value={s}>{s} sao</option>)}
         </Select>
+        <SearchBox value={search} onChange={setSearch} placeholder="Tìm nội dung, tên khách, số điện thoại, mã đơn" className="w-full sm:w-96" />
       </div>
       {!data ? <Spinner /> : data.items.length === 0 ? <Card className="py-10 text-center text-slate-600">Không có đánh giá nào.</Card> : (
         <div className="flex flex-col gap-3">
@@ -130,13 +136,7 @@ export default function Reviews() {
               </div>
             </Card>
           ))}
-          {data.total > data.pageSize && (
-            <div className="flex items-center justify-center gap-3">
-              <Button kind="secondary" disabled={page <= 1} onClick={() => setPage(page - 1)}>Trước</Button>
-              <span className="text-sm">Trang {page}/{Math.ceil(data.total / data.pageSize)}</span>
-              <Button kind="secondary" disabled={page >= Math.ceil(data.total / data.pageSize)} onClick={() => setPage(page + 1)}>Sau</Button>
-            </div>
-          )}
+          <Pager data={data} page={page} onChange={(p) => { setPage(p); window.scrollTo({ top: 0, behavior: 'smooth' }); }} />
         </div>
       )}
     </div>

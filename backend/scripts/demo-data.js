@@ -71,7 +71,7 @@ async function insertMany(conn, table, columns, rows, size = 1500) {
 
   // ---------- Nhân sự Thủ Đức và khách ----------
   const [[{ hash }]] = await conn.query('SELECT password_hash AS hash FROM users WHERE id = 4');
-  const addUser = async (name, email, phone, role, venue) => (await conn.query('INSERT INTO users (full_name, email, phone, password_hash, role, venue_id) VALUES (?, ?, ?, ?, ?, ?)', [name, email, phone, hash, role, venue]))[0].insertId;
+  const addUser = async (name, email, phone, role, venue) => (await conn.query('INSERT INTO users (full_name, email, phone, password_hash, role, venue_id, email_verified_at) VALUES (?, ?, ?, ?, ?, ?, NOW())', [name, email, phone, hash, role, venue]))[0].insertId;
   const managerTD = await addUser('Nguyễn Quản Lý Thủ Đức', 'manager.td@pickleball.vn', '0901000012', 'MANAGER', 2);
   const staffTD = await addUser('Phan Lễ Tân Thủ Đức', 'staff.td@pickleball.vn', '0901000013', 'STAFF', 2);
   await conn.query('UPDATE venues SET manager_id = ? WHERE id = 2', [managerTD]);

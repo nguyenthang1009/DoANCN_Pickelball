@@ -6,7 +6,7 @@ import { useSite } from '../../lib/site';
 import { useTranslation } from 'react-i18next';
 import { msg } from '../../lib/i18n';
 import AuthShell from '../../components/AuthShell';
-import { Alert, Button, Input } from '../../components/ui';
+import { Alert, Button, PasswordInput } from '../../components/ui';
 
 // US-S10: tài khoản nội bộ phải đổi mật khẩu tạm ở lần đăng nhập đầu
 export default function ChangePassword() {
@@ -43,9 +43,9 @@ export default function ChangePassword() {
           {user?.mustChangePassword && <p className="text-sm text-slate-600">{t('Đây là lần đăng nhập đầu, bạn cần đặt mật khẩu mới trước khi tiếp tục.')}</p>}
         </div>
         <Alert>{error}</Alert>
-        <Input label={t('Mật khẩu hiện tại')} type="password" required value={form.current} onChange={(e) => setForm({ ...form, current: e.target.value })} />
-        <Input label={t('Mật khẩu mới (tối thiểu 8 ký tự)')} type="password" minLength={8} required value={form.next} onChange={(e) => setForm({ ...form, next: e.target.value })} />
-        <Input label={t('Nhập lại mật khẩu mới')} type="password" required value={form.confirm} onChange={(e) => setForm({ ...form, confirm: e.target.value })} />
+        <PasswordInput label={t('Mật khẩu hiện tại')} required value={form.current} onChange={(e) => setForm({ ...form, current: e.target.value })} />
+        <PasswordInput label={t('Mật khẩu mới (tối thiểu 8 ký tự)')} minLength={8} required value={form.next} onChange={(e) => setForm({ ...form, next: e.target.value })} />
+        <PasswordInput label={t('Nhập lại mật khẩu mới')} required value={form.confirm} onChange={(e) => setForm({ ...form, confirm: e.target.value })} />
         <Button type="submit" loading={loading} className="w-full">{t('Lưu mật khẩu mới')}</Button>
       </form>
     </AuthShell>

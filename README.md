@@ -204,9 +204,20 @@ Ngày lễ tính giá cuối tuần. Danh sách ngày lễ lấy từ gói quy �
 
 ## Thư gửi khách, quên mật khẩu, triển khai
 
+Khách đăng ký chỉ bằng Gmail (`@gmail.com`, không nhận dấu `+`; `a.b@gmail.com` và `ab@gmail.com` coi là một hộp thư nên không lập được hai tài khoản), rồi nhập mã OTP 6 số gửi qua email mới đăng nhập được. Mã sống 10 phút, sai 5 lần thì hủy, gửi lại sau 60 giây và tối đa 5 mã mỗi giờ; CSDL chỉ lưu mã đã băm. Tài khoản có từ trước khi có tính năng này coi như đã xác thực. Người bị kẻ khác đăng ký trước bằng email của mình lấy lại tài khoản bằng Quên mật khẩu (mở được thư là đã chứng minh có hộp thư).
+
 Vé kèm mã QR, báo hủy, hoàn tiền và đặt lại mật khẩu gửi qua email. Khách quên mật khẩu tự lấy lại bằng đường dẫn dùng một lần trong 30 phút; nhân sự do Admin cấp lại. Cấu hình SMTP, HTTPS và `NODE_ENV=production`: [docs/trien-khai.md](docs/trien-khai.md).
 
 CSDL thử nghiệm và trình diễn (tên kết thúc bằng `_e2e`, `_demo`, `_test`) không bao giờ gửi thư thật dù `.env` đã có SMTP: thư chỉ ghi vào `backend/outbox` (trừ máy chủ thư nằm ngay trên máy như 127.0.0.1, dùng cho bài thử), vì dữ liệu mẫu có địa chỉ như `customer1@gmail.com` có thể là hộp thư của người khác.
+
+## Tìm kiếm, lọc, phân trang
+
+Danh sách dài có ô tìm kiếm (gõ là lọc, không cần bấm), nút lọc và thanh chuyển trang "Hiển thị 11–20 trên 57":
+
+- Khách: Lịch đặt (mã đơn, sân, cơ sở; sắp chơi, chờ thanh toán, đã chơi, hoàn tiền, đã hủy), Hóa đơn (số hóa đơn, mã đơn; loại), Đánh giá của tôi (nội dung, sân; số sao).
+- Nhân sự: Hóa đơn cơ sở (số hóa đơn, mã đơn, khách; loại, cách trả; tổng tiền tính trên cả khoảng ngày), Lịch sử hoàn tiền, Đánh giá của khách, Tài khoản (tên, email, số điện thoại; trạng thái), Đơn trong ngày.
+
+API nhận `?page=&size=&q=` (cỡ trang tối đa 50); không gửi `page` thì trả như trước. Ký tự `%`, `_` trong ô tìm kiếm được tìm đúng nghĩa đen; khách chỉ tìm trong dữ liệu của mình, nhân sự chỉ trong cơ sở mình.
 
 ## Song ngữ Anh – Việt cho khách
 
@@ -387,8 +398,17 @@ DB_NAME=pickleball_booking node scripts/refund-test.js http://localhost:3000/api
 DB_NAME=pickleball_booking node scripts/legal-pack-test.js http://localhost:3000/api
 DB_NAME=pickleball_booking node scripts/customer-care-test.js http://localhost:3000/api
 DB_NAME=pickleball_booking node scripts/attack-test.js http://localhost:3000/api
+DB_NAME=pickleball_booking node scripts/paging-test.js http://localhost:3000/api
 DB_NAME=pickleball_booking node scripts/production-test.js
 ```
+
+Các bài thử trên đăng ký nhiều khách thử bằng email như `@test.vn`: chạy server với `SKIP_EMAIL_VERIFY=true` để đăng ký không cần mã OTP, nhận mọi đuôi email (production từ chối khởi động nếu bật cờ này). Riêng luồng Gmail và mã OTP thử bằng server **không** bật cờ, thư ghi ra `backend/outbox`:
+
+```bash
+DB_NAME=pickleball_booking_e2e node scripts/email-verify-test.js http://localhost:3000/api
+```
+
+Nên chạy kiểm thử trên một CSDL thử tên kết thúc bằng `_e2e` (ví dụ `pickleball_booking_e2e`): CSDL đó không bao giờ gửi thư thật ra ngoài dù `.env` có SMTP.
 
 Collection `pickleball-booking-pos` đặt sân tại quầy và check-in nên cần lễ tân, quản lý Quận 7 đang trong ca. Chạy `node scripts/setup-duty.js http://localhost:3000/api` trước khi chạy collection này.
 

@@ -4,6 +4,7 @@ const pool = require('../config/db');
 const { bcryptRounds } = require('../config/env');
 const HttpError = require('../utils/httpError');
 const { isEmail, isPhone, assertRequired } = require('../utils/validators');
+const { paging, meta, likeTerm } = require('../utils/paging');
 // Ghi nhật ký trực tiếp (audit.service phụ thuộc vòng với file này qua auth)
 const logAudit = (db, e) => db.query('INSERT INTO audit_logs (actor_id, venue_id, action_type, entity_type, entity_id, old_values, new_values, reason) VALUES (?, ?, ?, ?, ?, ?, ?, ?)', [e.actorId ?? null, e.venueId ?? null, e.actionType, e.entityType, e.entityId, e.oldValues ? JSON.stringify(e.oldValues) : null, e.newValues ? JSON.stringify(e.newValues) : null, e.reason ?? null]);
 
@@ -49,14 +50,23 @@ async function findById(id) {
   return Object.defineProperty(user, 'tokenValidAfter', { value: rows[0].token_valid_after }); // không liệt kê: không lọt ra JSON
 }
 
-async function listUsers({ role, venueId } = {}) {
+// Danh sách tài khoản: lọc vai trò, cơ sở, trạng thái; tìm theo tên, email, số điện thoại.
+// Có page thì trả { users, total, page, ... }, không có thì trả mảng như trước (chỗ gọi cũ: chọn quản lý cơ sở, danh sách nhân sự)
+async function listUsers({ role, venueId, q, active, ...rest } = {}) {
+  const pg = paging(rest, { size: 20 });
   const where = [];
   const params = [];
   if (role) { where.push('u.role = ?'); params.push(role); }
   if (venueId) { where.push('u.venue_id = ?'); params.push(venueId); }
-  const sql = `${USER_SELECT} ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY u.id`;
-  const [rows] = await pool.query(sql, params);
-  return rows.map(toPublicUser);
+  if (active === 'true' || active === 'false') { where.push('u.is_active = ?'); params.push(active === 'true'); }
+  const term = likeTerm(q);
+  if (term) { where.push('(u.full_name LIKE ? OR u.email LIKE ? OR u.phone LIKE ?)'); params.push(term, term, term); }
+  const cond = where.length ? `WHERE ${where.join(' AND ')}` : '';
+  const [rows] = await pool.query(`${USER_SELECT} ${cond} ORDER BY u.id ${pg.enabled ? 'LIMIT ? OFFSET ?' : ''}`, pg.enabled ? [...params, pg.size, pg.offset] : params);
+  const users = rows.map(toPublicUser);
+  if (!pg.enabled) return users;
+  const [[{ n }]] = await pool.query(`SELECT COUNT(*) AS n FROM users u ${cond}`, params);
+  return { users, ...meta(n, pg) };
 }
 
 // Lỗi 1062 của MySQL: trùng UNIQUE (email hoặc phone)

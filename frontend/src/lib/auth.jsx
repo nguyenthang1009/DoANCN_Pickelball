@@ -37,7 +37,13 @@ export function AuthProvider({ children }) {
     if (u.role === 'CUSTOMER' && u.locale !== i18n.language) api('/account/locale', { method: 'PUT', body: { locale: i18n.language } }).catch(() => {});
     return u;
   }, [applySession]);
-  const register = useCallback(async (form) => applySession(await api('/auth/register', { method: 'POST', body: { ...form, locale: i18n.language } })), [applySession]);
+  // Đăng ký: máy chủ gửi mã OTP qua email, trả { verification } (chưa đăng nhập). Bài thử tự động thì vào luôn.
+  const register = useCallback(async (form) => {
+    const res = await api('/auth/register', { method: 'POST', body: { ...form, locale: i18n.language } });
+    return res.user ? { user: applySession(res) } : res;
+  }, [applySession]);
+  // Nhập đúng mã: máy chủ mở phiên đăng nhập luôn
+  const verifyEmail = useCallback(async (email, code) => applySession(await api('/auth/verify-email', { method: 'POST', body: { email, code } })), [applySession]);
   const changePassword = useCallback(async (currentPassword, newPassword) => applySession(await api('/auth/change-password', { method: 'POST', body: { currentPassword, newPassword } })), [applySession]);
   const logout = useCallback(async () => {
     await api('/auth/logout', { method: 'POST' }).catch(() => {});
@@ -51,7 +57,7 @@ export function AuthProvider({ children }) {
   // Đọc lại tài khoản sau khi đổi thông tin cá nhân, ảnh đại diện
   const refresh = useCallback(() => api('/auth/me').then((d) => setUser(d.user)).catch(() => {}), []);
 
-  const value = useMemo(() => ({ user, ready, login, register, changePassword, logout, can, refresh }), [user, ready, login, register, changePassword, logout, can, refresh]);
+  const value = useMemo(() => ({ user, ready, login, register, verifyEmail, changePassword, logout, can, refresh }), [user, ready, login, register, verifyEmail, changePassword, logout, can, refresh]);
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 

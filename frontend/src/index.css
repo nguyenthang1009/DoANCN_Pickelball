@@ -822,3 +822,71 @@ main table tbody tr:hover {
 .lang-switch-dark .lang-switch-thumb { background: #bef264; }
 .lang-switch-dark button[aria-pressed="true"] { color: #0f172a; }
 @media (prefers-reduced-motion: reduce) { .lang-switch-thumb { transition: none; } }
+
+/* Nút con mắt ở ô mật khẩu: gạch chéo vẽ ra / thu lại khi bấm */
+.eye-slash { stroke-dasharray: 23; stroke-dashoffset: 23; transition: stroke-dashoffset 0.25s ease; }
+.eye-slash-on { stroke-dashoffset: 0; }
+.eye-btn:active svg { transform: scale(0.9); }
+@media (prefers-reduced-motion: reduce) { .eye-slash { transition: none; } }
+
+/* Ô nhập mã OTP: số vừa gõ nảy nhẹ, nhập sai thì cả hàng rung */
+.otp-row { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 0.5rem; }
+.otp-box { height: 3.4rem; width: 100%; border-radius: 0.75rem; border: 1.5px solid #e2e8f0; background: #fff; text-align: center; font-size: 1.5rem; font-weight: 700; color: #0f172a; outline: none; transition: border-color 0.2s, box-shadow 0.2s, transform 0.15s; }
+.otp-box:focus { border-color: #0f766e; box-shadow: 0 0 0 4px rgb(15 118 110 / 0.15); }
+.otp-filled { border-color: #0f766e; background: #f0fdfa; animation: otp-pop 0.18s ease-out; }
+.otp-error .otp-box { border-color: #b91c1c; }
+.otp-error { animation: otp-shake 0.4s ease-in-out; }
+@keyframes otp-pop { 50% { transform: scale(1.08); } }
+@keyframes otp-shake { 20%, 60% { transform: translateX(-6px); } 40%, 80% { transform: translateX(6px); } }
+@media (prefers-reduced-motion: reduce) { .otp-filled, .otp-error { animation: none; } }
+
+/* Đánh giá của khách: thẻ lơ lửng, chữ hiện dần như gõ phím, mờ đi rồi sang đánh giá sau */
+.review-stage { position: relative; padding: 1.25rem 0.5rem 1.75rem; }
+.review-glow { position: absolute; inset: 12% 8% 0; border-radius: 2rem; background: radial-gradient(closest-side, rgb(190 242 100 / 0.45), transparent 75%); filter: blur(18px); animation: glow-breathe 6s ease-in-out infinite; }
+.review-float { position: relative; border-radius: 1.25rem; border: 1px solid #e2e8f0; background: #fff; padding: 1.5rem 1.5rem 1.25rem; box-shadow: 0 30px 60px -30px rgb(15 118 110 / 0.45), 0 2px 6px rgb(15 23 42 / 0.05); animation: review-bob 6s ease-in-out infinite; outline: none; }
+.review-float:focus-visible { box-shadow: 0 0 0 3px #0f766e, 0 30px 60px -30px rgb(15 118 110 / 0.45); }
+.review-enter { animation: review-in 0.55s cubic-bezier(0.2, 0.9, 0.3, 1.1) both, review-bob 6s ease-in-out 0.55s infinite; }
+.review-leave { animation: review-out 0.45s ease-in both; }
+.review-quote-mark { position: absolute; right: 1.25rem; top: -0.5rem; font-size: 5rem; line-height: 1; font-weight: 900; color: rgb(15 118 110 / 0.12); font-family: Georgia, serif; }
+.type-caret { display: inline-block; width: 2px; height: 1.1em; margin-left: 2px; vertical-align: -0.15em; background: #0f766e; animation: caret-blink 0.9s steps(1) infinite; }
+.type-caret-idle { opacity: 0.35; }
+.review-reply { animation: rise-in 0.35s ease-out both; }
+.review-paused { position: absolute; left: 1.5rem; bottom: 0.25rem; border-radius: 9999px; background: #0f172a; color: #fff; padding: 0.15rem 0.6rem; font-size: 0.7rem; font-weight: 600; opacity: 0.8; }
+.review-dot { position: relative; border-radius: 9999px; padding: 2px; opacity: 0.55; transition: opacity 0.25s, transform 0.25s; }
+.review-dot:hover, .review-dot:focus-visible { opacity: 1; transform: translateY(-2px); outline: none; }
+.review-dot-on { opacity: 1; box-shadow: 0 0 0 2px #0f766e; }
+.review-dot-progress { position: absolute; left: 10%; right: 10%; bottom: -6px; height: 3px; border-radius: 3px; background: #84cc16; transform-origin: left; animation: dot-progress linear both; }
+@keyframes review-bob { 0%, 100% { transform: translateY(0) rotate(-0.4deg); } 50% { transform: translateY(-10px) rotate(0.4deg); } }
+@keyframes review-in { from { opacity: 0; transform: translateY(18px) scale(0.97); filter: blur(3px); } to { opacity: 1; transform: none; filter: none; } }
+@keyframes review-out { to { opacity: 0; transform: translateY(-14px) scale(0.98); filter: blur(3px); } }
+@keyframes caret-blink { 50% { opacity: 0; } }
+@keyframes glow-breathe { 50% { opacity: 0.55; transform: scale(0.96); } }
+@keyframes dot-progress { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+@media (prefers-reduced-motion: reduce) {
+  .review-float, .review-enter, .review-leave, .review-glow, .type-caret, .review-dot-progress { animation: none; }
+}
+
+/* Tìm kiếm, lọc, chuyển trang dùng chung cho các danh sách dài */
+.search-box { display: flex; height: 2.75rem; min-width: 14rem; align-items: center; gap: 0.5rem; border-radius: 0.75rem; border: 1px solid #e2e8f0; background: #fff; padding: 0 0.75rem; transition: border-color 0.2s, box-shadow 0.2s; }
+.search-box:focus-within { border-color: #0f766e; box-shadow: 0 0 0 4px rgb(15 118 110 / 0.12); }
+.search-box input::-webkit-search-cancel-button { display: none; }
+.search-clear { display: flex; height: 1.5rem; width: 1.5rem; align-items: center; justify-content: center; border-radius: 9999px; background: #f1f5f9; color: #475569; font-size: 1rem; line-height: 1; transition: background 0.2s; }
+.search-clear:hover { background: #e2e8f0; }
+.filter-chip { border-radius: 9999px; background: #fff; padding: 0.4rem 0.9rem; font-size: 0.875rem; font-weight: 600; color: #334155; box-shadow: inset 0 0 0 1px #e2e8f0; transition: background 0.2s, color 0.2s, box-shadow 0.2s, transform 0.15s; }
+.filter-chip:hover { background: #f8fafc; }
+.filter-chip:active { transform: scale(0.96); }
+.filter-chip-on { background: #0f766e; color: #fff; box-shadow: 0 6px 14px -8px rgb(15 118 110 / 0.8); }
+.filter-chip-on:hover { background: #115e59; }
+.pager { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.75rem; padding: 0.75rem 0.25rem; }
+.pager-btn { min-width: 2.25rem; height: 2.25rem; border-radius: 0.6rem; padding: 0 0.6rem; font-size: 0.875rem; font-weight: 600; color: #334155; background: #fff; box-shadow: inset 0 0 0 1px #e2e8f0; transition: background 0.2s, color 0.2s, transform 0.15s; }
+.pager-btn:hover:not(:disabled) { background: #f0fdfa; color: #0f766e; }
+.pager-btn:active:not(:disabled) { transform: scale(0.95); }
+.pager-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+.pager-on { background: #0f766e; color: #fff; box-shadow: none; }
+.pager-on:hover:not(:disabled) { background: #0f766e; color: #fff; }
+.pager-loading { display: inline-block; width: 0.75rem; height: 0.75rem; margin-left: 0.5rem; vertical-align: -0.1em; border-radius: 9999px; border: 2px solid #99f6e4; border-top-color: #0f766e; animation: spin 0.7s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+/* Danh sách đang tải trang mới: mờ nhẹ thay vì trắng trang */
+.list-busy { opacity: 0.55; transition: opacity 0.2s; pointer-events: none; }
+.list-ready { opacity: 1; transition: opacity 0.2s; }
+@media (prefers-reduced-motion: reduce) { .pager-loading { animation: none; } }

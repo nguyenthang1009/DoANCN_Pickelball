@@ -197,6 +197,19 @@ const sendReset = (user, token) => deliver(user.email, user.locale === 'en' ? {
   subject: 'Đặt lại mật khẩu Pickleball Booking',
   body: { heading: 'Đặt lại mật khẩu', lead: `Chào ${user.full_name}, bấm nút dưới để đặt mật khẩu mới. Đường dẫn dùng được một lần trong 30 phút.`, button: { href: `${appUrl}/dat-lai-mat-khau#${token}`, label: 'Đặt mật khẩu mới' }, note: 'Nếu bạn không yêu cầu, hãy bỏ qua thư này. Mật khẩu cũ vẫn dùng được.' },
 }, 'reset');
+// Mã OTP xác thực email: gửi ngay, không lưu thư trong CSDL. Mã nằm trong thân thư, không để ở tiêu đề (tiêu đề hiện trên màn hình khóa)
+function sendVerifyCode(user, code, minutes) {
+  const name = user.full_name ?? user.fullName;
+  const big = `${code.slice(0, 3)} ${code.slice(3)}`;
+  return deliver(user.email, user.locale === 'en' ? {
+    subject: 'Your Pickleball Booking verification code',
+    body: { lang: 'en', heading: 'Verify your email', lead: `Hi ${name}, enter this code on the website to finish creating your account. It works for ${minutes} minutes.`, rows: [['Verification code', big]], note: 'Never share this code with anyone, including people who say they are from the venue. If you did not sign up, ignore this email.' },
+  } : {
+    subject: 'Mã xác thực tài khoản Pickleball Booking',
+    body: { heading: 'Xác thực email của bạn', lead: `Chào ${name}, nhập mã dưới đây trên website để hoàn tất tạo tài khoản. Mã dùng được trong ${minutes} phút.`, rows: [['Mã xác thực', big]], note: 'Không đưa mã này cho bất kỳ ai, kể cả người xưng là nhân viên cơ sở. Nếu bạn không đăng ký, hãy bỏ qua thư này.' },
+  }, 'verify');
+}
+
 const sendStaffReset = (user) => deliver(user.email, {
   subject: 'Yêu cầu đặt lại mật khẩu',
   body: { heading: 'Tài khoản nhân sự', lead: `Chào ${user.full_name}, tài khoản nhân sự do quản trị viên đặt lại mật khẩu. Hãy liên hệ quản trị viên để được cấp mật khẩu mới.`, note: 'Nếu bạn không yêu cầu, hãy báo quản trị viên.' },
@@ -209,4 +222,4 @@ const sendPasswordChanged = (user) => deliver(user.email, user.locale === 'en' ?
   body: { heading: 'Mật khẩu đã đổi', lead: `Chào ${user.full_name}, mật khẩu tài khoản của bạn được đổi lúc ${hhmmNow()}. Các thiết bị đang đăng nhập đã bị đăng xuất.`, note: 'Nếu không phải bạn, hãy dùng "Quên mật khẩu" ở trang đăng nhập ngay.' },
 }, 'password-changed');
 
-module.exports = { enqueueForBooking, flush, flushSoon, sendReset, sendStaffReset, sendPasswordChanged, deliverable, OUTBOX_DIR, canSendSecrets: Boolean(transport) || !isProduction, mode: transport ? 'SMTP' : 'FILE', sandbox: Boolean(mail.host && sandboxDb && !localSmtp) };
+module.exports = { enqueueForBooking, flush, flushSoon, sendReset, sendVerifyCode, sendStaffReset, sendPasswordChanged, deliverable, OUTBOX_DIR, canSendSecrets: Boolean(transport) || !isProduction, mode: transport ? 'SMTP' : 'FILE', sandbox: Boolean(mail.host && sandboxDb && !localSmtp) };

@@ -6,6 +6,9 @@ const { loginLimiter, authLimiter, resetLimiter } = require('../middlewares/secu
 const router = Router();
 
 router.post('/register', authLimiter, auth.register);
+// Mã OTP xác thực email: giới hạn theo IP; xin gửi lại giới hạn thêm theo email (không dội thư vào một hộp thư)
+router.post('/verify-email', authLimiter, auth.verifyEmail);
+router.post('/resend-code', authLimiter, resetLimiter, auth.resendCode);
 router.post('/login', loginLimiter, auth.login);
 router.post('/refresh', authLimiter, auth.refresh);
 router.post('/logout', auth.logout);

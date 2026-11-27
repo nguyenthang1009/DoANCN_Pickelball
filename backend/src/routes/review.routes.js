@@ -11,7 +11,7 @@ router.get('/venues/:venueId', send((req) => reviews.venueSummary(Number(req.par
 
 // Khách: đánh giá hoặc bỏ qua sau buổi chơi
 router.get('/pending', verifyToken, can('review.write'), send(async (req) => ({ pending: await reviews.pendingFor(req.user, { includeSkipped: req.query.all === '1' }) })));
-router.get('/mine', verifyToken, can('review.write'), send(async (req) => ({ reviews: await reviews.mine(req.user) })));
+router.get('/mine', verifyToken, can('review.write'), send((req) => reviews.mine(req.user, req.query)));
 router.post('/', verifyToken, can('review.write'), async (req, res) => res.status(201).json({ review: await reviews.create(req.user, req.body || {}) }));
 router.post('/skip/:code', verifyToken, can('review.write'), send((req) => reviews.skip(req.user, req.params.code)));
 

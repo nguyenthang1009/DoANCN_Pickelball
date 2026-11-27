@@ -1,6 +1,8 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { api } from '../../lib/api';
+import { useDebounced, usePaged } from '../../lib/usePaged';
+import { EmptyResult, FilterChips, Pager, SearchBox } from '../../components/ListTools';
 import { useAuth } from '../../lib/auth';
 import { useFeedback } from '../../lib/feedback';
 import PageHeader from '../../components/PageHeader';
@@ -13,7 +15,6 @@ const ROLE = { ADMIN: 'Admin', MANAGER: 'Quản lý', STAFF: 'Lễ tân', CUSTOM
 export default function Users() {
   const { user: me, can } = useAuth();
   const { notify, confirm } = useFeedback();
-  const [users, setUsers] = useState(null);
   const [roles, setRoles] = useState([]);
   const [assigning, setAssigning] = useState(null);
   const [venues, setVenues] = useState([]);
@@ -23,8 +24,13 @@ export default function Users() {
   const [created, setCreated] = useState(null);
   const [editing, setEditing] = useState(null);
   const [creating, setCreating] = useState(false);
-  const load = useCallback(() => { api(`/admin/users${filter ? `?role=${filter}` : ''}`).then((d) => setUsers(d.users)).catch((e) => setError(e.message)); }, [filter]);
-  useEffect(() => { load(); }, [load]);
+  const [search, setSearch] = useState('');
+  const [active, setActive] = useState('');
+  const q = useDebounced(search);
+  const list = usePaged('/admin/users', { role: filter, q, active, size: 15 });
+  const users = list.data?.users ?? null;
+  const load = list.reload;
+  useEffect(() => { if (list.error) setError(list.error); }, [list.error]);
   useEffect(() => { api('/admin/venues').then((d) => setVenues(d.venues)).catch(() => {}); }, []);
   useEffect(() => { if (can('role.manage')) api('/admin/roles').then((d) => setRoles(d.roles.filter((r) => r.baseRole !== 'CUSTOMER'))).catch(() => {}); }, [can]);
   const venueName = (id) => venues.find((v) => v.id === id)?.name || '—';
@@ -124,9 +130,13 @@ export default function Users() {
       </PageHeader>
       <Alert>{error}</Alert>
       {created && <Alert kind="success">{created.reset ? 'Đã đặt lại mật khẩu' : 'Đã tạo'} {created.user.fullName}. Mật khẩu tạm: <b>{created.tempPassword}</b> (chỉ hiện một lần, nhân viên phải đổi ở lần đăng nhập đầu).</Alert>}
+      <div className="mt-4 flex flex-wrap items-center gap-3">
+        <SearchBox value={search} onChange={setSearch} placeholder="Tìm tên, email, số điện thoại" className="w-full sm:w-80" />
+        <FilterChips options={[['', 'Mọi trạng thái'], ['true', 'Hoạt động'], ['false', 'Đã khóa']]} value={active} onChange={setActive} label="Lọc trạng thái tài khoản" />
+      </div>
       <div className="mt-4">
-        <Card className="overflow-x-auto p-0">
-          {!users ? <Spinner /> : (
+        <Card className={`overflow-x-auto p-0 ${list.loading ? 'list-busy' : 'list-ready'}`}>
+          {!users ? <Spinner /> : users.length === 0 ? <EmptyResult filtered={Boolean(q || active || filter)} onReset={() => { setSearch(''); setActive(''); setFilter(''); }}>Chưa có tài khoản nào.</EmptyResult> : (
             <table className="w-full text-left text-sm">
               <thead className="text-xs text-slate-600"><tr>{['Họ tên', 'Liên hệ', 'Vai trò', 'Trạng thái', ''].map((h) => <th key={h} className="px-4 py-3 font-medium">{h}</th>)}</tr></thead>
               <tbody>
@@ -155,6 +165,7 @@ export default function Users() {
             </table>
           )}
         </Card>
+        <Pager data={list.data} page={list.page} onChange={list.setPage} loading={list.loading} />
       </div>
       {creating && (
         <Modal title="Tạo tài khoản nội bộ" onClose={() => setCreating(false)} footer={<><Button kind="ghost" onClick={() => setCreating(false)}>Đóng</Button><Button type="submit" form="create-user">Tạo tài khoản</Button></>}>

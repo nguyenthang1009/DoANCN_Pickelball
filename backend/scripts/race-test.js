@@ -21,6 +21,12 @@ async function registerCustomers(n) {
   return Promise.all(Array.from({ length: n }, async (_, i) => {
     const phone = `03${stamp}${String(i).padStart(2, '0')}`;
     const { status, data } = await call('/auth/register', { method: 'POST', body: { fullName: `Khách tranh chấp ${i + 1}`, email: `race${stamp}${i}@test.vn`, phone, password: 'matkhau123' } });
+    // Máy chủ chạy chế độ thường: đăng ký chỉ nhận Gmail và phải nhập mã OTP, bài thử không tạo khách hàng loạt được
+    if (['EMAIL_DOMAIN', 'EMAIL_NOT_VERIFIED'].includes(data?.error?.code) || (status === 201 && !data?.token)) {
+      throw new Error('Máy chủ đang bắt xác thực email bằng mã OTP. Tắt backend rồi bật lại kèm cờ kiểm thử:\n'
+        + '  PowerShell: cmd /c "set SKIP_EMAIL_VERIFY=true&& npm run dev --prefix backend"\n'
+        + '  Git Bash:   SKIP_EMAIL_VERIFY=true npm run dev --prefix backend');
+    }
     if (status !== 201) throw new Error(`Không tạo được khách ${i}: ${JSON.stringify(data)}`);
     return data.token;
   }));

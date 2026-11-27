@@ -48,5 +48,14 @@
   "Đăng nhập sai quá nhiều lần, vui lòng thử lại sau 15 phút": "Too many failed sign-in attempts. Please try again in 15 minutes.",
   "Bạn thao tác quá nhiều lần, vui lòng thử lại sau 15 phút": "Too many attempts. Please try again in 15 minutes.",
   "Bạn đã yêu cầu nhiều lần, vui lòng thử lại sau 15 phút": "You have requested this several times. Please try again in 15 minutes.",
-  "Không kết nối được máy chủ, vui lòng thử lại": "Cannot reach the server. Please check your connection and try again."
+  "Không kết nối được máy chủ, vui lòng thử lại": "Cannot reach the server. Please check your connection and try again.",
+  "Mã gồm 6 chữ số": "The code has 6 digits",
+  "Mã đã hết hạn hoặc không đúng. Hãy bấm gửi lại mã mới": "This code has expired or is not valid. Please request a new one",
+  "Mã đã hết hạn. Hãy bấm gửi lại mã mới": "This code has expired. Please request a new one",
+  "Địa chỉ Gmail không được chứa dấu +": "Gmail addresses with a + sign are not accepted",
+  "Email chưa được xác thực. Nhập mã vừa gửi tới email của bạn": "Your email is not verified yet. Enter the code we just sent you",
+  "Email đã được đăng ký": "This email is already registered",
+  "Chưa gửi được mã xác thực. Vui lòng thử lại sau": "We could not send the verification code. Please try again later",
+  "Từ ngày chưa đúng dạng ngày": "The start date is not valid",
+  "Đến ngày chưa đúng dạng ngày": "The end date is not valid"
 }

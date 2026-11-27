@@ -2,12 +2,13 @@ const crypto = require('crypto');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const pool = require('../config/db');
-const { jwt: jwtConfig, session, bcryptRounds } = require('../config/env');
+const { jwt: jwtConfig, session, bcryptRounds, skipEmailVerify } = require('../config/env');
 const HttpError = require('../utils/httpError');
 const { isEmail, isPhone, assertPassword, assertRequired } = require('../utils/validators');
 const { findById, rethrowDuplicate, logAudit, INTERNAL_ROLES } = require('./user.service');
 const sessionService = require('./session.service');
 const mailService = require('./mail.service');
+const emailVerify = require('./emailVerify.service');
 
 const decoyHash = bcrypt.hash(crypto.randomBytes(16).toString('hex'), bcryptRounds);
 
@@ -19,24 +20,36 @@ function signToken(user) {
   );
 }
 
-// US-C01: khách tự đăng ký, luôn nhận vai trò CUSTOMER
+// US-C01: khách tự đăng ký, luôn nhận vai trò CUSTOMER. Tài khoản mới phải nhập mã OTP gửi qua email mới đăng nhập được:
+// trả về { verification } thay cho phiên đăng nhập (bài kiểm thử tự động bật SKIP_EMAIL_VERIFY thì vào luôn như trước)
 async function register({ fullName, email, phone, password, locale }) {
   assertRequired({ fullName, email, phone, password }, ['fullName', 'email', 'phone', 'password']);
   if (!isEmail(email)) throw new HttpError(400, 'VALIDATION_ERROR', 'Email không hợp lệ');
+  emailVerify.checkEmailRule(email);
   if (!isPhone(phone)) throw new HttpError(400, 'VALIDATION_ERROR', 'Số điện thoại phải gồm 10 chữ số, bắt đầu bằng 0');
   assertPassword(password);
 
+  await emailVerify.assertNotDuplicateGmail(email);
   const hash = await bcrypt.hash(password, bcryptRounds);
+  let userId;
   try {
     const [result] = await pool.query(
-      `INSERT INTO users (full_name, email, phone, password_hash, role, locale) VALUES (?, ?, ?, ?, 'CUSTOMER', ?)`,
+      `INSERT INTO users (full_name, email, phone, password_hash, role, locale, email_verified_at) VALUES (?, ?, ?, ?, 'CUSTOMER', ?, ${skipEmailVerify ? 'NOW()' : 'NULL'})`,
       [fullName.trim(), email.trim().toLowerCase(), phone, hash, locale === 'en' ? 'en' : 'vi'],
     );
-    const user = await findById(result.insertId);
-    return { token: signToken(user), user };
+    userId = result.insertId;
   } catch (err) {
     return rethrowDuplicate(err);
   }
+  const user = await findById(userId);
+  if (skipEmailVerify) return { token: signToken(user), user };
+  return { verification: await emailVerify.start(user) };
+}
+
+// Khách nhập đúng mã OTP: mở phiên đăng nhập luôn, không bắt đăng nhập lại
+async function verifyEmail({ email, code }) {
+  const user = await findById(await emailVerify.verify(email, code));
+  return { token: signToken(user), user };
 }
 
 // Đăng nhập bằng email hoặc số điện thoại
@@ -44,7 +57,7 @@ async function login({ identifier, password, ip }) {
   assertRequired({ identifier, password }, ['identifier', 'password']);
   const key = String(identifier).trim().toLowerCase();
   const [rows] = await pool.query(
-    'SELECT id, full_name, email, phone, role, venue_id, is_active, must_change_password, created_at, password_hash FROM users WHERE email = ? OR phone = ? LIMIT 1',
+    'SELECT id, full_name, email, phone, role, venue_id, is_active, must_change_password, created_at, password_hash, locale, email_verified_at FROM users WHERE email = ? OR phone = ? LIMIT 1',
     [key, key],
   );
   // MySQL so chuỗi không phân biệt dấu và bỏ qua ký tự rỗng: "stàff@" khớp "staff@". Phải trùng đúng từng ký tự,
@@ -60,6 +73,11 @@ async function login({ identifier, password, ip }) {
   }
   // G7, US-A03: tài khoản bị khóa không được đăng nhập
   if (!row.is_active) throw new HttpError(403, 'ACCOUNT_LOCKED', 'Tài khoản đã bị khóa');
+  // Khách chưa xác thực email (đúng mật khẩu): gửi mã mới nếu đã qua thời gian chờ, giao diện chuyển sang ô nhập mã
+  if (row.role === 'CUSTOMER' && !row.email_verified_at && !skipEmailVerify) {
+    const verification = await emailVerify.start(row);
+    throw new HttpError(403, 'EMAIL_NOT_VERIFIED', 'Email chưa được xác thực. Nhập mã vừa gửi tới email của bạn', { verification });
+  }
 
   const user = await findById(row.id);
   if (INTERNAL_ROLES.includes(row.role)) await logAudit(pool, { actorId: row.id, venueId: row.venue_id, actionType: 'LOGIN', entityType: 'USER', entityId: row.id, newValues: { ip: ip ?? null } });
@@ -123,11 +141,12 @@ async function resetWithToken({ token, newPassword }) {
   if (!user) throw invalid();
   const hash = await bcrypt.hash(newPassword, bcryptRounds);
   // Điều kiện nằm trong câu UPDATE: hai yêu cầu cùng dùng một đường dẫn thì chỉ một yêu cầu thành công
-  const [res] = await pool.query('UPDATE users SET password_hash = ?, must_change_password = FALSE, password_reset_token = NULL, password_reset_expires = NULL WHERE id = ? AND password_reset_token = ? AND password_reset_expires > NOW()', [hash, user.id, tokenHash(token)]);
+  // Mở được thư đặt lại mật khẩu là chứng minh có hộp thư: coi như đã xác thực email (người bị kẻ khác đăng ký trước email lấy lại được tài khoản)
+  const [res] = await pool.query('UPDATE users SET password_hash = ?, must_change_password = FALSE, password_reset_token = NULL, password_reset_expires = NULL, email_verified_at = COALESCE(email_verified_at, NOW()) WHERE id = ? AND password_reset_token = ? AND password_reset_expires > NOW()', [hash, user.id, tokenHash(token)]);
   if (!res.affectedRows) throw invalid();
   await sessionService.revokeAllForUser(user.id);
   mailService.sendPasswordChanged(user).catch((err) => console.error('Gửi thư lỗi:', err.message));
   return { reset: true };
 }
 
-module.exports = { register, login, changePassword, requestReset, resetWithToken, signToken };
+module.exports = { register, verifyEmail, login, changePassword, requestReset, resetWithToken, signToken };

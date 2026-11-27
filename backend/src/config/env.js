@@ -88,5 +88,8 @@ if (isProduction && config.payos.mode === 'mock' && !config.demoPayments) {
 // Mật khẩu mẫu 12345678 của tài khoản nhân sự nằm công khai trong README
 config.allowDefaultPasswords = process.env.ALLOW_DEFAULT_PASSWORDS === 'true';
 if (isProduction && Boolean(config.web.certFile) !== Boolean(config.web.keyFile)) throw new Error('Cần đủ cả TLS_CERT_FILE và TLS_KEY_FILE');
+// Chỉ cho bài kiểm thử tự động: đăng ký không cần mã OTP, nhận mọi đuôi email. Production không bao giờ được bật.
+config.skipEmailVerify = process.env.SKIP_EMAIL_VERIFY === 'true';
+if (isProduction && config.skipEmailVerify) throw new Error('SKIP_EMAIL_VERIFY chỉ dùng khi chạy kiểm thử, không bật ở production');
 
 module.exports = config;

@@ -5,6 +5,7 @@ const { assertDate } = require('../utils/time');
 const ledger = require('./ledger.service');
 const legal = require('./legal.service');
 const site = require('./site.service');
+const { paging, meta, likeTerm, dateRange } = require('../utils/paging');
 
 const CASH_ACCOUNT = { CASH: '1111', VIETQR: '1121' };
 const COURT_REVENUE = '5113';
@@ -189,12 +190,27 @@ const INVOICE_SELECT = `
     FROM invoices i JOIN venues v ON v.id = i.venue_id LEFT JOIN bookings b ON b.id = i.booking_id
     LEFT JOIN invoices o ON o.id = i.original_invoice_id LEFT JOIN users u ON u.id = i.issued_by`;
 
-async function listMine(user) {
-  const [rows] = await pool.query(`${INVOICE_SELECT} WHERE i.customer_id = ? ORDER BY i.id DESC LIMIT 200`, [user.id]);
-  return rows.map((r) => toInvoice(r));
+// Hóa đơn của khách: tìm theo số hóa đơn, mã đơn; lọc loại, khoảng ngày; phân trang (?page=)
+async function listMine(user, query = {}) {
+  const pg = paging(query, { size: 10 });
+  const where = ['i.customer_id = ?'];
+  const params = [user.id];
+  const term = likeTerm(query.q);
+  if (term) { where.push('(i.invoice_no LIKE ? OR b.booking_code LIKE ?)'); params.push(term, term); }
+  if (query.type === 'SALE' || query.type === 'CREDIT') { where.push('i.invoice_type = ?'); params.push(query.type); }
+  const range = dateRange(query);
+  if (range.from) { where.push('i.invoice_date >= ?'); params.push(range.from); }
+  if (range.to) { where.push('i.invoice_date <= ?'); params.push(range.to); }
+  const cond = `WHERE ${where.join(' AND ')}`;
+  const [rows] = await pool.query(`${INVOICE_SELECT} ${cond} ORDER BY i.id DESC ${pg.enabled ? 'LIMIT ? OFFSET ?' : 'LIMIT 200'}`, pg.enabled ? [...params, pg.size, pg.offset] : params);
+  const invoices = rows.map((r) => toInvoice(r));
+  if (!pg.enabled) return { invoices };
+  const [[{ n }]] = await pool.query(`SELECT COUNT(*) AS n FROM invoices i LEFT JOIN bookings b ON b.id = i.booking_id ${cond}`, params);
+  return { invoices, ...meta(n, pg) };
 }
 
-async function listForStaff(user, { venueId, from, to, type } = {}) {
+async function listForStaff(user, { venueId, from, to, type, q, method, ...rest } = {}) {
+  const pg = paging(rest, { size: 20 });
   const today = nowInVietnam().date;
   const start = from || today;
   const end = to || today;
@@ -206,8 +222,24 @@ async function listForStaff(user, { venueId, from, to, type } = {}) {
   let where = 'i.invoice_date BETWEEN ? AND ?';
   if (scope) { where += ' AND i.venue_id = ?'; params.push(scope); }
   if (type === 'SALE' || type === 'CREDIT') { where += ' AND i.invoice_type = ?'; params.push(type); }
-  const [rows] = await pool.query(`${INVOICE_SELECT} WHERE ${where} ORDER BY i.id DESC LIMIT 500`, params);
-  return { from: start, to: end, invoices: rows.map((r) => toInvoice(r)) };
+  if (method === 'CASH' || method === 'VIETQR') { where += ' AND i.payment_method = ?'; params.push(method); }
+  // Tìm theo số hóa đơn, mã đơn, tên hoặc số điện thoại người mua
+  const term = likeTerm(q);
+  if (term) { where += ' AND (i.invoice_no LIKE ? OR b.booking_code LIKE ? OR i.buyer_name LIKE ? OR i.buyer_phone LIKE ?)'; params.push(term, term, term, term); }
+  const [rows] = await pool.query(`${INVOICE_SELECT} WHERE ${where} ORDER BY i.id DESC ${pg.enabled ? 'LIMIT ? OFFSET ?' : 'LIMIT 500'}`, pg.enabled ? [...params, pg.size, pg.offset] : params);
+  const result = { from: start, to: end, invoices: rows.map((r) => toInvoice(r)) };
+  if (!pg.enabled) return result;
+  // Tổng của mọi hóa đơn khớp bộ lọc (không chỉ trang đang xem); hóa đơn điều chỉnh giảm tính âm
+  const [[sum]] = await pool.query(
+    `SELECT COALESCE(SUM(IF(i.invoice_type = 'CREDIT', -1, 1) * CAST(i.total AS SIGNED)), 0) AS total,
+            COALESCE(SUM(IF(i.invoice_type = 'CREDIT', -1, 1) * CAST(i.subtotal AS SIGNED)), 0) AS subtotal,
+            COALESCE(SUM(IF(i.invoice_type = 'CREDIT', -1, 1) * CAST(i.vat_amount AS SIGNED)), 0) AS vat
+       FROM invoices i LEFT JOIN bookings b ON b.id = i.booking_id WHERE ${where}`,
+    params,
+  );
+  result.totals = { total: Number(sum.total), subtotal: Number(sum.subtotal), vatAmount: Number(sum.vat) };
+  const [[{ n }]] = await pool.query(`SELECT COUNT(*) AS n FROM invoices i LEFT JOIN bookings b ON b.id = i.booking_id WHERE ${where}`, params);
+  return { ...result, ...meta(n, pg) };
 }
 
 // Khách chỉ xem hóa đơn của mình, nhân sự chỉ xem hóa đơn cơ sở mình, Admin xem tất cả

@@ -41,6 +41,7 @@ CREATE TABLE users (
     avatar_url VARCHAR(255) NULL,                -- Ảnh đại diện trên trang cá nhân
     can_review BOOLEAN NOT NULL DEFAULT TRUE,    -- Admin khóa quyền đánh giá khi vi phạm tiêu chuẩn cộng đồng
     locale ENUM('vi', 'en') NOT NULL DEFAULT 'vi', -- Ngôn ngữ khách chọn: website và thư gửi khách (trang nội bộ luôn tiếng Việt)
+    email_verified_at TIMESTAMP NULL,            -- Khách nhập đúng mã OTP gửi qua email; chưa xác thực thì chưa đăng nhập được
     password_reset_token VARCHAR(255) NULL,      -- US-C03: Đặt lại mật khẩu
     password_reset_expires TIMESTAMP NULL,
     token_valid_after INT UNSIGNED NOT NULL DEFAULT 0, -- Giây Unix: token truy cập cấp trước mốc này không dùng được nữa (đổi, đặt lại mật khẩu)
@@ -48,6 +49,18 @@ CREATE TABLE users (
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     CONSTRAINT fk_users_venue FOREIGN KEY (venue_id) REFERENCES venues(id) ON DELETE SET NULL,
     INDEX idx_users_role_venue (role, venue_id)
+) ENGINE=InnoDB;
+
+-- Mã OTP xác thực email khách: chỉ lưu mã băm, hết hạn sau 10 phút, giới hạn số lần thử và số lần gửi
+CREATE TABLE email_verifications (
+    user_id INT UNSIGNED PRIMARY KEY,
+    code_hash CHAR(64) NOT NULL,
+    expires_at TIMESTAMP NOT NULL,
+    attempts TINYINT UNSIGNED NOT NULL DEFAULT 0,
+    sent_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    send_count TINYINT UNSIGNED NOT NULL DEFAULT 1,  -- Số mã đã gửi trong giờ hiện tại
+    window_started_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT fk_email_verifications_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
 -- Bổ sung khóa ngoại manager_id cho bảng venues

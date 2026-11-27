@@ -6,7 +6,7 @@ import { useSite } from '../../lib/site';
 import { useTranslation } from 'react-i18next';
 import { msg } from '../../lib/i18n';
 import AuthShell from '../../components/AuthShell';
-import { Alert, Button, Input } from '../../components/ui';
+import { Alert, Button, PasswordInput } from '../../components/ui';
 
 // Mã nằm sau dấu # nên trình duyệt không gửi lên máy chủ khi mở trang; đọc xong thì xóa khỏi thanh địa chỉ
 export default function ResetPassword() {
@@ -37,8 +37,8 @@ export default function ResetPassword() {
         <Alert>{error}</Alert>
         {!token ? <Alert kind="warning">{t('Đường dẫn thiếu thông tin. Hãy mở lại từ thư hoặc yêu cầu gửi thư mới.')}</Alert> : (
           <>
-            <Input label={t('Mật khẩu mới')} type="password" autoComplete="new-password" minLength={8} required value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} />
-            <Input label={t('Nhập lại mật khẩu mới')} type="password" autoComplete="new-password" minLength={8} required value={form.again} onChange={(e) => setForm({ ...form, again: e.target.value })} />
+            <PasswordInput label={t('Mật khẩu mới')} autoComplete="new-password" minLength={8} required value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} />
+            <PasswordInput label={t('Nhập lại mật khẩu mới')} autoComplete="new-password" minLength={8} required value={form.again} onChange={(e) => setForm({ ...form, again: e.target.value })} />
             <Button type="submit" loading={busy} className="w-full">{t('Đổi mật khẩu')}</Button>
           </>
         )}

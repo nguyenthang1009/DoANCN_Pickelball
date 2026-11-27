@@ -16,6 +16,7 @@ const availabilityService = require('./availability.service');
 const invoiceService = require('./invoice.service');
 const refundService = require('./refund.service');
 const mailService = require('./mail.service');
+const { paging, meta, likeTerm, dateRange } = require('../utils/paging');
 
 const addDays = (date, n) => { const d = new Date(`${date}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 // Thời điểm (ms) của một mốc giờ trong ngày theo giờ Việt Nam
@@ -145,9 +146,39 @@ async function getForUser(code, user) {
   return { ...(seesRefund ? (await refundService.attach([full]))[0] : full), cancelPolicySummary: await cancelPolicy.summary() };
 }
 
-async function listMine(user) {
-  const [rows] = await pool.query(`${BOOKING_SELECT} WHERE b.customer_id = ? ORDER BY b.booking_date DESC, b.created_at DESC LIMIT 100`, [user.id]);
-  return refundService.attach(await withRules(await hydrate(rows)));
+// Nhóm trạng thái để khách lọc lịch đặt
+const MINE_STATUS = {
+  upcoming: "b.payment_status = 'PAID' AND b.checkin_status = 'PENDING' AND b.booking_date >= ?",
+  pending: "b.payment_status = 'PENDING_PAYMENT'",
+  played: "b.checkin_status IN ('CHECKED_IN', 'NO_SHOW')",
+  refund: "b.payment_status IN ('REFUND_PENDING', 'CONFLICT_REFUND_PENDING', 'REFUNDED')",
+  cancelled: "b.payment_status IN ('CANCELLED', 'EXPIRED')",
+};
+
+// Lịch đặt của khách: tìm theo mã đơn, tên sân, tên cơ sở; lọc trạng thái, khoảng ngày chơi; phân trang (?page=)
+async function listMine(user, query = {}) {
+  const pg = paging(query, { size: 10 });
+  const where = ['b.customer_id = ?'];
+  const params = [user.id];
+  const term = likeTerm(query.q);
+  if (term) {
+    where.push('(b.booking_code LIKE ? OR v.name LIKE ? OR EXISTS (SELECT 1 FROM booking_slots s JOIN courts c ON c.id = s.court_id WHERE s.booking_id = b.id AND c.name LIKE ?))');
+    params.push(term, term, term);
+  }
+  if (query.status && MINE_STATUS[query.status]) {
+    where.push(`(${MINE_STATUS[query.status]})`);
+    if (query.status === 'upcoming') params.push(nowInVietnam().date);
+  }
+  const range = dateRange(query);
+  if (range.from) { where.push('b.booking_date >= ?'); params.push(range.from); }
+  if (range.to) { where.push('b.booking_date <= ?'); params.push(range.to); }
+  const cond = `WHERE ${where.join(' AND ')}`;
+  const limit = pg.enabled ? 'LIMIT ? OFFSET ?' : 'LIMIT 100';
+  const [rows] = await pool.query(`${BOOKING_SELECT} ${cond} ORDER BY b.booking_date DESC, b.created_at DESC ${limit}`, pg.enabled ? [...params, pg.size, pg.offset] : params);
+  const bookings = await refundService.attach(await withRules(await hydrate(rows)));
+  if (!pg.enabled) return { bookings };
+  const [[{ n }]] = await pool.query(`SELECT COUNT(*) AS n FROM bookings b JOIN venues v ON v.id = b.venue_id ${cond}`, params);
+  return { bookings, ...meta(n, pg) };
 }
 
 async function listByVenueDate(venueId, date) {
@@ -511,16 +542,36 @@ async function listRefunds(user, venueId) {
 }
 
 // Các đơn đã hoàn tiền trong khoảng ngày, kèm người xử lý, để quản lý và Admin tra lại
-async function listRefundHistory(user, { venueId, from, to } = {}) {
+// Lịch sử hoàn tiền: tìm theo mã đơn, tên hoặc số điện thoại khách; lọc cách trả; phân trang (?page=). Tổng tiền tính trên cả khoảng ngày.
+async function listRefundHistory(user, { venueId, from, to, q, method, ...rest } = {}) {
   const scope = venueScope(user, venueId);
   const range = refundService.historyRange({ from, to });
+  const pg = paging(rest, { size: 20 });
+  const where = ["b.payment_status = 'REFUNDED'", 'UNIX_TIMESTAMP(b.refunded_at) BETWEEN ? AND ?'];
+  const params = [range.fromUnix, range.toUnix];
+  if (scope) { where.push('b.venue_id = ?'); params.push(scope); }
+  const totalsCond = `WHERE ${where.join(' AND ')}`;
+  const totalsParams = [...params];
+  const term = likeTerm(q);
+  if (term) { where.push('(b.booking_code LIKE ? OR u.full_name LIKE ? OR u.phone LIKE ? OR b.guest_name LIKE ? OR b.guest_phone LIKE ?)'); params.push(term, term, term, term, term); }
+  if (method === 'TRANSFER' || method === 'CASH') { where.push('rq.paid_method = ?'); params.push(method); }
+  const cond = `WHERE ${where.join(' AND ')}`;
+  const join = 'LEFT JOIN refund_requests rq ON rq.booking_id = b.id';
+  const limit = pg.enabled ? 'LIMIT ? OFFSET ?' : 'LIMIT 300';
   const [rows] = await pool.query(
-    `${BOOKING_SELECT} WHERE b.payment_status = 'REFUNDED' AND UNIX_TIMESTAMP(b.refunded_at) BETWEEN ? AND ? ${scope ? 'AND b.venue_id = ?' : ''} ORDER BY b.refunded_at DESC LIMIT 300`,
-    [range.fromUnix, range.toUnix, ...(scope ? [scope] : [])],
+    `${BOOKING_SELECT} ${join} ${cond} ORDER BY b.refunded_at DESC ${limit}`,
+    pg.enabled ? [...params, pg.size, pg.offset] : params,
   );
   const bookings = await refundService.attach(await hydrate(rows));
-  const sum = (m) => bookings.filter((b) => !m || b.refund?.paidMethod === m).reduce((s, b) => s + Number(b.refundAmount), 0);
-  return { from: range.from, to: range.to, bookings, totals: { all: sum(), transfer: sum('TRANSFER'), cash: sum('CASH') } };
+  const [[t]] = await pool.query(
+    `SELECT COALESCE(SUM(b.refund_amount), 0) AS total, COALESCE(SUM(IF(rq.paid_method = 'TRANSFER', b.refund_amount, 0)), 0) AS transfer, COALESCE(SUM(IF(rq.paid_method = 'CASH', b.refund_amount, 0)), 0) AS cash
+       FROM bookings b ${join} ${totalsCond}`,
+    totalsParams,
+  );
+  const result = { from: range.from, to: range.to, bookings, totals: { all: Number(t.total), transfer: Number(t.transfer), cash: Number(t.cash) } };
+  if (!pg.enabled) return result;
+  const [[{ n }]] = await pool.query(`SELECT COUNT(*) AS n FROM bookings b LEFT JOIN users u ON u.id = b.customer_id ${join} ${cond}`, params);
+  return { ...result, ...meta(n, pg) };
 }
 
 // Job nền: chạy định kỳ để hết hạn giữ chỗ và đánh dấu không đến

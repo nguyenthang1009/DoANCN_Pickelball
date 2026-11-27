@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Ball } from './motion';
 import i18n, { msg } from '../lib/i18n';
 
@@ -33,6 +33,40 @@ export function Input({ label, error, className = '', ...props }) {
         {...props}
         className={`h-11 rounded-lg border bg-white px-3 outline-none focus:border-2 focus:border-teal-700 ${error ? 'border-2 border-red-700' : 'border-slate-200'}`}
       />
+      {error && <span className="text-xs font-medium text-red-700">{error}</span>}
+    </label>
+  );
+}
+
+// Ô mật khẩu có nút con mắt để xem lại mình gõ đúng chưa. Nút không nhận Tab vào giữa hai ô (tabIndex vẫn có, Enter vẫn gửi form)
+export function PasswordInput({ label, error, className = '', ...props }) {
+  const [shown, setShown] = useState(false);
+  return (
+    <label className={`flex flex-col gap-1 ${className}`}>
+      {label && <span className="text-sm text-slate-600">{label}</span>}
+      <span className="relative flex">
+        <input
+          {...props}
+          type={shown ? 'text' : 'password'}
+          autoCapitalize="none"
+          spellCheck={false}
+          className={`h-11 w-full rounded-lg border bg-white pl-3 pr-11 outline-none focus:border-2 focus:border-teal-700 ${error ? 'border-2 border-red-700' : 'border-slate-200'}`}
+        />
+        <button
+          type="button"
+          onClick={() => setShown((v) => !v)}
+          aria-pressed={shown}
+          aria-label={shown ? t('Ẩn mật khẩu') : t('Hiện mật khẩu')}
+          title={shown ? t('Ẩn mật khẩu') : t('Hiện mật khẩu')}
+          className="eye-btn absolute inset-y-0 right-0 flex w-11 items-center justify-center rounded-r-lg text-slate-500 transition-colors hover:text-teal-700 focus-visible:text-teal-700"
+        >
+          <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z" />
+            <circle cx="12" cy="12" r="2.8" />
+            <path className={`eye-slash ${shown ? '' : 'eye-slash-on'}`} d="M4 4l16 16" />
+          </svg>
+        </button>
+      </span>
       {error && <span className="text-xs font-medium text-red-700">{error}</span>}
     </label>
   );

@@ -31,7 +31,7 @@ export default function AuthShell({ images, eyebrow, title, points = [], childre
         </div>
       </section>
       <section className="relative flex items-start justify-center p-6 pt-14 lg:items-center lg:p-12">
-        <LanguageSwitch className="absolute right-6 top-4 lg:top-6" />
+        <div className="absolute right-6 top-4 lg:top-6"><LanguageSwitch /></div>
         <div className="page-enter w-full max-w-md">{children}</div>
       </section>
     </div>

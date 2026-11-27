@@ -13,6 +13,7 @@ import Register from './pages/auth/Register';
 import ChangePassword from './pages/auth/ChangePassword';
 import ForgotPassword from './pages/auth/ForgotPassword';
 import ResetPassword from './pages/auth/ResetPassword';
+import VerifyEmail from './pages/auth/VerifyEmail';
 import { DutyGate } from './lib/duty';
 
 // Trang nội bộ tải riêng (Chart.js, quét QR nặng) để trang đặt sân của khách nhẹ hơn
@@ -56,6 +57,7 @@ export default function App() {
       <Route path="/dang-ky" element={<Register />} />
       <Route path="/doi-mat-khau" element={<ChangePassword />} />
       <Route path="/quen-mat-khau" element={<ForgotPassword />} />
+      <Route path="/xac-thuc-email" element={<VerifyEmail />} />
       <Route path="/dat-lai-mat-khau" element={<ResetPassword />} />
       <Route path="/hoa-don/:no" element={guard(['invoice.view_own', 'invoice.view_venue'], <InvoiceDetail />)} />
       <Route element={<CustomerLayout fullBleed />}>
