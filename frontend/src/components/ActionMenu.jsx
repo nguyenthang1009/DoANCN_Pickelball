@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 
 // Menu thao tác của một dòng trong bảng: gom các nút phụ để cột thao tác không bị ép.
 // Menu đặt cố định theo vị trí nút nên không bị khung cuộn của bảng cắt mất. Đóng khi bấm ra ngoài hoặc nhấn Esc.
@@ -49,7 +50,8 @@ export default function ActionMenu({ label = 'Thao tác', children }) {
         {label}
         <svg viewBox="0 0 20 20" className={`h-4 w-4 transition-transform duration-200 ${open ? 'rotate-180' : ''}`} aria-hidden="true"><path d="M5 8l5 5 5-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>
       </button>
-      {open && (
+      {/* Gắn thẳng vào body: không bị khung cuộn của bảng cắt, không lệch vì khung trang đang có hiệu ứng transform */}
+      {open && createPortal(
         <div
           ref={menu}
           role="menu"
@@ -58,7 +60,8 @@ export default function ActionMenu({ label = 'Thao tác', children }) {
           onClick={() => setOpen(false)}
         >
           {children}
-        </div>
+        </div>,
+        document.body,
       )}
     </>
   );
