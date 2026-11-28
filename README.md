@@ -250,6 +250,9 @@ Dành cho Admin: dự báo doanh thu từng ngày và tăng trưởng 30 ngày t
 
 - **Trang cá nhân** (`/tai-khoan`): ảnh đại diện, sửa họ tên và số điện thoại, thống kê số lần đặt, buổi đã chơi, giờ trên sân, tổng chi tiêu, biểu đồ 12 tháng, sân yêu thích, đánh giá của mình.
 - **Sân yêu thích:** bấm trái tim cạnh tên sân trên ma trận; ma trận có nút lọc "Yêu thích".
+- **Nhắc lịch qua email:** job nền gửi thư trước giờ chơi `REMINDER_HOURS_BEFORE` giờ (mặc định 2, Admin chỉnh ở Quy tắc vận hành, 0 là tắt). Thư kèm mã QR, địa chỉ, nút mở vé và chỉ đường, theo ngôn ngữ khách chọn. Mỗi đơn chỉ nhắc một lần (đánh dấu `reminded_at` cùng transaction với hàng đợi thư); bỏ qua đơn vừa đặt dưới 1 giờ, đơn đã hủy hoặc đã nhận sân lúc thư đi. Khách tắt được ở trang Tài khoản.
+- **Thêm vào lịch, chỉ đường:** vé còn hiệu lực có nút Google Calendar, tải tệp `.ics` cho lịch iPhone, Outlook (nhắc trước 1 giờ) và mở Google Maps tới địa chỉ cơ sở. Không cần khóa API.
+- **Đặt lại:** đơn đã tới ngày chơi có nút "Đặt lại", mở ma trận tuần kế tiếp cùng thứ, chọn sẵn sân, giờ và số người như lần trước. Khung đã có người đặt hoặc sân ngừng nhận khách thì báo để khách chọn khung khác, không tự giữ chỗ.
 - **Đánh giá sau buổi chơi:** chỉ đơn đã nhận sân, đã hết giờ chơi, trong 30 ngày, mỗi đơn một lần. Sao chung bắt buộc; sao cho sân, phục vụ và nhận xét không bắt buộc. Có nút "Bỏ qua" (không nhắc lại) và "Để sau". Nhận xét không được chứa đường link hay số điện thoại. Tên công khai rút gọn (VD "Hàng P.").
 - **Trang chủ:** dải đánh giá tích cực (từ 4 sao, có nhận xét) chạy ngang, dừng khi rê chuột; tắt hiệu ứng động thì cuộn tay.
 - **Kiểm duyệt:** Quản lý xem, trả lời công khai, tạm ẩn (chờ Admin xem lại) và gỡ lệnh tạm ẩn của mình. Admin ẩn hẳn, hiện lại, khóa hoặc mở quyền đánh giá của một tài khoản. Mọi thao tác ghi nhật ký.
@@ -405,6 +408,7 @@ DB_NAME=pickleball_booking node scripts/customer-care-test.js http://localhost:3
 DB_NAME=pickleball_booking node scripts/attack-test.js http://localhost:3000/api
 DB_NAME=pickleball_booking node scripts/paging-test.js http://localhost:3000/api
 DB_NAME=pickleball_booking_e2e node scripts/venue-manage-test.js http://localhost:3000/api
+DB_NAME=pickleball_booking_e2e node scripts/reminder-test.js http://localhost:3000/api
 DB_NAME=pickleball_booking node scripts/production-test.js
 ```
 

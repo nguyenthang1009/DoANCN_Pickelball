@@ -7,7 +7,8 @@ INSERT INTO system_configs (config_key, config_value, description) VALUES
 ('MIN_BOOKING_MINUTES', '60', 'Thời lượng đặt sân tối thiểu (phút) - BR02'),
 ('MAX_BOOKING_MINUTES', '180', 'Thời lượng đặt liên tục tối đa trên 1 sân (phút) - BR02'),
 ('ONLINE_CANCEL_DEADLINE_HOURS', '24', 'Hủy trước giờ chơi ít nhất số giờ này thì hoàn 100% - BR11'),
-('CHECKIN_EARLY_WINDOW_MINUTES', '30', 'Số phút mở cửa sổ check-in trước giờ bắt đầu sớm nhất - BR12');
+('CHECKIN_EARLY_WINDOW_MINUTES', '30', 'Số phút mở cửa sổ check-in trước giờ bắt đầu sớm nhất - BR12'),
+('REMINDER_HOURS_BEFORE', '2', 'Gửi thư nhắc lịch cho khách trước giờ chơi bao nhiêu giờ, 0 là tắt');
 
 -- 2. Ngày tính giá lễ (US-A08): ngày lễ luật định lấy từ public_holidays theo gói quy định, bảng holidays chỉ chứa ngày Admin đặt riêng
 

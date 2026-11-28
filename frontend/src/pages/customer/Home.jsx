@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 import { api } from '../../lib/api';
 import { useAuth, homeFor } from '../../lib/auth';
@@ -43,6 +43,10 @@ export default function Home() {
   const [favorites, setFavorites] = useState(null);
   const [players, setPlayers] = useState(null);
   const highlightId = Number(params.get('court')) || null;
+  // Đặt lại từ đơn cũ: chọn sẵn sân, giờ, số người nếu khung còn trống (chỉ áp dụng một lần khi ma trận tải xong)
+  const preset = useRef(/^\d{2}:\d{2}$/.test(params.get('start') || '') && /^\d{2}:\d{2}$/.test(params.get('end') || '') && highlightId
+    ? { court: highlightId, start: params.get('start'), end: params.get('end'), players: Number(params.get('players')) || null }
+    : null);
   const isCustomer = user?.role === 'CUSTOMER';
 
   // Sân yêu thích của khách: hiện trái tim cạnh tên sân và nút lọc
@@ -80,6 +84,23 @@ export default function Home() {
       notify.warning(t('Một ô bạn đang chọn vừa có người giữ chỗ, vui lòng chọn lại'));
     }
   }, [data, selection, notify]);
+
+  useEffect(() => {
+    const p = preset.current;
+    if (!p || !data) return;
+    preset.current = null;
+    const c = data.courts.find((x) => x.id === p.court);
+    if (!c) { notify.warning(t('Sân bạn chơi lần trước hiện không nhận đặt, bạn chọn sân khác nhé')); return; }
+    const from = c.slots.findIndex((s) => s.start === p.start);
+    const to = c.slots.findIndex((s) => s.end === p.end);
+    if (from < 0 || to < from || c.slots.slice(from, to + 1).some((s) => s.state !== 'FREE')) {
+      notify.warning(t('Khung {{start}}–{{end}} ngày này đã có người đặt, bạn chọn khung khác nhé', { start: p.start, end: p.end }));
+      return;
+    }
+    setSelection({ courtId: c.id, startIdx: from, endIdx: to });
+    if (p.players) setPlayers(Math.min(Math.max(1, p.players), data.limits.maxPlayers));
+    notify.success(t('Đã chọn sẵn {{court}}, {{start}}–{{end}} như lần trước', { court: courtName(c.name).replace(/\s*\(.*\)/, ''), start: p.start, end: p.end }));
+  }, [data, notify, t]);
 
   const limits = data?.limits;
   const courts = data?.courts.filter((c) => courtType === 'ALL' || (courtType === 'FAV' ? favorites?.has(c.id) : c.courtType === courtType));

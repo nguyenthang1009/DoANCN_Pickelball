@@ -37,6 +37,7 @@ function toBooking(row, slots = []) {
     bookingCode: row.booking_code,
     venueId: row.venue_id,
     venueName: row.venue_name,
+    venueAddress: row.venue_address ?? null,
     bookingDate: row.booking_date,
     source: row.booking_source,
     customerId: row.customer_id,
@@ -74,7 +75,7 @@ function toBooking(row, slots = []) {
 }
 
 const BOOKING_SELECT = `
-  SELECT b.*, v.name AS venue_name, u.full_name AS customer_name, u.phone AS customer_phone,
+  SELECT b.*, v.name AS venue_name, v.address AS venue_address, u.full_name AS customer_name, u.phone AS customer_phone,
          TIMESTAMPDIFF(SECOND, NOW(), b.hold_expires_at) AS hold_seconds_left
     FROM bookings b JOIN venues v ON v.id = b.venue_id LEFT JOIN users u ON u.id = b.customer_id`;
 

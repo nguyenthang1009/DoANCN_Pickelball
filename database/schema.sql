@@ -899,7 +899,7 @@ CREATE TABLE refund_requests (
 CREATE TABLE email_outbox (
     id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     to_email VARCHAR(150) NOT NULL,
-    template ENUM('TICKET', 'CANCELLED', 'REFUND_FIX', 'REFUNDED') NOT NULL,
+    template ENUM('TICKET', 'CANCELLED', 'REFUND_FIX', 'REFUNDED', 'REMINDER') NOT NULL,
     booking_id INT UNSIGNED NOT NULL,
     status ENUM('PENDING', 'SENDING', 'SENT', 'SKIPPED', 'FAILED') NOT NULL DEFAULT 'PENDING', -- SKIPPED: đơn đã đổi trạng thái, thư không còn đúng
     attempts TINYINT UNSIGNED NOT NULL DEFAULT 0,

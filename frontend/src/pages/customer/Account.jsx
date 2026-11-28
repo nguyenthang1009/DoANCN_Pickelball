@@ -73,6 +73,14 @@ export default function Account() {
   }, []);
   useEffect(() => { load(); }, [load]);
 
+  async function toggleReminder(enabled) {
+    try {
+      const d = await api('/account/reminder', { method: 'PUT', body: { enabled } });
+      setData((old) => ({ ...old, user: { ...old.user, bookingReminder: d.user.bookingReminder } }));
+      notify.success(enabled ? t('Đã bật nhắc lịch qua email') : t('Đã tắt nhắc lịch qua email'));
+    } catch (err) { notify.error(err.message); }
+  }
+
   async function save(e) {
     e.preventDefault();
     setBusy(true);
@@ -184,6 +192,10 @@ export default function Account() {
               <span className="text-sm text-slate-600">{t('Ngôn ngữ của website và email gửi bạn')}</span>
               <LanguageSwitch />
             </div>
+            <label className="flex cursor-pointer items-center justify-between gap-3 rounded-lg bg-slate-50 px-3 py-2">
+              <span className="text-sm text-slate-600">{t('Gửi email nhắc lịch trước giờ chơi')}</span>
+              <input type="checkbox" role="switch" className="switch" checked={data.user.bookingReminder !== false} onChange={(e) => toggleReminder(e.target.checked)} />
+            </label>
             <div className="flex flex-wrap items-center gap-3">
               <Button type="submit" loading={busy}>{t('Lưu thông tin')}</Button>
               <Link to="/doi-mat-khau" className="text-sm font-semibold text-teal-700">{t('Đổi mật khẩu')}</Link>

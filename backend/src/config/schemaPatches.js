@@ -5,6 +5,10 @@ const pool = require('./db');
 // after: chạy ngay sau khi thêm cột (VD: tài khoản có từ trước khi có xác thực email thì coi như đã xác thực)
 const PATCHES = [
   { table: 'users', column: 'locale', ddl: "ALTER TABLE users ADD COLUMN locale ENUM('vi', 'en') NOT NULL DEFAULT 'vi' AFTER can_review" },
+  { table: 'users', column: 'booking_reminder', ddl: 'ALTER TABLE users ADD COLUMN booking_reminder BOOLEAN NOT NULL DEFAULT TRUE AFTER locale' },
+  { table: 'bookings', column: 'reminded_at', ddl: 'ALTER TABLE bookings ADD COLUMN reminded_at TIMESTAMP NULL' },
+  // Cột đã có nhưng thiếu giá trị: needs là chuỗi phải có trong kiểu cột
+  { table: 'email_outbox', column: 'template', needs: "'REMINDER'", ddl: "ALTER TABLE email_outbox MODIFY template ENUM('TICKET', 'CANCELLED', 'REFUND_FIX', 'REFUNDED', 'REMINDER') NOT NULL" },
   { table: 'venues', column: 'deleted_at', ddl: 'ALTER TABLE venues ADD COLUMN deleted_at TIMESTAMP NULL AFTER is_active' },
   { table: 'users', column: 'email_verified_at', ddl: 'ALTER TABLE users ADD COLUMN email_verified_at TIMESTAMP NULL AFTER locale', after: 'UPDATE users SET email_verified_at = NOW()' },
 ];
@@ -19,16 +23,18 @@ const TABLES = [
     window_started_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT fk_email_verifications_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
   ) ENGINE=InnoDB`,
+  // Tham số mới: CSDL cũ chưa có dòng này thì thêm giá trị mặc định, đã có thì giữ giá trị Admin đặt
+  "INSERT IGNORE INTO system_configs (config_key, config_value, description) VALUES ('REMINDER_HOURS_BEFORE', '2', 'Gửi thư nhắc lịch cho khách trước giờ chơi bao nhiêu giờ, 0 là tắt')",
 ];
 
 async function applySchemaPatches() {
   for (const p of PATCHES) {
-    const [[row]] = await pool.query('SELECT COUNT(*) AS n FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = ? AND column_name = ?', [p.table, p.column]);
-    if (Number(row.n)) continue;
+    const [[row]] = await pool.query('SELECT COUNT(*) AS n, MAX(column_type) AS type FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = ? AND column_name = ?', [p.table, p.column]);
+    if (Number(row.n) && (!p.needs || String(row.type).includes(p.needs))) continue;
     try {
       await pool.query(p.ddl);
       if (p.after) await pool.query(p.after);
-      console.log(`Đã thêm cột ${p.table}.${p.column}`);
+      console.log(`Đã ${p.needs ? 'cập nhật' : 'thêm'} cột ${p.table}.${p.column}`);
     } catch (err) {
       // Tài khoản CSDL không có quyền ALTER (thường gặp ở máy chủ thật): báo rõ câu lệnh để người quản trị chạy tay
       throw new Error(`Thiếu cột ${p.table}.${p.column} và không tự thêm được (${err.code}). Chạy lệnh sau trong MySQL rồi khởi động lại: ${p.ddl}${p.after ? `; ${p.after}` : ''}`);

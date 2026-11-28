@@ -12,6 +12,7 @@ router.use(verifyToken);
 router.get('/profile', can(), send((req) => account.profile(req.user)));
 router.patch('/profile', can(), send(async (req) => ({ user: await account.updateProfile(req.user, req.body || {}) })));
 router.put('/locale', can(), send(async (req) => ({ user: await account.setLocale(req.user, req.body?.locale) })));
+router.put('/reminder', can(), send(async (req) => ({ user: await account.setReminder(req.user, req.body?.enabled) })));
 router.put('/avatar', can(), uploadLimiter, imageBody, send(async (req) => ({ user: await account.setAvatar(req.user, req.body) })));
 router.delete('/avatar', can(), send(async (req) => ({ user: await account.removeAvatar(req.user) })));
 router.get('/favorites', can(), send(async (req) => ({ favorites: await account.favorites(req.user.id) })));

@@ -22,6 +22,7 @@ const EDITABLE = [
   { key: 'CANCEL_GRACE_MINUTES', group: 'Hủy và hoàn tiền', label: 'Đổi ý sau khi thanh toán (hoàn 100%) trong', unit: 'phút', min: 0, max: 120, step: 5 },
   { key: 'CANCEL_GRACE_MIN_HOURS', group: 'Hủy và hoàn tiền', label: 'Đổi ý chỉ khi còn tới giờ chơi ít nhất', unit: 'giờ', min: 0, max: 48, step: 1 },
   { key: 'CANCEL_GRACE_PER_30_DAYS', group: 'Hủy và hoàn tiền', label: 'Số lần đổi ý tối đa mỗi khách trong 30 ngày', unit: 'lần', min: 0, max: 10, step: 1 },
+  { key: 'REMINDER_HOURS_BEFORE', group: 'Đặt sân', label: 'Gửi thư nhắc lịch trước giờ chơi (0 là tắt)', unit: 'giờ', min: 0, max: 24, step: 1 },
   { key: 'CHECKIN_EARLY_WINDOW_MINUTES', group: 'Đặt sân', label: 'Nhận sân sớm tối đa', unit: 'phút', min: 0, max: 60, step: 5 },
   { key: 'INCLUDED_PLAYERS', group: 'Người chơi', label: 'Số người đã gồm trong giá sân', unit: 'người', min: 1, max: 10, step: 1 },
   { key: 'MAX_PLAYERS_PER_COURT', group: 'Người chơi', label: 'Số người tối đa mỗi sân', unit: 'người', min: 1, max: 12, step: 1 },

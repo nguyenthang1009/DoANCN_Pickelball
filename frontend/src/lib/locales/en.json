@@ -552,5 +552,20 @@
   "Tìm mã đơn, tên sân, cơ sở": "Search booking code, court, venue",
   "Lọc theo trạng thái": "Filter by status",
   "Lọc loại hóa đơn": "Filter by invoice type",
-  "Tìm số hóa đơn, mã đơn": "Search invoice or booking number"
+  "Tìm số hóa đơn, mã đơn": "Search invoice or booking number",
+  "Mã đơn: {{code}}": "Booking code: {{code}}",
+  "Đưa mã QR trên vé cho lễ tân khi đến sân.": "Show the QR code on your ticket at the front desk when you arrive.",
+  "Đã bật nhắc lịch qua email": "Email reminders turned on",
+  "Đã tắt nhắc lịch qua email": "Email reminders turned off",
+  "Gửi email nhắc lịch trước giờ chơi": "Email me a reminder before my game",
+  "Sân bạn chơi lần trước hiện không nhận đặt, bạn chọn sân khác nhé": "The court you played on last time is not taking bookings right now. Please choose another court.",
+  "Khung {{start}}–{{end}} ngày này đã có người đặt, bạn chọn khung khác nhé": "{{start}}–{{end}} is already taken on this day. Please choose another time.",
+  "Đã chọn sẵn {{court}}, {{start}}–{{end}} như lần trước": "{{court}}, {{start}}–{{end}} is selected, same as last time",
+  "Mở lịch tuần tới, chọn sẵn sân và giờ này": "Open next week with this court and time already selected",
+  "Đặt lại": "Book again",
+  "Địa chỉ": "Address",
+  "Đừng quên giờ chơi": "Don't miss your game",
+  "Lưu vào lịch điện thoại để được nhắc trước 1 giờ, hoặc mở bản đồ để tìm đường tới sân.": "Save it to your phone calendar for a reminder 1 hour before, or open the map for directions to the venue.",
+  "Lịch iPhone, Outlook (.ics)": "iPhone, Outlook calendar (.ics)",
+  "Chỉ đường": "Get directions"
 }

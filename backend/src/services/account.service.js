@@ -103,6 +103,13 @@ async function setLocale(user, locale) {
   return userService.findById(user.id);
 }
 
+// Bật, tắt thư nhắc lịch trước giờ chơi
+async function setReminder(user, enabled) {
+  if (typeof enabled !== 'boolean') throw new HttpError(400, 'VALIDATION_ERROR', 'enabled phải là true hoặc false');
+  await pool.query('UPDATE users SET booking_reminder = ? WHERE id = ?', [enabled, user.id]);
+  return userService.findById(user.id);
+}
+
 async function setAvatar(user, buffer) {
   if (!Buffer.isBuffer(buffer) || !buffer.length) throw new HttpError(400, 'VALIDATION_ERROR', 'Chưa có file ảnh');
   const ext = require('./site.service').detectImageType(buffer);
@@ -144,4 +151,4 @@ async function removeFavorite(user, courtId) {
   return favorites(user.id);
 }
 
-module.exports = { profile, updateProfile, setLocale, setAvatar, removeAvatar, favorites, addFavorite, removeFavorite, AVATAR_DIR };
+module.exports = { profile, updateProfile, setLocale, setReminder, setAvatar, removeAvatar, favorites, addFavorite, removeFavorite, AVATAR_DIR };

@@ -39,7 +39,7 @@ async function start() {
 
   // Job nền: hết hạn giữ chỗ 10 phút (BR08) và đánh dấu không đến (BR12)
   // và tự kết thúc ca trực đã hết giờ mà nhân viên quên ra ca
-  const tick = () => Promise.all([bookingService.runHousekeeping(), sessionService.purgeExpired(), require('./services/shift.service').autoClockOut(), legalPackService.syncQuietly(), mailService.flush(), refundService.purgeOld()]).catch((err) => console.error('Housekeeping lỗi:', err.message));
+  const tick = () => Promise.all([bookingService.runHousekeeping(), sessionService.purgeExpired(), require('./services/shift.service').autoClockOut(), legalPackService.syncQuietly(), mailService.flush(), refundService.purgeOld(), require('./services/reminder.service').queueReminders()]).catch((err) => console.error('Housekeeping lỗi:', err.message));
   setInterval(tick, jobIntervalSeconds * 1000).unref();
   tick();
 

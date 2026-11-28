@@ -6,7 +6,8 @@ import { useDebounced, usePaged } from '../../lib/usePaged';
 import { EmptyResult, FilterChips, Pager, SearchBox } from '../../components/ListTools';
 import { useFeedback } from '../../lib/feedback';
 import { msg } from '../../lib/i18n';
-import { courtName, dateTime, fullDate, venueName, vnd } from '../../lib/format';
+import { courtName, dateTime, fullDate, todayVN, venueName, vnd } from '../../lib/format';
+import { rebookLink } from '../../lib/calendar';
 import { quoteShort, quoteText } from '../../lib/policyText';
 import RefundForm, { emptyRefund, refundBody, refundReady, saveRefund } from '../../components/RefundForm';
 import { Alert, Button, Card, CheckinBadge, Modal, PaymentBadge, Spinner } from '../../components/ui';
@@ -145,6 +146,13 @@ export default function MyBookings() {
               {b.paymentStatus === 'PAID' && <Link to={`/ve/${b.bookingCode}`} className="rounded-lg border border-slate-200 px-4 py-2 text-sm font-semibold">{t('Xem vé')}</Link>}
               {b.invoiceNo && <Link to={`/hoa-don/${b.invoiceNo}`} className="rounded-lg border border-slate-200 px-4 py-2 text-sm font-semibold">{t('Xem hóa đơn')}</Link>}
               {b.canCancelOnline && <Button kind="ghost" className="px-4 py-2 text-sm" onClick={() => cancel(b)}>{t('Hủy đơn')}</Button>}
+              {/* Đơn đã tới ngày chơi hoặc đã qua: đặt lại cùng sân, cùng giờ, cùng thứ ở tuần kế tiếp */}
+              {b.paymentStatus !== 'PENDING_PAYMENT' && b.bookingDate <= todayVN() && b.courtId && (
+                <Link to={rebookLink(b)} className="inline-flex items-center gap-1.5 rounded-lg border border-teal-700 px-4 py-2 text-sm font-semibold text-teal-700 transition hover:-translate-y-px hover:bg-teal-50" title={t('Mở lịch tuần tới, chọn sẵn sân và giờ này')}>
+                  <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M4 12a8 8 0 0114-5.3M20 12a8 8 0 01-14 5.3M18 3v4h-4M6 21v-4h4" strokeLinecap="round" strokeLinejoin="round" /></svg>
+                  {t('Đặt lại')}
+                </Link>
+              )}
             </div>
             {b.cancelQuote && (
               <p className={`w-full text-xs ${b.cancelQuote.percent === 100 ? 'text-green-700' : b.cancelQuote.refundAmount > 0 ? 'text-amber-700' : 'text-red-700'}`}>

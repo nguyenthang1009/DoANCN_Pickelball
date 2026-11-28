@@ -36,20 +36,26 @@ const venueEn = (name) => String(name ?? '').replace(/^Cụm sân Pickleball\b/,
 // Lý do hủy hệ thống tự ghi; lý do nhân sự tự gõ thì giữ nguyên
 const REASON_EN = { 'Khách tự hủy': 'Cancelled by you', 'Quản lý hủy': 'Cancelled by the venue' };
 
-function layout({ heading, lead, rows = [], button, note, image, lang = 'vi' }) {
+// Mở Google Maps tới địa chỉ cơ sở, không cần khóa API
+const mapsUrl = (b) => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent([b.venueName, b.venueAddress].filter(Boolean).join(', '))}`;
+
+const buttonHtml = (b, primary) => `<a href="${esc(b.href)}" style="background:${primary ? '#0f766e' : '#fff'};color:${primary ? '#fff' : '#0f766e'};border:1px solid #0f766e;text-decoration:none;padding:12px 20px;border-radius:8px;font-weight:600;display:inline-block;margin:4px">${esc(b.label)}</a>`;
+
+function layout({ heading, lead, rows = [], button, buttons, note, image, lang = 'vi' }) {
+  const all = buttons ?? (button ? [button] : []);
   const table = rows.length ? `<table role="presentation" width="100%" style="border-collapse:collapse;margin:16px 0">${rows.map(([k, v]) => `<tr><td style="padding:8px 0;border-bottom:1px solid #e2e8f0;color:#475569">${esc(k)}</td><td style="padding:8px 0;border-bottom:1px solid #e2e8f0;text-align:right;font-weight:600">${esc(v)}</td></tr>`).join('')}</table>` : '';
   return `<!doctype html><html lang="${lang === 'en' ? 'en' : 'vi'}"><body style="margin:0;background:#f1f5f9;font-family:Arial,Helvetica,sans-serif;color:#0f172a">
 <table role="presentation" width="100%"><tr><td align="center" style="padding:24px 12px"><table role="presentation" width="100%" style="max-width:520px;background:#fff;border-radius:12px;overflow:hidden">
 <tr><td style="background:#0f766e;color:#fff;padding:18px 24px;font-size:18px;font-weight:700">Pickleball Booking</td></tr>
 <tr><td style="padding:24px;font-size:15px;line-height:1.6"><h1 style="margin:0 0 8px;font-size:20px">${esc(heading)}</h1><p style="margin:0">${esc(lead)}</p>${table}
 ${image ? `<p style="text-align:center;margin:16px 0"><img src="cid:qr" alt="${lang === 'en' ? 'Check-in QR code' : 'Mã QR nhận sân'}" width="200" height="200"></p>` : ''}
-${button ? `<p style="text-align:center;margin:20px 0"><a href="${esc(button.href)}" style="background:#0f766e;color:#fff;text-decoration:none;padding:12px 24px;border-radius:8px;font-weight:600;display:inline-block">${esc(button.label)}</a></p>` : ''}
+${all.length ? `<p style="text-align:center;margin:20px 0">${all.map((x, i) => buttonHtml(x, i === 0)).join(' ')}</p>` : ''}
 ${note ? `<p style="margin:0;font-size:13px;color:#475569">${esc(note)}</p>` : ''}</td></tr>
 <tr><td style="padding:16px 24px;background:#f8fafc;font-size:12px;color:#64748b">${FOOTER[lang] ?? FOOTER.vi}</td></tr>
 </table></td></tr></table></body></html>`;
 }
 
-const plain = ({ heading, lead, rows = [], button, note }) => [heading, '', lead, ...rows.map(([k, v]) => `${k}: ${v}`), ...(button ? ['', `${button.label}: ${button.href}`] : []), ...(note ? ['', note] : [])].join('\n');
+const plain = ({ heading, lead, rows = [], button, buttons, note }) => [heading, '', lead, ...rows.map(([k, v]) => `${k}: ${v}`), ...(buttons ?? (button ? [button] : [])).flatMap((x, i) => [...(i ? [] : ['']), `${x.label}: ${x.href}`]), ...(note ? ['', note] : [])].join('\n');
 
 // Thư theo đơn: đọc lại đơn lúc gửi nên luôn đúng trạng thái mới nhất; đơn đổi trạng thái thì thư cũ không còn đúng sẽ bỏ qua.
 // Ngôn ngữ đọc lúc gửi: khách đổi ngôn ngữ trước khi thư đi thì thư theo ngôn ngữ mới.
@@ -60,6 +66,12 @@ async function bookingMail(template, bookingId) {
   if (!row) return null;
   const [b] = await refunds.attach([await bookings.findByCode(row.booking_code)]);
   return row.locale === 'en' ? bookingMailEn(template, b) : bookingMailVi(template, b);
+}
+
+// Thư nhắc chỉ còn đúng khi đơn đã trả tiền, chưa nhận sân và chưa tới giờ chơi
+function stillAhead(b) {
+  const now = nowInVietnam();
+  return b.paymentStatus === 'PAID' && b.checkinStatus === 'PENDING' && `${b.bookingDate} ${b.startTime}` > `${now.date} ${now.time}`;
 }
 
 async function ticketQr(b) {
@@ -76,6 +88,14 @@ async function bookingMailVi(template, b) {
     return {
       subject: `Vé đặt sân ${b.bookingCode}: ${dmy(b.bookingDate)} lúc ${b.startTime}`,
       body: { heading: 'Đặt sân thành công', lead: `Chào ${b.customerName}, cơ sở đã nhận ${money(b.totalAmount)}. Đưa mã QR dưới đây cho lễ tân khi đến sân.`, rows: [...when, ['Số người chơi', b.playerCount], ['Đã thanh toán', money(b.totalAmount)]], image: true, button: { href: `${appUrl}/ve/${b.bookingCode}`, label: 'Mở vé' }, note: 'Không gửi mã QR này cho người lạ: ai có mã cũng nhận được sân của bạn. Hủy càng sớm được hoàn càng nhiều, xem ở Lịch đặt của tôi.' },
+      attachments: await ticketQr(b),
+    };
+  }
+  if (template === 'REMINDER') {
+    if (!stillAhead(b)) return null;
+    return {
+      subject: `Nhắc lịch: ${b.courtName} lúc ${b.startTime} ${b.bookingDate === nowInVietnam().date ? 'hôm nay' : `ngày ${dmy(b.bookingDate)}`}`,
+      body: { heading: 'Sắp tới giờ chơi của bạn', lead: `Chào ${b.customerName}, bạn có lịch chơi lúc ${b.startTime}. Đưa mã QR dưới đây cho lễ tân khi đến sân.`, rows: [...when, ['Địa chỉ', b.venueAddress ?? ''], ['Số người chơi', b.playerCount]], image: true, buttons: [{ href: `${appUrl}/ve/${b.bookingCode}`, label: 'Mở vé' }, { href: mapsUrl(b), label: 'Chỉ đường' }], note: 'Không muốn nhận thư nhắc lịch nữa? Tắt ở mục Tài khoản của tôi.' },
       attachments: await ticketQr(b),
     };
   }
@@ -109,6 +129,14 @@ async function bookingMailEn(template, b) {
     return {
       subject: `Your court booking ${b.bookingCode}: ${dmy(b.bookingDate)} at ${b.startTime}`,
       body: { lang, heading: 'Your court is booked', lead: `Hi ${b.customerName}, we have received ${money(b.totalAmount)}. Show the QR code below at the front desk when you arrive.`, rows: [...when, ['Players', b.playerCount], ['Paid', money(b.totalAmount)]], image: true, button: { href: `${appUrl}/ve/${b.bookingCode}`, label: 'Open ticket' }, note: 'Do not share this QR code: anyone with it can check in to your court. The earlier you cancel, the more you get back. See My bookings for details.' },
+      attachments: await ticketQr(b),
+    };
+  }
+  if (template === 'REMINDER') {
+    if (!stillAhead(b)) return null;
+    return {
+      subject: `Reminder: ${courtEn(b.courtName)} at ${b.startTime} ${b.bookingDate === nowInVietnam().date ? 'today' : `on ${dmy(b.bookingDate)}`}`,
+      body: { lang, heading: 'Your game is coming up', lead: `Hi ${b.customerName}, you are booked to play at ${b.startTime}. Show the QR code below at the front desk when you arrive.`, rows: [...when, ['Address', b.venueAddress ?? ''], ['Players', b.playerCount]], image: true, buttons: [{ href: `${appUrl}/ve/${b.bookingCode}`, label: 'Open ticket' }, { href: mapsUrl(b), label: 'Get directions' }], note: 'Do not want these reminders? Turn them off in My account.' },
       attachments: await ticketQr(b),
     };
   }

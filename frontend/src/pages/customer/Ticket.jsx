@@ -3,7 +3,8 @@ import { Link, useParams } from 'react-router';
 import { QRCodeSVG } from 'qrcode.react';
 import { api } from '../../lib/api';
 import { useTranslation } from 'react-i18next';
-import { courtName, fullDate, minutesOf, venueName, vnd } from '../../lib/format';
+import { courtName, fullDate, minutesOf, todayVN, venueName, vnd } from '../../lib/format';
+import { downloadIcs, googleCalendarUrl, mapsUrl } from '../../lib/calendar';
 import { useBookingWatch } from '../../lib/socket';
 import { Alert, Card, CheckinBadge, PaymentBadge, Spinner } from '../../components/ui';
 import OrderPanel from '../../components/OrderPanel';
@@ -31,6 +32,10 @@ export default function Ticket() {
   const opensAt = minutesOf(booking.startTime) - booking.checkinEarlyMinutes;
   const opens = `${String(Math.floor(opensAt / 60)).padStart(2, '0')}:${String(opensAt % 60).padStart(2, '0')}`;
   const [weekday, day] = fullDate(booking.bookingDate).split(', ');
+  const nowTime = new Date(Date.now() + 7 * 3600e3).toISOString().slice(11, 16);
+  // Vé còn dùng được: đã trả tiền, chưa nhận sân, chưa hết giờ chơi
+  const upcoming = booking.paymentStatus === 'PAID' && booking.checkinStatus === 'PENDING' && `${booking.bookingDate} ${booking.endTime}` > `${todayVN()} ${nowTime}`;
+  const chip = 'inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1.5 font-semibold transition hover:-translate-y-px hover:border-teal-700 hover:text-teal-700';
 
   return (
     <div className="mx-auto flex max-w-4xl flex-col gap-5">
@@ -62,6 +67,7 @@ export default function Ticket() {
           <Card className="p-5">
             <div className="divide-y divide-slate-100">
               <Row label={t('Khách hàng')}>{booking.customerName}</Row>
+              {booking.venueAddress && <Row label={t('Địa chỉ')}>{booking.venueAddress}</Row>}
               <Row label={t('Số người chơi')}>{t('{{n}} người', { n: booking.playerCount })}{booking.extraPlayerAmount > 0 ? ` · ${t('phụ thu {{amount}}', { amount: vnd(booking.extraPlayerAmount) })}` : ''}</Row>
               <Row label={t('Đã thanh toán')}>{vnd(booking.totalAmount)} · {booking.paymentMethod === 'CASH' ? t('Tiền mặt') : 'VietQR'}</Row>
               <Row label={t('Nhận sân')}><CheckinBadge status={booking.checkinStatus} /></Row>
@@ -71,6 +77,26 @@ export default function Ticket() {
               <Link to="/lich-dat" className="rounded-lg border border-slate-200 px-3 py-1.5 font-semibold transition hover:-translate-y-px hover:border-teal-700 hover:text-teal-700">{t('Lịch đặt của tôi')}</Link>
             </div>
           </Card>
+          {upcoming && (
+            <Card className="p-5">
+              <p className="text-sm font-semibold">{t('Đừng quên giờ chơi')}</p>
+              <p className="mt-0.5 text-xs text-slate-600">{t('Lưu vào lịch điện thoại để được nhắc trước 1 giờ, hoặc mở bản đồ để tìm đường tới sân.')}</p>
+              <div className="mt-3 flex flex-wrap gap-2 text-sm">
+                <a href={googleCalendarUrl(booking)} target="_blank" rel="noopener noreferrer" className={chip}>
+                  <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="2" /><path d="M3.5 10h17M8 3v4M16 3v4" strokeLinecap="round" /></svg>
+                  Google Calendar
+                </a>
+                <button type="button" onClick={() => downloadIcs(booking)} className={chip}>
+                  <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M12 4v11m0 0l-4-4m4 4l4-4M5 20h14" strokeLinecap="round" strokeLinejoin="round" /></svg>
+                  {t('Lịch iPhone, Outlook (.ics)')}
+                </button>
+                <a href={mapsUrl(booking)} target="_blank" rel="noopener noreferrer" className={chip}>
+                  <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 1113 0c0 5.4-6.5 11-6.5 11z" strokeLinejoin="round" /><circle cx="12" cy="10" r="2.3" /></svg>
+                  {t('Chỉ đường')}
+                </a>
+              </div>
+            </Card>
+          )}
           {booking.checkinStatus === 'CHECKED_IN' && <OrderPanel booking={booking} />}
           {booking.checkinStatus === 'PENDING' && (
             <>
