@@ -218,12 +218,12 @@ const flushSoon = () => setImmediate(() => flush().catch((err) => console.error(
 
 const hhmmNow = (lang = 'vi') => { const n = nowInVietnam(); return lang === 'en' ? `${n.time} on ${dmy(n.date)}` : `${n.time} ngày ${dmy(n.date)}`; };
 
-const sendReset = (user, token) => deliver(user.email, user.locale === 'en' ? {
+const sendReset = (user, token, minutes) => deliver(user.email, user.locale === 'en' ? {
   subject: 'Reset your Pickleball Booking password',
-  body: { lang: 'en', heading: 'Reset your password', lead: `Hi ${user.full_name}, tap the button below to set a new password. The link works once, for 30 minutes.`, button: { href: `${appUrl}/dat-lai-mat-khau#${token}`, label: 'Set a new password' }, note: 'If you did not ask for this, you can ignore this email. Your current password still works.' },
+  body: { lang: 'en', heading: 'Reset your password', lead: `Hi ${user.full_name}, tap the button below to set a new password. The link works once, for ${minutes} minutes.`, button: { href: `${appUrl}/dat-lai-mat-khau#${token}`, label: 'Set a new password' }, note: 'If you did not ask for this, you can ignore this email. Your current password still works.' },
 } : {
   subject: 'Đặt lại mật khẩu Pickleball Booking',
-  body: { heading: 'Đặt lại mật khẩu', lead: `Chào ${user.full_name}, bấm nút dưới để đặt mật khẩu mới. Đường dẫn dùng được một lần trong 30 phút.`, button: { href: `${appUrl}/dat-lai-mat-khau#${token}`, label: 'Đặt mật khẩu mới' }, note: 'Nếu bạn không yêu cầu, hãy bỏ qua thư này. Mật khẩu cũ vẫn dùng được.' },
+  body: { heading: 'Đặt lại mật khẩu', lead: `Chào ${user.full_name}, bấm nút dưới để đặt mật khẩu mới. Đường dẫn dùng được một lần trong ${minutes} phút.`, button: { href: `${appUrl}/dat-lai-mat-khau#${token}`, label: 'Đặt mật khẩu mới' }, note: 'Nếu bạn không yêu cầu, hãy bỏ qua thư này. Mật khẩu cũ vẫn dùng được.' },
 }, 'reset');
 // Mã OTP xác thực email: gửi ngay, không lưu thư trong CSDL. Mã nằm trong thân thư, không để ở tiêu đề (tiêu đề hiện trên màn hình khóa)
 function sendVerifyCode(user, code, minutes) {

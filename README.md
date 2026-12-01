@@ -210,7 +210,7 @@ Ngày lễ tính giá cuối tuần. Danh sách ngày lễ lấy từ gói quy �
 
 Khách đăng ký chỉ bằng Gmail (`@gmail.com`, không nhận dấu `+`; `a.b@gmail.com` và `ab@gmail.com` coi là một hộp thư nên không lập được hai tài khoản), rồi nhập mã OTP 6 số gửi qua email mới đăng nhập được. Mã sống 10 phút, sai 5 lần thì hủy, gửi lại sau 60 giây và tối đa 5 mã mỗi giờ; CSDL chỉ lưu mã đã băm. Tài khoản có từ trước khi có tính năng này coi như đã xác thực. Người bị kẻ khác đăng ký trước bằng email của mình lấy lại tài khoản bằng Quên mật khẩu (mở được thư là đã chứng minh có hộp thư).
 
-Vé kèm mã QR, báo hủy, hoàn tiền và đặt lại mật khẩu gửi qua email. Khách quên mật khẩu tự lấy lại bằng đường dẫn dùng một lần trong 30 phút; nhân sự do Admin cấp lại. Cấu hình SMTP, HTTPS và `NODE_ENV=production`: [docs/trien-khai.md](docs/trien-khai.md).
+Vé kèm mã QR, báo hủy, hoàn tiền và đặt lại mật khẩu gửi qua email. Khách quên mật khẩu tự lấy lại bằng đường dẫn dùng một lần trong 10 phút (đặt mật khẩu xong hoặc xin đường dẫn mới thì đường dẫn cũ hết tác dụng); yêu cầu gửi thư bị giới hạn theo email, theo IP và theo tổng số thư mỗi phút của cả hệ thống; nhân sự do Admin cấp lại. Cấu hình SMTP, HTTPS và `NODE_ENV=production`: [docs/trien-khai.md](docs/trien-khai.md).
 
 CSDL thử nghiệm và trình diễn (tên kết thúc bằng `_e2e`, `_demo`, `_test`) không bao giờ gửi thư thật dù `.env` đã có SMTP: thư chỉ ghi vào `backend/outbox` (trừ máy chủ thư nằm ngay trên máy như 127.0.0.1, dùng cho bài thử), vì dữ liệu mẫu có địa chỉ như `customer1@gmail.com` có thể là hộp thư của người khác.
 

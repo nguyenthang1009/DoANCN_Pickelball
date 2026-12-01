@@ -55,6 +55,14 @@ const resetLimiter = limiter({
   keyGenerator: (req) => String(req.body?.email ?? '').trim().toLowerCase().slice(0, 150),
 });
 
+// Cũng các yêu cầu gửi thư đó, đếm theo IP: chặn một máy đổi email liên tục để gửi thư tới hàng loạt người,
+// làm cạn hạn mức gửi thư của website và làm chậm máy chủ
+const mailIpLimiter = limiter({
+  windowMs: WINDOW_15_MIN,
+  limit: limits.resetIp,
+  message: 'Bạn đã yêu cầu nhiều lần, vui lòng thử lại sau 15 phút',
+});
+
 // Gửi ảnh: mỗi file tới 5 MB, không cho một tài khoản làm đầy ổ đĩa và băng thông
 const uploadLimiter = limiter({
   windowMs: WINDOW_15_MIN,
@@ -74,4 +82,4 @@ function verifyOrigin(req, res, next) {
   return next();
 }
 
-module.exports = { apiLimiter, deviceLimiter, loginLimiter, authLimiter, resetLimiter, uploadLimiter, verifyOrigin };
+module.exports = { apiLimiter, deviceLimiter, loginLimiter, authLimiter, resetLimiter, mailIpLimiter, uploadLimiter, verifyOrigin };

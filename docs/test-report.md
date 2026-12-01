@@ -423,7 +423,7 @@ Bộ Postman `pickleball-operations-member` (81 request, 156 assertion) đạt h
 | Lịch sử hoàn tiền | Admin thấy đủ đơn, cách trả, người xử lý; khách `403` | Đạt |
 | Thư vé, hủy, hoàn, nhờ gửi lại | Đúng nội dung, tên khách có ký tự lạ được làm sạch | Đạt |
 | SMTP từ chối | Thư xếp lại thử sau, quá số lần thì ghi lỗi, không mất thư | Đạt (máy chủ SMTP giả) |
-| Quên mật khẩu | Email có hay không có tài khoản trả lời y hệt; đường dẫn dùng một lần, 30 phút; dùng hai lần cùng lúc chỉ một lần thành công; mật khẩu cũ hết tác dụng; nhân sự không có đường dẫn; yêu cầu dồn dập `429` | Đạt |
+| Quên mật khẩu | Email có hay không có tài khoản trả lời y hệt; đường dẫn dùng một lần, 10 phút; dùng hai lần cùng lúc chỉ một lần thành công; mật khẩu cũ hết tác dụng; nhân sự không có đường dẫn; yêu cầu dồn dập cho một email hoặc đổi email liên tục từ một máy `429`; hạn mức thư cả hệ thống mỗi phút | Đạt |
 | `NODE_ENV=production` | Thiếu khóa PayOS mà không bật trình diễn, khóa đăng nhập yếu, thiếu khóa chứng chỉ: không khởi động | Đạt |
 | HTTPS thật trên localhost | Chuyển hướng, HSTS, CSP, cookie `Secure`, không lộ token, không lấy được file `.env`, trang giả bị chặn, Socket.io chạy | Đạt (chứng chỉ tự ký) |
 | Bộ dữ liệu trình diễn | 12 phép đối soát khớp | Đạt |

@@ -178,7 +178,7 @@ function freshMail(port) {
   const token = mail?.match(/dat-lai-mat-khau#([A-Za-z0-9_-]{43})/)?.[1];
   check('Thư có đường dẫn dùng một lần', Boolean(token));
   const [[u]] = await db.query("SELECT password_reset_token AS t, TIMESTAMPDIFF(MINUTE, NOW(), password_reset_expires) AS m FROM users WHERE email = 'khach.thu@mail.vn'");
-  check('CSDL chỉ giữ mã băm, hạn 30 phút', u.t === crypto.createHash('sha256').update(token).digest('hex') && u.m >= 28 && u.m <= 30);
+  check('CSDL chỉ giữ mã băm, hạn 10 phút', u.t === crypto.createHash('sha256').update(token).digest('hex') && u.m >= 8 && u.m <= 10, `còn ${u.m} phút`);
   expectError('Mã đoán mò', await reset('A'.repeat(43), 'matkhaumoi1'), 400, 'RESET_LINK_INVALID');
   expectError('Mật khẩu mới quá ngắn', await reset(token, '123'), 400, 'VALIDATION_ERROR');
   const both = await Promise.all([reset(token, 'matkhaumoi1'), reset(token, 'matkhaumoi2')]);
@@ -199,6 +199,16 @@ function freshMail(port) {
   await forgot('khach.thu@mail.vn');
   check('Yêu cầu dồn dập cho một email bị chặn', (await forgot('khach.thu@mail.vn')).status === 429);
   expectError('Email sai định dạng', await forgot('abc'), 400, 'VALIDATION_ERROR');
+  // Một máy đổi email liên tục để dội thư: giới hạn theo IP chặn lại (mặc định 20 yêu cầu trong 15 phút)
+  let spam;
+  for (let i = 0; i < 25; i++) { spam = await forgot(`dong.loat.${i}@mail.vn`); if (spam.status === 429) break; }
+  expectError('Đổi email liên tục từ một máy bị chặn', spam, 429, 'RATE_LIMITED');
+  check('Gửi lại mã OTP từ máy đó cũng bị chặn', (await call('/auth/resend-code', { method: 'POST', body: { email: 'mot.nguoi.khac@gmail.com' } })).status === 429);
+  const { createBudget } = require('../src/utils/budget');
+  const budget = createBudget(3, 60000);
+  const taken = [0, 1, 2, 3].map(() => budget.take(1000));
+  budget.refund();
+  same('Hạn mức thư cả hệ thống: hết suất thì không gửi, trả suất khi không gửi, qua một phút có suất mới', [taken, budget.take(1000), budget.take(1000), budget.take(61001)], [[true, true, true, false], true, false, true]);
 
   console.log('\n--- Gửi qua SMTP và thử lại');
   const ok = await fakeSmtp();

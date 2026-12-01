@@ -41,7 +41,9 @@ const config = {
     api: Number(process.env.API_RATE_LIMIT) || 600, // mỗi phút, theo IP
     login: Number(process.env.LOGIN_RATE_LIMIT) || 10, // lần sai trong 15 phút, theo IP + tài khoản
     auth: Number(process.env.AUTH_RATE_LIMIT) || 60, // trong 15 phút, theo IP
-    reset: Number(process.env.RESET_RATE_LIMIT) || 3, // yêu cầu quên mật khẩu trong 15 phút, theo email
+    reset: Number(process.env.RESET_RATE_LIMIT) || 3, // yêu cầu quên mật khẩu, gửi lại mã OTP trong 15 phút, theo email
+    resetIp: Number(process.env.RESET_IP_RATE_LIMIT) || 20, // các yêu cầu gửi thư đó trong 15 phút, theo IP (dù đổi email)
+    resetMailPerMinute: Number(process.env.RESET_MAIL_PER_MINUTE) || 20, // thư đặt lại mật khẩu mỗi phút, cả hệ thống
     upload: Number(process.env.UPLOAD_RATE_LIMIT) || 20, // ảnh mỗi 15 phút, theo tài khoản
     device: Number(process.env.DEVICE_RATE_LIMIT) || 600, // số đo cảm biến mỗi phút, theo IP
   },

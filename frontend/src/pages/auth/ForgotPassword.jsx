@@ -20,7 +20,7 @@ export default function ForgotPassword() {
     try { setMessage(t((await api('/auth/forgot-password', { method: 'POST', body: { email: email.trim() } })).message)); } catch (err) { setError(err.message); } finally { setBusy(false); }
   }
   return (
-    <AuthShell images={['auth.login.1', 'auth.login.2', 'auth.login.3'].map(media)} eyebrow={msg('Lấy lại tài khoản')} title={msg('Quên mật khẩu cũng không sao')} points={[msg('Nhập email đã đăng ký'), msg('Mở thư và bấm nút trong vòng 30 phút'), msg('Đặt mật khẩu mới rồi đăng nhập')]}>
+    <AuthShell images={['auth.login.1', 'auth.login.2', 'auth.login.3'].map(media)} eyebrow={msg('Lấy lại tài khoản')} title={msg('Quên mật khẩu cũng không sao')} points={[msg('Nhập email đã đăng ký'), msg('Mở thư và bấm nút trong vòng 10 phút'), msg('Đặt mật khẩu mới rồi đăng nhập')]}>
       <form onSubmit={submit} className="flex flex-col gap-4">
         <div>
           <h2 className="sport-title text-3xl">{t('Quên mật khẩu')}</h2>

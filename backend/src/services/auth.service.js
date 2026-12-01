@@ -2,8 +2,9 @@ const crypto = require('crypto');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const pool = require('../config/db');
-const { jwt: jwtConfig, session, bcryptRounds, skipEmailVerify } = require('../config/env');
+const { jwt: jwtConfig, session, bcryptRounds, skipEmailVerify, rateLimit } = require('../config/env');
 const HttpError = require('../utils/httpError');
+const { createBudget } = require('../utils/budget');
 const { isEmail, isPhone, assertPassword, assertRequired } = require('../utils/validators');
 const { findById, rethrowDuplicate, logAudit, INTERNAL_ROLES } = require('./user.service');
 const sessionService = require('./session.service');
@@ -108,25 +109,36 @@ async function changePassword(userId, { currentPassword, newPassword }) {
   return { token: signToken(user), user };
 }
 
-const RESET_MINUTES = 30;
+// Đường dẫn đặt lại mật khẩu sống 10 phút; trong 60 giây đầu không cấp đường dẫn mới
+const RESET_MINUTES = 10;
+const RESET_RESEND_SECONDS = 60;
 const tokenHash = (token) => crypto.createHash('sha256').update(token).digest('hex');
+const resetMailBudget = createBudget(rateLimit.resetMailPerMinute, 60 * 1000);
 
 // US-C03: khách quên mật khẩu. Trả lời giống nhau dù email có tài khoản hay không, và không chờ gửi thư,
 // để người ngoài không dò được email nào đã đăng ký. CSDL chỉ giữ mã băm của đường dẫn.
 async function requestReset(email) {
   if (!isEmail(email)) throw new HttpError(400, 'VALIDATION_ERROR', 'Email không hợp lệ');
+  // Quá hạn mức thư của cả hệ thống (nhiều máy cùng gửi dồn): bỏ qua yêu cầu, không gửi thư, không đổi đường dẫn đang dùng
+  const overBudget = () => { console.warn('Quá hạn mức thư đặt lại mật khẩu mỗi phút, bỏ qua một yêu cầu'); };
   const work = async () => {
     const [[user]] = await pool.query('SELECT id, full_name, email, role, is_active, locale FROM users WHERE email = ?', [email.trim().toLowerCase()]);
     if (!user || !user.is_active || user.email.toLowerCase() !== email.trim().toLowerCase()) return; // trùng đúng từng ký tự
-    if (user.role !== 'CUSTOMER') { await mailService.sendStaffReset(user); return; } // nhân sự do Admin cấp lại, có ghi nhật ký
+    if (user.role !== 'CUSTOMER') { // nhân sự do Admin cấp lại, có ghi nhật ký
+      if (resetMailBudget.take()) await mailService.sendStaffReset(user); else overBudget();
+      return;
+    }
     if (!mailService.canSendSecrets) { console.error('Chưa cấu hình SMTP nên không gửi được đường dẫn đặt lại mật khẩu'); return; } // không ghi đường dẫn ra đĩa ở production
+    if (!resetMailBudget.take()) { overBudget(); return; }
     const token = crypto.randomBytes(32).toString('base64url');
-    // Vừa gửi chưa tới một phút thì không cấp lại: người khác bấm dồn dập không làm hỏng đường dẫn khách đang dùng
+    // Đường dẫn mới thay đường dẫn cũ (cột chỉ giữ một mã). Vừa gửi chưa tới 60 giây thì không cấp lại:
+    // người khác bấm dồn dập không làm hỏng đường dẫn khách đang dùng
     const [res] = await pool.query(
-      'UPDATE users SET password_reset_token = ?, password_reset_expires = NOW() + INTERVAL ? MINUTE WHERE id = ? AND (password_reset_expires IS NULL OR password_reset_expires < NOW() + INTERVAL ? MINUTE)',
-      [tokenHash(token), RESET_MINUTES, user.id, RESET_MINUTES - 1],
+      'UPDATE users SET password_reset_token = ?, password_reset_expires = NOW() + INTERVAL ? MINUTE WHERE id = ? AND (password_reset_expires IS NULL OR password_reset_expires < NOW() + INTERVAL ? SECOND)',
+      [tokenHash(token), RESET_MINUTES, user.id, RESET_MINUTES * 60 - RESET_RESEND_SECONDS],
     );
-    if (res.affectedRows) await mailService.sendReset(user, token);
+    if (res.affectedRows) await mailService.sendReset(user, token, RESET_MINUTES);
+    else resetMailBudget.refund();
   };
   work().catch((err) => console.error('Gửi thư đặt lại mật khẩu lỗi:', err.message));
   return { sent: true, message: `Nếu email này có tài khoản, đường dẫn đặt lại mật khẩu đã được gửi, dùng được trong ${RESET_MINUTES} phút.` };
