@@ -56,7 +56,9 @@
               "script": {
                 "exec": [
                   "pm.test('200', () => pm.response.to.have.status(200));",
-                  "pm.collectionVariables.set('adminToken', pm.response.json().token);"
+                  "pm.collectionVariables.set('adminToken', pm.response.json().token);",
+                  "// Mỗi lần chạy là một lượt mới: app Postman nhớ biến giữa các lần chạy, dùng lại suffix cũ thì dữ liệu thử bị đăng ký trùng",
+                  "pm.collectionVariables.set('suffix', String(Date.now()).slice(-7));"
                 ]
               }
             }
