@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router';
-import { api } from './api';
+import { api, sessionHint } from './api';
 import { useAuth } from './auth';
 import { Icon } from '../components/icons';
 import { Button, Card, Spinner } from '../components/ui';
@@ -11,13 +11,21 @@ const DutyContext = createContext({ ready: true, needsDuty: false, onDuty: true,
 
 const clock = (dt) => dt?.slice(11, 16) ?? '';
 
+// Tải lại (F5) một trang quầy: hỏi trạng thái ca cùng lúc với bước kiểm tra đăng nhập, không đợi khung trang dựng xong mới hỏi.
+// Chỉ dùng cho lần hỏi đầu tiên; lỗi thì hỏi lại bình thường.
+const DUTY_PATHS = ['/pos', '/check-in', '/ban-dich-vu', '/don-goi-mon'];
+let primed = sessionHint.get() && DUTY_PATHS.includes(window.location.pathname) ? api('/shifts/me').catch(() => null) : null;
+
 export function DutyProvider({ children }) {
   const { user, can } = useAuth();
   const needsDuty = (user?.dutyPermissions?.length ?? 0) > 0;
   const [status, setStatus] = useState(null);
   const refresh = useCallback(() => {
     if (!needsDuty || !can('attendance.self')) return Promise.resolve();
-    return api('/shifts/me').then(setStatus).catch(() => setStatus((s) => s ?? { onDuty: false }));
+    const first = primed;
+    primed = null;
+    const request = first ? first.then((s) => s ?? api('/shifts/me')) : api('/shifts/me');
+    return request.then(setStatus).catch(() => setStatus((s) => s ?? { onDuty: false }));
   }, [needsDuty, can]);
 
   useEffect(() => {
@@ -49,7 +57,9 @@ export const useDuty = () => useContext(DutyContext);
 // Dải báo ở đầu mọi trang nhân sự: đang trong ca tới mấy giờ, hoặc chưa vào ca nên các thao tác tại quầy đang khóa
 export function DutyBar() {
   const { needsDuty, ready, onDuty, status } = useDuty();
-  if (!needsDuty || !ready) return null;
+  if (!needsDuty) return null;
+  // Đang hỏi trạng thái ca: giữ sẵn chỗ cùng chiều cao để lúc thanh hiện ra không đẩy nội dung trang xuống
+  if (!ready) return <div className="duty-bar duty-bar-pending" aria-hidden="true">&nbsp;</div>;
   if (onDuty) {
     return (
       <div className="duty-bar duty-bar-on">

@@ -7,6 +7,7 @@ import { Icon } from './icons';
 import { Ball } from './motion';
 import { RouteProgress } from './RouteProgress';
 import { Spinner } from './ui';
+import { PageLoader } from './RouteProgress';
 import { DutyBar, DutyProvider } from '../lib/duty';
 import ReviewPrompt from './ReviewPrompt';
 import { PlayingProvider, usePlaying } from '../lib/playing';
@@ -23,6 +24,15 @@ function Brand({ to = '/', light = false }) {
       <span className="hidden min-[420px]:inline">Pickleball Booking</span>
     </Link>
   );
+}
+
+// Hiệu ứng hiện trang chỉ chạy khi chuyển trang trong ứng dụng. Tải lại (F5) thì nội dung và vòng chờ hiện ngay,
+// không mờ đi thêm 0,4 giây (lúc tải lại, phần giữa trang từng trống trơn vì cả vòng chờ cũng đang mờ)
+function useEnterClass(pathname) {
+  const first = useRef(pathname);
+  const moved = useRef(false);
+  if (pathname !== first.current) moved.current = true;
+  return moved.current ? 'page-enter' : '';
 }
 
 // Khung trang dành cho khách: thanh trên + nội dung. fullBleed cho trang chủ dùng hết bề ngang.
@@ -67,6 +77,7 @@ function CustomerShell({ fullBleed = false }) {
   useEffect(() => setMenuOpen(false), [pathname]);
   const mainRef = useRef(null);
   useResponsiveTables(mainRef, pathname);
+  const enter = useEnterClass(pathname);
   const link = ({ isActive }) => `nav-link ${isActive ? 'active font-semibold text-slate-900' : 'text-slate-600'}`;
   const doLogout = () => logout().then(() => { notify.info(t('Đã đăng xuất, hẹn gặp lại trên sân!')); navigate('/'); });
   // Cùng một danh sách mục cho thanh ngang (máy tính) và menu thả xuống (điện thoại)
@@ -126,7 +137,7 @@ function CustomerShell({ fullBleed = false }) {
         )}
       </header>
       {fullBleed ? <main><Outlet /></main> : (
-        <main ref={mainRef} key={pathname} className="page-enter mx-auto max-w-7xl px-4 py-6 lg:px-8 lg:py-8">
+        <main ref={mainRef} key={pathname} className={`${enter} mx-auto max-w-7xl px-4 py-6 lg:px-8 lg:py-8`}>
           <Outlet />
         </main>
       )}
@@ -199,6 +210,7 @@ function StaffShell() {
   useEffect(() => setOpen(false), [pathname]);
   const mainRef = useRef(null);
   useResponsiveTables(mainRef, pathname);
+  const enter = useEnterClass(pathname);
   // Lễ tân, quản lý nhận cảnh báo ở mọi trang khi có người vào sân mà không có đơn
   const onAlert = useCallback((a) => notify.warning(a.message), [notify]);
   useLightingWatch(can('lighting.view') ? user.venueId : null, null, onAlert);
@@ -250,7 +262,7 @@ function StaffShell() {
           <div className="ml-auto"><Clock /></div>
         </div>
         <DutyBar />
-        <main ref={mainRef} key={pathname} className="page-enter min-w-0 p-4 lg:p-8"><Outlet /></main>
+        <main ref={mainRef} key={pathname} className={`${enter} min-w-0 p-4 lg:p-8`}><Outlet /></main>
       </div>
     </div>
   );
@@ -260,12 +272,32 @@ function StaffShell() {
 // tài khoản còn cờ đổi mật khẩu bị đưa về trang đổi mật khẩu
 export function RequireAccess({ any, internal = false, children }) {
   const { user, ready, can } = useAuth();
-  if (!ready) return <Spinner />;
+  // Trang nội bộ: trong lúc hỏi máy chủ ai đang đăng nhập vẫn giữ khung trang (menu, thanh trên) thay vì chỉ còn vòng chờ giữa nền trắng
+  if (!ready) return internal ? <StaffShellSkeleton /> : <Spinner />;
   if (!user) return <Navigate to="/dang-nhap" replace />;
   if (user.mustChangePassword) return <Navigate to="/doi-mat-khau" replace />;
   if (internal && user.role === 'CUSTOMER') return <Navigate to={homeFor(user)} replace />;
   if (any && !can(...any)) return user.role === 'CUSTOMER' ? <Navigate to={homeFor(user)} replace /> : <Forbidden home={homeFor(user)} admin={user.role === 'ADMIN'} />;
   return children;
+}
+
+// Khung trang nội bộ khi chưa biết tài khoản: cùng kích thước với StaffShell để lúc thay bằng trang thật không bị nhảy.
+// Không lưu thông tin người dùng vào trình duyệt để vẽ trước, nên menu chỉ là các vạch xám.
+function StaffShellSkeleton() {
+  return (
+    <div className="staff-shell min-h-screen" aria-busy="true">
+      <aside className="staff-sidebar fixed inset-y-0 left-0 z-40 hidden w-64 flex-col overflow-hidden lg:flex" aria-hidden="true">
+        <div className="flex items-center gap-2 px-5 pb-3 pt-5 rail-pad"><Ball className="h-5 w-5" /><span className="rail-label font-semibold text-white">Pickleball Booking</span></div>
+        <div className="mt-4 flex flex-col gap-3 px-6">
+          {[70, 55, 62, 48, 66, 52, 58, 44].map((w, i) => <span key={i} className="skeleton-bar h-3 rounded" style={{ width: `${w}%` }} />)}
+        </div>
+      </aside>
+      <div className="min-w-0 lg:pl-20 xl:pl-64">
+        <div className="sticky top-0 z-20 h-14 border-b border-slate-200 bg-white/85" />
+        <main className="min-w-0 p-4 lg:p-8"><PageLoader /></main>
+      </div>
+    </div>
+  );
 }
 
 // Nhân sự mở trang không thuộc quyền của mình: báo rõ thay vì tự chuyển trang
