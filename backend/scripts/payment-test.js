@@ -4,6 +4,7 @@
 require('dotenv').config({ quiet: true });
 const crypto = require('crypto');
 const mysql = require('mysql2/promise');
+const { putOnDuty } = require('./lib/duty');
 
 const BASE = process.argv[2] || 'http://localhost:3000/api';
 // Server thử phải chạy với cùng PAYOS_CHECKSUM_KEY để test ký được webhook giống PayOS
@@ -49,6 +50,8 @@ async function hold(token, courtId, date, w) {
 
   const customer = await login('customer1@gmail.com');
   const staff = await login('staff.q7@pickleball.vn');
+  // Check-in, đặt tại quầy chỉ làm được trong ca trực
+  await putOnDuty(BASE, { assignerToken: await login('manager.q7@pickleball.vn'), userId: 3, userToken: staff });
   const stamp = String(Date.now()).slice(-7);
   const reg = await call('/auth/register', { method: 'POST', body: { fullName: 'Khách thứ hai', email: `pay${stamp}@test.vn`, phone: `05${stamp}0`, password: 'matkhau123' } });
   const customer2 = reg.data.token;
@@ -114,7 +117,9 @@ async function hold(token, courtId, date, w) {
 
   // Đơn ở cơ sở Thủ Đức: lễ tân Quận 7 không được tra cứu
   const tdw = await freeWindow(2, 5, date, 2);
-  const td = (await hold(customer, 5, date, tdw)).data.booking;
+  // Khách thứ ba giữ chỗ: khách 1, 2 đã có chỗ giữ chưa thanh toán (mỗi khách tối đa MAX_PENDING_HOLDS chỗ)
+  const customer3 = (await call('/auth/register', { method: 'POST', body: { fullName: 'Khách thứ ba', email: `pay3${stamp}@test.vn`, phone: `07${stamp}0`, password: 'matkhau123' } })).data.token;
+  const td = (await hold(customer3, 5, date, tdw)).data.booking;
   r = await call('/checkin/lookup', { method: 'POST', token: staff, body: { code: td.bookingCode } });
   check('Lễ tân Quận 7 tra cứu đơn Thủ Đức -> 403', r.status === 403);
 

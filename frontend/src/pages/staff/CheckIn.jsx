@@ -52,7 +52,7 @@ export default function CheckIn() {
 
   return (
     <div className="flex flex-col">
-      <PageHeader title="Check-in QR" subtitle="Mở check-in 30 phút trước giờ chơi. Mã QR có chữ ký nên không giả mạo được." />
+      <PageHeader title="Nhận sân" subtitle="Quét mã QR trên vé của khách, nhận sân sớm nhất 30 phút trước giờ chơi" />
       <div className="grid gap-6 lg:grid-cols-[1fr_420px]">
         <Card className="flex flex-col gap-4">
           <div className="flex min-h-[320px] flex-col items-center justify-center gap-4 rounded-lg bg-slate-900 p-4 text-white">
@@ -72,7 +72,7 @@ export default function CheckIn() {
           {result && (
             <>
               <p className={`text-sm font-medium ${result.canCheckIn ? 'text-green-700' : 'text-amber-700'}`}>
-                {result.method === 'QR' ? 'Mã QR hợp lệ · chữ ký HMAC khớp' : 'Tra cứu bằng mã đơn'}{result.reason ? ` · ${result.reason}` : ''}
+                {result.method === 'QR' ? 'Vé hợp lệ' : 'Tra cứu bằng mã đơn'}{result.reason ? ` · ${result.reason}` : ''}
               </p>
               <BookingSummary booking={result.booking} showCheckin />
               <div className="flex gap-2">

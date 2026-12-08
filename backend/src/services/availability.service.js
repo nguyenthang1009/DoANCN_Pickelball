@@ -3,16 +3,37 @@ const { toMinutes, toTime, assertDate, nowInVietnam } = require('../utils/time')
 const priceRuleService = require('./priceRule.service');
 const configService = require('./config.service');
 
+// Số người chơi: giá sân đã gồm `included` người (đánh đôi), thêm tới `max` người thì phụ thu theo giờ chơi
+async function playerRules() {
+  const [included, max, feePerHour] = await Promise.all([
+    configService.getNumber('INCLUDED_PLAYERS', 4),
+    configService.getNumber('MAX_PLAYERS_PER_COURT', 6),
+    configService.getNumber('EXTRA_PLAYER_FEE_PER_HOUR', 20000),
+  ]);
+  return { included, max, feePerHour };
+}
+
+// Phụ thu = số người vượt mức × phí mỗi giờ × số giờ chơi, làm tròn tới nghìn đồng
+function extraPlayerFee(players, rules, minutes) {
+  const extra = Math.max(0, players - rules.included);
+  return Math.round((extra * rules.feePerHour * minutes) / 60 / 1000) * 1000;
+}
+
 // Giới hạn đặt sân hiển thị cho giao diện (đọc từ system_configs)
 async function bookingLimits() {
-  const [maxAdvanceDays, minMinutes, maxMinutes, holdMinutes, cancelDeadlineHours] = await Promise.all([
+  const [maxAdvanceDays, minMinutes, maxMinutes, holdMinutes, cancelDeadlineHours, players] = await Promise.all([
     configService.getNumber('MAX_ADVANCE_BOOKING_DAYS', 14),
     configService.getNumber('MIN_BOOKING_MINUTES', 60),
     configService.getNumber('MAX_BOOKING_MINUTES', 180),
     configService.getNumber('HOLD_DURATION_MINUTES', 10),
     configService.getNumber('ONLINE_CANCEL_DEADLINE_HOURS', 24),
+    playerRules(),
   ]);
-  return { maxAdvanceDays, minMinutes, maxMinutes, holdMinutes, cancelDeadlineHours };
+  return {
+    cancelPolicy: await require('./cancelPolicy.service').summary(),
+    maxAdvanceDays, minMinutes, maxMinutes, holdMinutes, cancelDeadlineHours,
+    includedPlayers: players.included, maxPlayers: players.max, extraPlayerFeePerHour: players.feePerHour,
+  };
 }
 
 // Ô đang bị chiếm: đã xác nhận, hoặc đang giữ chỗ mà chưa hết hạn
@@ -61,4 +82,4 @@ async function getAvailability(venue, date) {
   return { venue, date, dayType, holiday, now, limits, courts };
 }
 
-module.exports = { getAvailability, bookingLimits, occupiedSlots };
+module.exports = { getAvailability, bookingLimits, occupiedSlots, playerRules, extraPlayerFee };

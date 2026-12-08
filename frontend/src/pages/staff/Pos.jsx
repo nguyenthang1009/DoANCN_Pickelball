@@ -23,6 +23,7 @@ export default function Pos() {
   const [services, setServices] = useState([]);
   const [selection, setSelection] = useState(null);
   const [guest, setGuest] = useState({ name: '', phone: '' });
+  const [players, setPlayers] = useState(null);
   const [cart, setCart] = useState({});
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -44,7 +45,11 @@ export default function Pos() {
 
   const court = data?.courts.find((c) => c.id === selection?.courtId);
   const picked = court ? court.slots.slice(selection.startIdx, selection.endIdx + 1) : [];
-  const courtTotal = picked.reduce((s, x) => s + x.price, 0);
+  const limits = data?.limits;
+  const playerCount = players ?? limits?.includedPlayers ?? 4;
+  // Phụ thu người chơi thêm, cộng vào tiền sân (giống khách đặt online)
+  const extraFee = limits ? Math.round((Math.max(0, playerCount - limits.includedPlayers) * limits.extraPlayerFeePerHour * picked.length * 30) / 60 / 1000) * 1000 : 0;
+  const courtTotal = picked.reduce((s, x) => s + x.price, 0) + extraFee;
   const serviceTotal = cartTotal(services, cart);
   const phoneOk = /^0\d{9}$/.test(guest.phone);
 
@@ -59,7 +64,7 @@ export default function Pos() {
     });
   }, [data]);
 
-  function reset() { setSelection(null); setCart({}); setGuest({ name: '', phone: '' }); }
+  function reset() { setSelection(null); setCart({}); setGuest({ name: '', phone: '' }); setPlayers(null); }
 
   async function submit(paymentMethod) {
     if (paymentMethod === 'CASH') {
@@ -76,7 +81,7 @@ export default function Pos() {
     try {
       const { booking } = await api('/bookings', {
         method: 'POST',
-        body: { courtId: court.id, date, start: picked[0].start, end: picked.at(-1).end, guestName: guest.name.trim(), guestPhone: guest.phone, paymentMethod, services: cartItems(cart) },
+        body: { courtId: court.id, date, start: picked[0].start, end: picked.at(-1).end, guestName: guest.name.trim(), guestPhone: guest.phone, paymentMethod, services: cartItems(cart), playerCount },
       });
       if (paymentMethod === 'CASH') { notify.success(`Đã thu ${vnd(booking.totalAmount)} tiền mặt · đơn ${booking.bookingCode}`); reset(); }
       else setQrBooking(booking);
@@ -110,6 +115,15 @@ export default function Pos() {
                 <Input label="Tên khách" value={guest.name} onChange={(e) => setGuest({ ...guest, name: e.target.value })} />
                 <Input label="Số điện thoại" inputMode="numeric" value={guest.phone} onChange={(e) => setGuest({ ...guest, phone: e.target.value })} error={guest.phone && !phoneOk ? 'Cần 10 chữ số' : ''} />
               </div>
+              {limits && (
+                <div className="flex flex-wrap items-center gap-2 text-sm">
+                  <span className="text-slate-600">Số người chơi</span>
+                  <select value={playerCount} onChange={(e) => setPlayers(Number(e.target.value))} className="h-9 rounded-lg border border-slate-200 px-2" aria-label="Số người chơi">
+                    {Array.from({ length: limits.maxPlayers }, (_, i) => i + 1).map((n) => <option key={n} value={n}>{n} người</option>)}
+                  </select>
+                  <span className="text-xs text-slate-600">{extraFee ? `phụ thu ${vnd(extraFee)}` : `giá sân gồm ${limits.includedPlayers} người`}</span>
+                </div>
+              )}
               <div className="flex items-center justify-between font-semibold">
                 <span>{court ? `${court.name.replace(/\s*\(.*\)/, '')} · ${picked[0].start}–${picked.at(-1).end} (${picked.length} ô)` : 'Chọn ô trống trên lịch'}</span>
                 <span>{vnd(courtTotal)}</span>

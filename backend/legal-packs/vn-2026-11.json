@@ -1,0 +1,356 @@
+{
+  "pack": {
+    "code": "vn-2026-11",
+    "sequence": 1,
+    "title": "Quy định áp dụng năm 2026",
+    "summary": "Thuế GTGT 8% đến hết 31/12/2026 rồi về 10%, mức đóng bảo hiểm, lương tối thiểu vùng, hệ số làm thêm, giảm trừ gia cảnh và 12 ngày lễ năm 2026.",
+    "publishedAt": "2026-11-24",
+    "parameters": [
+      {
+        "code": "HI_EMPLOYEE",
+        "label": "BHYT người lao động đóng",
+        "value": 150,
+        "unit": "BP",
+        "effectiveFrom": "2025-07-01",
+        "legalRef": "Luật BHYT: tổng 4,5%, người lao động 1/3"
+      },
+      {
+        "code": "HI_EMPLOYER",
+        "label": "BHYT doanh nghiệp đóng",
+        "value": 300,
+        "unit": "BP",
+        "effectiveFrom": "2025-07-01",
+        "legalRef": "Luật BHYT: tổng 4,5%, doanh nghiệp 2/3"
+      },
+      {
+        "code": "MIN_HOURLY_WAGE_REGION_1",
+        "label": "Lương tối thiểu giờ vùng I",
+        "value": 25500,
+        "unit": "VND",
+        "effectiveFrom": "2026-01-01",
+        "legalRef": "Nghị định 293/2025/NĐ-CP"
+      },
+      {
+        "code": "MIN_HOURLY_WAGE_REGION_2",
+        "label": "Lương tối thiểu giờ vùng II",
+        "value": 22700,
+        "unit": "VND",
+        "effectiveFrom": "2026-01-01",
+        "legalRef": "Nghị định 293/2025/NĐ-CP"
+      },
+      {
+        "code": "MIN_HOURLY_WAGE_REGION_3",
+        "label": "Lương tối thiểu giờ vùng III",
+        "value": 20000,
+        "unit": "VND",
+        "effectiveFrom": "2026-01-01",
+        "legalRef": "Nghị định 293/2025/NĐ-CP"
+      },
+      {
+        "code": "MIN_HOURLY_WAGE_REGION_4",
+        "label": "Lương tối thiểu giờ vùng IV",
+        "value": 17800,
+        "unit": "VND",
+        "effectiveFrom": "2026-01-01",
+        "legalRef": "Nghị định 293/2025/NĐ-CP"
+      },
+      {
+        "code": "MIN_WAGE_REGION_1",
+        "label": "Lương tối thiểu vùng I",
+        "value": 5310000,
+        "unit": "VND",
+        "effectiveFrom": "2026-01-01",
+        "legalRef": "Nghị định 293/2025/NĐ-CP"
+      },
+      {
+        "code": "MIN_WAGE_REGION_2",
+        "label": "Lương tối thiểu vùng II",
+        "value": 4730000,
+        "unit": "VND",
+        "effectiveFrom": "2026-01-01",
+        "legalRef": "Nghị định 293/2025/NĐ-CP"
+      },
+      {
+        "code": "MIN_WAGE_REGION_3",
+        "label": "Lương tối thiểu vùng III",
+        "value": 4140000,
+        "unit": "VND",
+        "effectiveFrom": "2026-01-01",
+        "legalRef": "Nghị định 293/2025/NĐ-CP"
+      },
+      {
+        "code": "MIN_WAGE_REGION_4",
+        "label": "Lương tối thiểu vùng IV",
+        "value": 3700000,
+        "unit": "VND",
+        "effectiveFrom": "2026-01-01",
+        "legalRef": "Nghị định 293/2025/NĐ-CP"
+      },
+      {
+        "code": "NIGHT_OT_EXTRA_RATE",
+        "label": "Làm thêm ban đêm: trả thêm trên lương giờ ban ngày",
+        "value": 2000,
+        "unit": "BP",
+        "effectiveFrom": "2021-01-01",
+        "legalRef": "Khoản 3 Điều 98 Bộ luật Lao động 2019, Điều 57 Nghị định 145/2020/NĐ-CP: thêm 20%"
+      },
+      {
+        "code": "NIGHT_RATE",
+        "label": "Phụ cấp làm việc ban đêm",
+        "value": 3000,
+        "unit": "BP",
+        "effectiveFrom": "2021-01-01",
+        "legalRef": "Khoản 2 Điều 98 Bộ luật Lao động 2019, Điều 56 Nghị định 145/2020/NĐ-CP: ít nhất 30%"
+      },
+      {
+        "code": "NORMAL_DAILY_HOURS",
+        "label": "Giờ làm việc bình thường tối đa một ngày",
+        "value": 8,
+        "unit": "NUMBER",
+        "effectiveFrom": "2021-01-01",
+        "legalRef": "Khoản 1 Điều 105 Bộ luật Lao động 2019: không quá 8 giờ một ngày"
+      },
+      {
+        "code": "OT_DAILY_LIMIT_PERCENT",
+        "label": "Giờ làm thêm tối đa một ngày, % giờ làm bình thường",
+        "value": 50,
+        "unit": "NUMBER",
+        "effectiveFrom": "2021-01-01",
+        "legalRef": "Điểm b khoản 2 Điều 107 Bộ luật Lao động 2019"
+      },
+      {
+        "code": "OT_HOLIDAY_RATE",
+        "label": "Hệ số làm thêm ngày lễ, Tết",
+        "value": 30000,
+        "unit": "BP",
+        "effectiveFrom": "2021-01-01",
+        "legalRef": "Khoản 1 Điều 98 Bộ luật Lao động 2019, Điều 55 Nghị định 145/2020/NĐ-CP: ít nhất 300%, chưa kể lương ngày lễ"
+      },
+      {
+        "code": "OT_MONTHLY_LIMIT_HOURS",
+        "label": "Giờ làm thêm tối đa một tháng",
+        "value": 40,
+        "unit": "NUMBER",
+        "effectiveFrom": "2021-01-01",
+        "legalRef": "Điểm b khoản 2 Điều 107 Bộ luật Lao động 2019"
+      },
+      {
+        "code": "OT_WEEKDAY_RATE",
+        "label": "Hệ số làm thêm ngày thường",
+        "value": 15000,
+        "unit": "BP",
+        "effectiveFrom": "2021-01-01",
+        "legalRef": "Khoản 1 Điều 98 Bộ luật Lao động 2019, Điều 55 Nghị định 145/2020/NĐ-CP: ít nhất 150%"
+      },
+      {
+        "code": "OT_WEEKEND_RATE",
+        "label": "Hệ số làm thêm ngày nghỉ hằng tuần",
+        "value": 20000,
+        "unit": "BP",
+        "effectiveFrom": "2021-01-01",
+        "legalRef": "Khoản 1 Điều 98 Bộ luật Lao động 2019, Điều 55 Nghị định 145/2020/NĐ-CP: ít nhất 200%"
+      },
+      {
+        "code": "OT_YEARLY_LIMIT_HOURS",
+        "label": "Giờ làm thêm tối đa một năm",
+        "value": 200,
+        "unit": "NUMBER",
+        "effectiveFrom": "2021-01-01",
+        "legalRef": "Điểm c khoản 2 Điều 107 Bộ luật Lao động 2019 (một số ngành được 300 giờ theo khoản 3)"
+      },
+      {
+        "code": "PIT_DEPENDENT_DEDUCTION",
+        "label": "Giảm trừ mỗi người phụ thuộc mỗi tháng",
+        "value": 6200000,
+        "unit": "VND",
+        "effectiveFrom": "2026-01-01",
+        "legalRef": "Nghị quyết 110/2025/UBTVQH15"
+      },
+      {
+        "code": "PIT_SELF_DEDUCTION",
+        "label": "Giảm trừ gia cảnh bản thân mỗi tháng",
+        "value": 15500000,
+        "unit": "VND",
+        "effectiveFrom": "2026-01-01",
+        "legalRef": "Nghị quyết 110/2025/UBTVQH15"
+      },
+      {
+        "code": "SI_EMPLOYEE",
+        "label": "BHXH người lao động đóng",
+        "value": 800,
+        "unit": "BP",
+        "effectiveFrom": "2025-07-01",
+        "legalRef": "Luật BHXH 41/2024/QH15: quỹ hưu trí, tử tuất 8%"
+      },
+      {
+        "code": "SI_EMPLOYER",
+        "label": "BHXH doanh nghiệp đóng",
+        "value": 1750,
+        "unit": "BP",
+        "effectiveFrom": "2025-07-01",
+        "legalRef": "Luật BHXH 41/2024/QH15: hưu trí, tử tuất 14%, ốm đau, thai sản 3%, tai nạn lao động, bệnh nghề nghiệp 0,5%"
+      },
+      {
+        "code": "SI_MIN_WORK_DAYS",
+        "label": "Số ngày công tối thiểu trong tháng để đóng bảo hiểm",
+        "value": 14,
+        "unit": "NUMBER",
+        "effectiveFrom": "2025-07-01",
+        "legalRef": "Luật BHXH 2024 (nghỉ từ 14 ngày làm việc trở lên thì không đóng tháng đó)"
+      },
+      {
+        "code": "SI_SALARY_CAP",
+        "label": "Trần lương đóng BHXH, BHYT",
+        "value": 46800000,
+        "unit": "VND",
+        "effectiveFrom": "2025-07-01",
+        "legalRef": "Luật BHXH 41/2024/QH15: 20 lần mức tham chiếu, bằng lương cơ sở 2.340.000đ (Nghị định 73/2024/NĐ-CP)"
+      },
+      {
+        "code": "SI_SALARY_CAP",
+        "label": "Trần lương đóng BHXH, BHYT",
+        "value": 50600000,
+        "unit": "VND",
+        "effectiveFrom": "2026-07-01",
+        "legalRef": "Luật BHXH 41/2024/QH15: 20 lần mức tham chiếu, bằng lương cơ sở 2.530.000đ (Nghị định 161/2026/NĐ-CP, hiệu lực 01/7/2026)"
+      },
+      {
+        "code": "UI_CAP_MULTIPLE",
+        "label": "Trần lương đóng BHTN, số lần lương tối thiểu vùng",
+        "value": 20,
+        "unit": "NUMBER",
+        "effectiveFrom": "2025-07-01",
+        "legalRef": "Luật Việc làm 2013, Luật Việc làm 74/2025/QH15: tối đa 20 lần lương tối thiểu vùng"
+      },
+      {
+        "code": "UI_EMPLOYEE",
+        "label": "BHTN người lao động đóng",
+        "value": 100,
+        "unit": "BP",
+        "effectiveFrom": "2025-07-01",
+        "legalRef": "Luật Việc làm 2013, từ 01/01/2026 Luật Việc làm 74/2025/QH15: tối đa 1%"
+      },
+      {
+        "code": "UI_EMPLOYER",
+        "label": "BHTN doanh nghiệp đóng",
+        "value": 100,
+        "unit": "BP",
+        "effectiveFrom": "2025-07-01",
+        "legalRef": "Luật Việc làm 2013, từ 01/01/2026 Luật Việc làm 74/2025/QH15: tối đa 1%"
+      },
+      {
+        "code": "VAT_RATE",
+        "label": "Thuế suất VAT dịch vụ sân và bán tại quầy",
+        "value": 800,
+        "unit": "BP",
+        "effectiveFrom": "2025-07-01",
+        "legalRef": "Nghị quyết 204/2025/QH15, Nghị định 174/2025/NĐ-CP: giảm 10% còn 8% đến hết 31/12/2026; dịch vụ thể thao, nước uống, thuê dụng cụ không thuộc nhóm loại trừ"
+      },
+      {
+        "code": "VAT_RATE",
+        "label": "Thuế suất VAT dịch vụ sân và bán tại quầy",
+        "value": 1000,
+        "unit": "BP",
+        "effectiveFrom": "2027-01-01",
+        "legalRef": "Luật Thuế GTGT 48/2024/QH15, thuế suất 10% khi hết thời hạn giảm"
+      }
+    ],
+    "pitBrackets": [
+      {
+        "effectiveFrom": "2026-01-01",
+        "upperLimit": 10000000,
+        "rateBp": 500,
+        "legalRef": "Luật Thuế TNCN 109/2025/QH15, áp dụng cho kỳ tính thuế 2026"
+      },
+      {
+        "effectiveFrom": "2026-01-01",
+        "upperLimit": 30000000,
+        "rateBp": 1000,
+        "legalRef": "Luật Thuế TNCN 109/2025/QH15, áp dụng cho kỳ tính thuế 2026"
+      },
+      {
+        "effectiveFrom": "2026-01-01",
+        "upperLimit": 60000000,
+        "rateBp": 2000,
+        "legalRef": "Luật Thuế TNCN 109/2025/QH15, áp dụng cho kỳ tính thuế 2026"
+      },
+      {
+        "effectiveFrom": "2026-01-01",
+        "upperLimit": 100000000,
+        "rateBp": 3000,
+        "legalRef": "Luật Thuế TNCN 109/2025/QH15, áp dụng cho kỳ tính thuế 2026"
+      },
+      {
+        "effectiveFrom": "2026-01-01",
+        "upperLimit": null,
+        "rateBp": 3500,
+        "legalRef": "Luật Thuế TNCN 109/2025/QH15, áp dụng cho kỳ tính thuế 2026"
+      }
+    ],
+    "holidays": [
+      {
+        "date": "2026-01-01",
+        "name": "Tết Dương lịch",
+        "legalRef": "Điểm a khoản 1 Điều 112 Bộ luật Lao động 2019"
+      },
+      {
+        "date": "2026-02-16",
+        "name": "Tết Âm lịch",
+        "legalRef": "Điểm b khoản 1 Điều 112 Bộ luật Lao động 2019"
+      },
+      {
+        "date": "2026-02-17",
+        "name": "Tết Âm lịch",
+        "legalRef": "Điểm b khoản 1 Điều 112 Bộ luật Lao động 2019"
+      },
+      {
+        "date": "2026-02-18",
+        "name": "Tết Âm lịch",
+        "legalRef": "Điểm b khoản 1 Điều 112 Bộ luật Lao động 2019"
+      },
+      {
+        "date": "2026-02-19",
+        "name": "Tết Âm lịch",
+        "legalRef": "Điểm b khoản 1 Điều 112 Bộ luật Lao động 2019"
+      },
+      {
+        "date": "2026-02-20",
+        "name": "Tết Âm lịch",
+        "legalRef": "Điểm b khoản 1 Điều 112 Bộ luật Lao động 2019"
+      },
+      {
+        "date": "2026-04-26",
+        "name": "Giỗ Tổ Hùng Vương (10/3 âm lịch)",
+        "legalRef": "Điểm đ khoản 1 Điều 112 Bộ luật Lao động 2019"
+      },
+      {
+        "date": "2026-04-30",
+        "name": "Ngày Chiến thắng",
+        "legalRef": "Điểm c khoản 1 Điều 112 Bộ luật Lao động 2019"
+      },
+      {
+        "date": "2026-05-01",
+        "name": "Ngày Quốc tế lao động",
+        "legalRef": "Điểm d khoản 1 Điều 112 Bộ luật Lao động 2019"
+      },
+      {
+        "date": "2026-09-01",
+        "name": "Quốc khánh (ngày liền kề, doanh nghiệp chọn)",
+        "legalRef": "Điểm đ khoản 1 Điều 112 Bộ luật Lao động 2019"
+      },
+      {
+        "date": "2026-09-02",
+        "name": "Quốc khánh",
+        "legalRef": "Điểm đ khoản 1 Điều 112 Bộ luật Lao động 2019"
+      },
+      {
+        "date": "2026-11-24",
+        "name": "Ngày Văn hóa Việt Nam",
+        "legalRef": "Nghị quyết 28/2026/QH16"
+      }
+    ],
+    "choices": []
+  },
+  "keyId": "b1d9cb6c1bb9",
+  "signature": "05WPZyRNWFHLKHyxWzBDDBc/5/ZIDFbKgxq9K/5DyEeZ2Pw7pr0Wa3JiU/CkjwKWFPAtFfpRnxjcD5T1v6FYDg=="
+}

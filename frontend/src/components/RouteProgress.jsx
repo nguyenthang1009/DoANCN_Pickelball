@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import i18n from '../lib/i18n';
 import { useLocation } from 'react-router';
 import { Ball } from './motion';
 
@@ -34,13 +35,13 @@ export function RouteProgress() {
   }, [pathname]);
 
   if (state === 'idle') return null;
-  return <div className={`route-bar ${state === 'done' ? 'route-bar-done' : ''}`} role="progressbar" aria-label="Đang tải" />;
+  return <div className={`route-bar ${state === 'done' ? 'route-bar-done' : ''}`} role="progressbar" aria-label={i18n.t('Đang tải')} />;
 }
 
 // Màn chờ khi tải mã của một trang lớn
 export const PageLoader = () => (
   <div className="flex min-h-[50vh] flex-col items-center justify-center gap-3 text-sm font-semibold text-slate-600" role="status">
     <span className="ball-bounce"><Ball className="h-9 w-9" /></span>
-    Đang vào sân…
+    {i18n.t('Đang vào sân…')}
   </div>
 );

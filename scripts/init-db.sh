@@ -28,7 +28,7 @@ echo "-> Dang su dung MySQL tai: $MYSQL_CMD"
 
 # utf8mb4: client mysql tren Windows mac dinh cp850, se lam hong tieng Viet trong seed
 sed "s/pickleball_booking/$DB_NAME/g" ./database/schema.sql | "$MYSQL_CMD" -u "$DB_USER" --default-character-set=utf8mb4
-echo "[OK] Da tao 36 bang chuan 3NF va Unique Slot Lock thanh cong!"
+echo "[OK] Da tao 47 bang chuan 3NF va Unique Slot Lock thanh cong!"
 
 # seed.sql mở đầu bằng USE pickleball_booking: đổi theo DB_NAME để không nạp nhầm vào CSDL khác
 sed "s/pickleball_booking/$DB_NAME/g" ./database/seed.sql | "$MYSQL_CMD" -u "$DB_USER" --default-character-set=utf8mb4 "$DB_NAME"

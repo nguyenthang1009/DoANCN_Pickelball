@@ -14,7 +14,11 @@ function errorHandler(err, req, res, next) {
     return res.status(413).json({ error: { code: 'FILE_TOO_LARGE', message: 'File quá lớn' } });
   }
   if (err instanceof HttpError) {
-    return res.status(err.status).json({ error: { code: err.code, message: err.message } });
+    return res.status(err.status).json({ error: { code: err.code, message: err.message, ...(err.details && { details: err.details }) } });
+  }
+  // Lỗi do express và thư viện file tĩnh tạo ra (file không có, đường dẫn hỏng): giữ đúng mã 4xx, không in chi tiết
+  if (err.status >= 400 && err.status < 500) {
+    return res.status(err.status).json({ error: err.status === 404 ? { code: 'NOT_FOUND', message: 'Không tìm thấy' } : { code: 'BAD_REQUEST', message: 'Yêu cầu không hợp lệ' } });
   }
   console.error(err);
   return res.status(500).json({ error: { code: 'INTERNAL_ERROR', message: 'Lỗi máy chủ' } });

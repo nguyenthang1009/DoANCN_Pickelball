@@ -7,6 +7,7 @@ const PAID = "('PAID')";
 
 // RBAC doanh thu: Staff xem ca của mình, Manager xem cơ sở mình, Admin xem toàn hệ thống (hoặc lọc một cơ sở)
 function scopeOf(user, venueId) {
+  if (user.role !== 'ADMIN' && !user.venueId) throw new HttpError(403, 'FORBIDDEN', 'Tài khoản chưa được gắn cơ sở');
   if (user.role === 'ADMIN') return { venueId: venueId ? Number(venueId) : null, staffId: null };
   if (user.role === 'MANAGER') return { venueId: user.venueId, staffId: null };
   return { venueId: user.venueId, staffId: user.id };
@@ -39,12 +40,13 @@ async function shift(user, { date, venueId } = {}) {
   );
   const lines = [
     ...courtRows.map((r) => ({ type: 'COURT', label: `Tiền sân ${r.code} · ${r.customer}`, at: r.at, amount: r.amount, method: r.method, staff: r.staff })),
-    ...serviceRows.map((r) => ({ type: 'SERVICE', label: r.code ? `Dịch vụ kèm ${r.code}` : `Bán lẻ dịch vụ #${r.id}`, at: r.at, amount: r.amount, method: r.method, staff: r.staff })),
+    ...serviceRows.map((r) => ({ type: 'SERVICE', label: r.code ? `Dịch vụ kèm ${r.code}` : 'Bán lẻ dịch vụ', at: r.at, amount: r.amount, method: r.method, staff: r.staff })),
   ].sort((a, b) => String(a.at).localeCompare(String(b.at)));
   const sum = (f) => lines.filter(f).reduce((s, l) => s + l.amount, 0);
+  const [[venue]] = scope.venueId ? await pool.query('SELECT name FROM venues WHERE id = ?', [scope.venueId]) : [[null]];
   return {
     date: day,
-    scope: user.role === 'STAFF' ? 'Ca của tôi' : scope.venueId ? `Cơ sở #${scope.venueId}` : 'Toàn hệ thống',
+    scope: user.role === 'STAFF' ? 'Ca của tôi' : venue?.name ?? 'Toàn chuỗi',
     totals: {
       court: sum((l) => l.type === 'COURT'),
       service: sum((l) => l.type === 'SERVICE'),
@@ -66,15 +68,17 @@ async function revenue(user, { from, to, venueId } = {}) {
   const start = from || addDays(end, -6);
   assertDate(start, 'from');
   assertDate(end, 'to');
-  if (start > end) throw new HttpError(400, 'VALIDATION_ERROR', 'from phải trước to');
+  if (start > end) throw new HttpError(400, 'VALIDATION_ERROR', 'Ngày bắt đầu phải trước ngày kết thúc');
   const days = Math.round((Date.parse(end) - Date.parse(start)) / 86400e3) + 1;
   if (days > 92) throw new HttpError(400, 'VALIDATION_ERROR', 'Khoảng thời gian tối đa 92 ngày');
   const { venueId: scopeVenue } = scopeOf(user, venueId);
   const v = (alias) => (scopeVenue ? `AND ${alias}.venue_id = ${pool.escape(scopeVenue)}` : '');
 
   const [court] = await pool.query(
-    `SELECT b.booking_date AS d, SUM(b.total_court_amount) AS amount, COUNT(*) AS bookings
-       FROM bookings b WHERE b.payment_status IN ${PAID} AND b.booking_date BETWEEN ? AND ? ${v('b')} GROUP BY b.booking_date`,
+    // Đơn đã hủy có giữ phí hủy: phần giữ lại vẫn là doanh thu tiền sân của ngày chơi
+    `SELECT b.booking_date AS d, SUM(CASE WHEN b.payment_status IN ${PAID} THEN b.total_court_amount ELSE b.retained_amount END) AS amount,
+            SUM(b.payment_status IN ${PAID}) AS bookings
+       FROM bookings b WHERE (b.payment_status IN ${PAID} OR b.retained_amount > 0) AND b.booking_date BETWEEN ? AND ? ${v('b')} GROUP BY b.booking_date`,
     [start, end],
   );
   const [service] = await pool.query(
@@ -114,14 +118,15 @@ async function revenue(user, { from, to, venueId } = {}) {
     [start, end],
   );
   const [[refund]] = await pool.query(
-    `SELECT COUNT(*) AS n, COALESCE(SUM(b.total_amount), 0) AS amount FROM bookings b
+    `SELECT COUNT(*) AS n, COALESCE(SUM(COALESCE(b.refund_amount, b.total_amount)), 0) AS amount FROM bookings b
       WHERE b.payment_status IN ('REFUND_PENDING', 'CONFLICT_REFUND_PENDING') ${v('b')}`,
   );
   let byVenue = [];
   if (user.role === 'ADMIN' && !scopeVenue) {
     const [rows] = await pool.query(
-      `SELECT v.id, v.name, COALESCE(SUM(b.total_amount), 0) AS amount, COUNT(b.id) AS bookings
-         FROM venues v LEFT JOIN bookings b ON b.venue_id = v.id AND b.payment_status IN ${PAID} AND b.booking_date BETWEEN ? AND ?
+      `SELECT v.id, v.name, COALESCE(SUM(CASE WHEN b.payment_status IN ${PAID} THEN b.total_amount ELSE b.retained_amount END), 0) AS amount,
+              COALESCE(SUM(b.payment_status IN ${PAID}), 0) AS bookings
+         FROM venues v LEFT JOIN bookings b ON b.venue_id = v.id AND (b.payment_status IN ${PAID} OR b.retained_amount > 0) AND b.booking_date BETWEEN ? AND ?
         GROUP BY v.id, v.name ORDER BY v.id`,
       [start, end],
     );

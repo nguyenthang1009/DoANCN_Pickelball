@@ -6,6 +6,11 @@ import { FeedbackProvider } from './lib/feedback';
 import { SiteProvider } from './lib/site';
 import App from './App';
 import './index.css';
+import { installGlassHover } from './lib/glass';
+import './lib/i18n';
+import LangRoot from './components/LangRoot';
+
+installGlassHover();
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>
@@ -13,7 +18,7 @@ createRoot(document.getElementById('root')).render(
       <AuthProvider>
         <FeedbackProvider>
           <SiteProvider>
-            <App />
+            <LangRoot><App /></LangRoot>
           </SiteProvider>
         </FeedbackProvider>
       </AuthProvider>

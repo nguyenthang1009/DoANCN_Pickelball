@@ -13,7 +13,7 @@ async function verifyToken(req, res, next) {
 
   let payload;
   try {
-    payload = jwt.verify(token, jwtConfig.secret);
+    payload = jwt.verify(token, jwtConfig.secret, { algorithms: ['HS256'] });
   } catch (err) {
     const expired = err.name === 'TokenExpiredError';
     throw new HttpError(401, expired ? 'TOKEN_EXPIRED' : 'INVALID_TOKEN', expired ? 'Phiên đăng nhập đã hết hạn' : 'Token không hợp lệ');
@@ -23,6 +23,8 @@ async function verifyToken(req, res, next) {
   if (!user) throw new HttpError(401, 'INVALID_TOKEN', 'Tài khoản không còn tồn tại');
   if (!user.isActive) throw new HttpError(403, 'ACCOUNT_LOCKED', 'Tài khoản đã bị khóa');
 
+  // Mật khẩu đã đổi sau khi cấp token này: token bị lộ trước đó không dùng tiếp được dù chưa hết hạn
+  if (payload.iat < user.tokenValidAfter) throw new HttpError(401, 'TOKEN_EXPIRED', 'Phiên đăng nhập đã hết hạn');
   req.user = user;
   next();
 }

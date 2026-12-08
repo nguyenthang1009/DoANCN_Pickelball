@@ -1,4 +1,5 @@
 const HttpError = require('./httpError');
+const fieldLabel = require('./fieldLabel');
 
 const TIME_RE = /^([01]\d|2[0-3]):([0-5]\d)(:\d{2})?$/;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -6,7 +7,7 @@ const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 // 'HH:MM' hoặc 'HH:MM:SS' (kiểu TIME của MySQL) -> số phút từ 00:00
 function toMinutes(value, field = 'time') {
   if (typeof value !== 'string' || !TIME_RE.test(value)) {
-    throw new HttpError(400, 'VALIDATION_ERROR', `${field} phải có dạng HH:MM`);
+    throw new HttpError(400, 'VALIDATION_ERROR', `${fieldLabel(field)} phải là giờ hợp lệ, ví dụ 17:30`);
   }
   const [h, m] = value.split(':').map(Number);
   return h * 60 + m;
@@ -19,13 +20,13 @@ const hhmm = (value) => toTime(toMinutes(value));
 
 // BR01, BR02: mọi mốc giờ là bội số của 30 phút
 function assertHalfHour(minutes, field) {
-  if (minutes % 30 !== 0) throw new HttpError(400, 'VALIDATION_ERROR', `${field} phải là bội số của 30 phút`);
+  if (minutes % 30 !== 0) throw new HttpError(400, 'VALIDATION_ERROR', `${fieldLabel(field)} phải tròn 30 phút`);
 }
 
 function assertDate(value, field = 'date') {
   const valid = typeof value === 'string' && DATE_RE.test(value)
     && new Date(`${value}T00:00:00Z`).toISOString().slice(0, 10) === value;
-  if (!valid) throw new HttpError(400, 'VALIDATION_ERROR', `${field} phải có dạng YYYY-MM-DD`);
+  if (!valid) throw new HttpError(400, 'VALIDATION_ERROR', `${fieldLabel(field)} chưa phải ngày hợp lệ`);
 }
 
 // BR05: Thứ Bảy và Chủ Nhật tính giá cuối tuần

@@ -23,4 +23,16 @@ async function update(req, res) {
   res.json({ venue });
 }
 
-module.exports = { list, get, create, update, availability };
+async function deleteCheck(req, res) {
+  res.json(await venueService.deleteCheck(req.venue.id));
+}
+
+async function remove(req, res) {
+  res.json(await venueService.remove(req.venue.id, req.body || {}, req.user));
+}
+
+async function restore(req, res) {
+  res.json({ venue: await venueService.restore(req.venue.id, req.user) });
+}
+
+module.exports = { list, get, create, update, availability, deleteCheck, remove, restore };

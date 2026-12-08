@@ -1,8 +1,20 @@
+import i18n from './i18n';
+import ERRORS_EN from './locales/errors-en';
+
+// Máy chủ báo lỗi bằng tiếng Việt kèm mã lỗi. Khách chọn tiếng Anh: dịch đúng câu nếu từ điển có,
+// không thì dịch theo mã lỗi; mã lạ thì báo chung chung thay vì hiện tiếng Việt.
+function localize(code, message) {
+  if (i18n.language !== 'en') return message;
+  if (message && i18n.exists(message)) return i18n.t(message);
+  return ERRORS_EN[code] ?? ERRORS_EN.DEFAULT;
+}
+
 export class ApiError extends Error {
-  constructor(status, code, message) {
-    super(message);
+  constructor(status, code, message, details) {
+    super(localize(code, message));
     this.status = status;
     this.code = code;
+    this.details = details;
   }
 }
 
@@ -64,7 +76,9 @@ export async function api(path, options = {}) {
     }
   }
   if (!res.ok) {
-    throw new ApiError(res.status, data?.error?.code || 'HTTP_ERROR', data?.error?.message || `Lỗi máy chủ (${res.status})`);
+    // Ca vừa hết giờ trong lúc đang thao tác: báo khung trang cập nhật trạng thái ca để khóa giao diện
+    if (data?.error?.code === 'NOT_ON_DUTY') window.dispatchEvent(new Event('pkb:duty-refresh'));
+    throw new ApiError(res.status, data?.error?.code || 'HTTP_ERROR', data?.error?.message || `Lỗi máy chủ (${res.status})`, data?.error?.details);
   }
   return data;
 }

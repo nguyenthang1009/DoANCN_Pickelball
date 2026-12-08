@@ -1,4 +1,7 @@
 import { useEffect, useState } from 'react';
+import i18n from '../lib/i18n';
+
+const t = (k, o) => i18n.t(k, o);
 import { Link } from 'react-router';
 import { Ball } from './motion';
 
@@ -35,7 +38,7 @@ export default function HeroSlider({ slides }) {
   return (
     <section
       aria-roledescription="carousel"
-      aria-label="Giới thiệu sân Pickleball"
+      aria-label={t('Giới thiệu sân Pickleball')}
       className="relative h-[82svh] min-h-[540px] max-h-[760px] overflow-hidden bg-slate-900"
       onMouseEnter={() => setHovering(true)}
       onMouseLeave={() => setHovering(false)}
@@ -66,14 +69,14 @@ export default function HeroSlider({ slides }) {
 
       <div className="absolute inset-x-0 bottom-20 sm:bottom-24">
         <div className="mx-auto flex max-w-7xl items-center gap-3 px-4 lg:px-8">
-          <Arrow label="Ảnh trước" onClick={() => setIndex((i) => (i - 1 + count) % count)} path="M15 6l-6 6 6 6" />
-          <Arrow label="Ảnh sau" onClick={() => setIndex((i) => (i + 1) % count)} path="M9 6l6 6-6 6" />
-          <button type="button" onClick={() => setPlaying((p) => !p)} aria-label={playing ? 'Tạm dừng tự chuyển ảnh' : 'Tiếp tục tự chuyển ảnh'} className="flex h-10 w-10 items-center justify-center rounded-full border border-white/40 text-white transition hover:bg-white/15">
+          <Arrow label={t('Ảnh trước')} onClick={() => setIndex((i) => (i - 1 + count) % count)} path="M15 6l-6 6 6 6" />
+          <Arrow label={t('Ảnh sau')} onClick={() => setIndex((i) => (i + 1) % count)} path="M9 6l6 6-6 6" />
+          <button type="button" onClick={() => setPlaying((p) => !p)} aria-label={playing ? t('Tạm dừng tự chuyển ảnh') : t('Tiếp tục tự chuyển ảnh')} className="flex h-10 w-10 items-center justify-center rounded-full border border-white/40 text-white transition hover:bg-white/15">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d={playing ? 'M7 5h4v14H7zM13 5h4v14h-4z' : 'M8 5l11 7-11 7z'} /></svg>
           </button>
           <div className="ml-2 flex items-center gap-2">
             {slides.map((s, i) => (
-              <button key={s.key} type="button" aria-label={`Ảnh ${i + 1}: ${s.title}`} aria-current={i === index} onClick={() => setIndex(i)} className="flex h-6 items-center">
+              <button key={s.key} type="button" aria-label={t('Ảnh {{n}}: {{title}}', { n: i + 1, title: s.title })} aria-current={i === index} onClick={() => setIndex(i)} className="flex h-6 items-center">
                 <span className={`block h-1.5 rounded-full transition-all ${i === index ? 'w-8 bg-lime-300' : 'w-4 bg-white/50 hover:bg-white'}`} />
               </button>
             ))}

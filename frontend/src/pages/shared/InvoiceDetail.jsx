@@ -2,8 +2,9 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { api } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
-import { dateTime, vnd } from '../../lib/format';
+import { dateTime, vndVi as vnd } from '../../lib/format';
 import { Ball } from '../../components/motion';
+import i18n from '../../lib/i18n';
 import { Alert, Button, Spinner } from '../../components/ui';
 
 const percent = (bp) => `${(bp / 100).toLocaleString('vi-VN')}%`;
@@ -17,14 +18,15 @@ export default function InvoiceDetail() {
   const [error, setError] = useState('');
   useEffect(() => { api(`/invoices/${no}`).then((d) => setInvoice(d.invoice)).catch((e) => setError(e.message)); }, [no]);
 
-  if (!invoice) return <div className="p-6">{error ? <Alert>{error}</Alert> : <Spinner label="Đang tải hóa đơn…" />}</div>;
+  if (!invoice) return <div className="p-6">{error ? <Alert>{error}</Alert> : <Spinner label={i18n.t('Đang tải hóa đơn…')} />}</div>;
   const credit = invoice.type === 'CREDIT';
   return (
     <div className="mx-auto max-w-3xl p-4 lg:py-8">
       <div className="no-print mb-4 flex items-center justify-between">
-        <button type="button" onClick={() => navigate(-1)} className="text-sm font-semibold text-teal-700">← Quay lại</button>
-        <Button onClick={() => window.print()}>In hóa đơn</Button>
+        <button type="button" onClick={() => navigate(-1)} className="text-sm font-semibold text-teal-700">← {i18n.t('Quay lại')}</button>
+        <Button onClick={() => window.print()}>{i18n.t('In hóa đơn')}</Button>
       </div>
+      {i18n.language === 'en' && <p className="no-print mb-4 rounded-lg bg-teal-50 px-4 py-3 text-sm text-teal-900">This e-invoice is issued in Vietnamese as required by Vietnamese invoicing rules. Amounts are in Vietnamese dong (VND).</p>}
       <article className="invoice-paper page-enter">
         <header className="flex flex-wrap items-start justify-between gap-4 border-b-2 border-slate-900 pb-4">
           <div>

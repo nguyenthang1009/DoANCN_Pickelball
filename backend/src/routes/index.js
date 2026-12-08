@@ -20,5 +20,9 @@ router.use('/payroll', finance.salary);
 router.use('/site', finance.content);
 router.use('/lighting', require('./lighting.routes'));
 router.use('/shifts', require('./shift.routes'));
+router.use('/legal', require('./legal.routes'));
+router.use('/account', require('./account.routes'));
+router.use('/reviews', require('./review.routes'));
+router.use('/service-requests', require('./serviceRequest.routes'));
 
 module.exports = router;

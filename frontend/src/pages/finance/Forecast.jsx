@@ -31,12 +31,12 @@ function ForecastChart({ data }) {
     return {
       labels,
       datasets: [
-        { label: 'Khoảng 95%', data: at(data.forecast, 'hi95'), borderWidth: 0, pointRadius: 0, fill: '+1', backgroundColor: 'rgba(13,148,136,0.08)' },
-        { label: 'Khoảng 95% dưới', data: at(data.forecast, 'lo95'), borderWidth: 0, pointRadius: 0, fill: false },
-        { label: 'Khoảng 80%', data: at(data.forecast, 'hi80'), borderWidth: 0, pointRadius: 0, fill: '+1', backgroundColor: 'rgba(13,148,136,0.18)' },
-        { label: 'Khoảng 80% dưới', data: at(data.forecast, 'lo80'), borderWidth: 0, pointRadius: 0, fill: false },
+        { label: 'Khả năng 95%', data: at(data.forecast, 'hi95'), borderWidth: 0, pointRadius: 0, fill: '+1', backgroundColor: 'rgba(13,148,136,0.08)' },
+        { label: 'Khả năng 95% dưới', data: at(data.forecast, 'lo95'), borderWidth: 0, pointRadius: 0, fill: false },
+        { label: 'Khả năng 80%', data: at(data.forecast, 'hi80'), borderWidth: 0, pointRadius: 0, fill: '+1', backgroundColor: 'rgba(13,148,136,0.18)' },
+        { label: 'Khả năng 80% dưới', data: at(data.forecast, 'lo80'), borderWidth: 0, pointRadius: 0, fill: false },
         { label: 'Thực tế', data: at(data.history, 'value'), borderColor: ACTUAL, borderWidth: 2, pointRadius: 0, pointHoverRadius: 4, tension: 0 },
-        { label: 'Dự báo trên tập kiểm tra', data: at(data.test, 'forecast'), borderColor: TEST, borderWidth: 2, borderDash: [5, 4], pointRadius: 0, pointHoverRadius: 4 },
+        { label: 'Đoán lại để kiểm tra', data: at(data.test, 'forecast'), borderColor: TEST, borderWidth: 2, borderDash: [5, 4], pointRadius: 0, pointHoverRadius: 4 },
         { label: 'Dự báo', data: at(data.forecast, 'value'), borderColor: FORECAST, borderWidth: 2, pointRadius: 0, pointHoverRadius: 4 },
       ],
     };
@@ -46,13 +46,13 @@ function ForecastChart({ data }) {
     plugins: {
       legend: { position: 'bottom', labels: { filter: (item) => !item.text.endsWith('dưới'), usePointStyle: true, pointStyle: 'line' } },
       tooltip: {
-        filter: (item) => !item.dataset.label.startsWith('Khoảng') && item.raw !== null,
+        filter: (item) => !item.dataset.label.startsWith('Khả năng') && item.raw !== null,
         callbacks: {
           title: (items) => dayMonth(items[0].label) + '/' + items[0].label.slice(0, 4),
           label: (c) => `${c.dataset.label}: ${vnd(c.raw)}`,
           afterBody: (items) => {
             const f = data.forecast.find((p) => p.date === items[0]?.label);
-            return f ? [`Khoảng 80%: ${vnd(f.lo80)} – ${vnd(f.hi80)}`, `Khoảng 95%: ${vnd(f.lo95)} – ${vnd(f.hi95)}`] : [];
+            return f ? [`Khả năng 80%: ${vnd(f.lo80)} – ${vnd(f.hi80)}`, `Khả năng 95%: ${vnd(f.lo95)} – ${vnd(f.hi95)}`] : [];
           },
         },
       },
@@ -83,7 +83,7 @@ function Weekly({ weekly }) {
   );
 }
 
-// Dự báo doanh thu và tăng trưởng cho Admin, đọc từ sổ cái
+// Dự báo doanh thu và tăng trưởng cho Admin, đọc từ sổ kế toán. Phần giải thích kỹ thuật gấp lại, mở khi cần
 export default function Forecast() {
   const scope = useVenueScope();
   const [horizon, setHorizon] = useState(30);
@@ -95,52 +95,59 @@ export default function Forecast() {
     setData(null);
     setError('');
     const q = new URLSearchParams({ horizon: String(horizon), ...(scope.venueId ? { venueId: String(scope.venueId) } : {}), ...(demo ? { demo: '1' } : {}) });
-    api(`/finance/forecast?${q}`).then(setData).catch((e) => setError(e.message));
+    let live = true; // đổi cơ sở nhanh: kết quả về trễ của lần trước không đè lên lần sau
+    api(`/finance/forecast?${q}`).then((d) => { if (live) setData(d); }).catch((e) => { if (live) setError(e.message); });
+    return () => { live = false; };
   }, [horizon, demo, scope.venueId]);
 
   const chosen = data?.ok ? data.evaluation[data.model.key] : null;
   return (
     <div>
-      <PageHeader title="Dự báo doanh thu" subtitle="Holt-Winters theo mùa vụ tuần, chọn mô hình bằng sai số trên dữ liệu đã có" scope={scope} allowAll>
+      <PageHeader title="Dự báo doanh thu" subtitle="Ước tính doanh thu sắp tới từ lịch sử bán hàng của bạn" scope={scope} allowAll>
         <Select label="Dự báo" value={horizon} onChange={(e) => setHorizon(Number(e.target.value))}>{[14, 30, 60, 90].map((h) => <option key={h} value={h}>{h} ngày tới</option>)}</Select>
-        <Select label="Nguồn dữ liệu" value={demo ? 'demo' : 'ledger'} onChange={(e) => setDemo(e.target.value === 'demo')}>
-          <option value="ledger">Sổ cái thật</option><option value="demo">Mô phỏng để trình diễn</option>
-        </Select>
       </PageHeader>
       <Alert>{error}</Alert>
-      {demo && <Alert kind="warning">Đang xem dữ liệu mô phỏng 26 tuần, không phải doanh thu thật. Dùng để trình diễn khi hệ thống chưa đủ lịch sử.</Alert>}
+      {demo && <Alert kind="warning">Đang xem số liệu mô phỏng 26 tuần, không phải doanh thu của bạn.</Alert>}
+      {data?.sampleData && <Alert kind="info">{data.sampleData}</Alert>}
       {!data && !error ? <Spinner /> : data && !data.ok ? (
         <Card className="mt-4">
           <p className="font-semibold">Chưa đủ dữ liệu để dự báo</p>
-          <p className="mt-1 text-sm text-slate-600">{data.reason}. Mô hình cần ít nhất 4 tuần doanh thu: 2 tuần để khởi tạo mùa vụ tuần, phần còn lại để đo sai số.</p>
-          <Button className="mt-4" onClick={() => setDemo(true)}>Xem bằng dữ liệu mô phỏng</Button>
+          <p className="mt-1 text-sm text-slate-600">Cần ít nhất 4 tuần bán hàng để ước tính và tự kiểm tra độ chính xác. Hiện có {data.days} ngày.</p>
+          <Button className="mt-4" onClick={() => setDemo(true)}>Xem thử bằng số liệu mô phỏng</Button>
         </Card>
       ) : data && (
         <div className="mt-4 flex flex-col gap-4">
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            <StatCard label="Doanh thu 30 ngày tới" value={data.summary.next30} format={vnd} note={`Khoảng 80%: ${million(data.summary.next30Lo80)} – ${million(data.summary.next30Hi80)}`} icon="chart" tone="teal" />
+            <StatCard label="Doanh thu 30 ngày tới" value={data.summary.next30} format={vnd} note={`Khả năng cao từ ${million(data.summary.next30Lo80)} đến ${million(data.summary.next30Hi80)}`} icon="chart" tone="teal" />
             <StatCard label="Tăng trưởng dự báo" value={Math.round((data.summary.growthPct ?? 0) * 10)} format={() => pct(data.summary.growthPct)} note={`So với 30 ngày qua (${million(data.summary.last30)})`} icon="finance" tone="lime" delay={80} />
             <StatCard label="30 ngày qua so với trước đó" value={Math.round((data.summary.recentGrowthPct ?? 0) * 10)} format={() => pct(data.summary.recentGrowthPct)} note="Tăng trưởng thực tế gần nhất" icon="chart" tone="slate" delay={160} />
-            <StatCard label="Sai số trên tập kiểm tra" value={Math.round((chosen.mape ?? 0) * 10)} format={() => (chosen.mape === null ? '–' : `${chosen.mape.toLocaleString('vi-VN')}%`)} note={`MAPE, ${data.test.length} ngày cuối, MASE ${chosen.mase?.toLocaleString('vi-VN') ?? '–'}`} icon="check" delay={240} />
+            <StatCard label="Độ lệch khi thử lại" value={Math.round((chosen.mape ?? 0) * 10)} format={() => (chosen.mape === null ? '–' : `${chosen.mape.toLocaleString('vi-VN')}%`)} note={`Đoán lại ${data.test.length} ngày gần nhất rồi so với thực tế`} icon="check" delay={240} />
           </div>
           <Card>
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
               <h2 className="font-semibold">Doanh thu theo ngày và dự báo {data.horizon} ngày tới</h2>
-              <Badge tone="teal">{data.model.label}</Badge>
             </div>
             <ForecastChart data={data} />
-            <p className="mt-2 text-xs text-slate-600">Doanh thu ròng chưa gồm VAT, đọc từ sổ cái (tài khoản 5111, 5113), đã trừ hoàn tiền. Vùng tô là khoảng dự báo 80% và 95% tính bằng 1.000 lần mô phỏng phần dư.</p>
+            <p className="mt-2 text-xs text-slate-600">Doanh thu chưa gồm thuế, đã trừ tiền hoàn. Vùng tô đậm là khoảng doanh thu có khả năng 80%, vùng nhạt là 95%.</p>
             <Button kind="ghost" className="mt-2 px-3 py-1 text-sm" onClick={() => setShowTable(!showTable)}>{showTable ? 'Ẩn bảng số liệu' : 'Xem bảng số liệu dự báo'}</Button>
             {showTable && (
               <div className="mt-2 max-h-72 overflow-auto rounded-lg border border-slate-200">
                 <table className="w-full text-sm">
-                  <thead className="sticky top-0 bg-slate-50 text-xs text-slate-600"><tr>{['Ngày', 'Dự báo', 'Khoảng 80%', 'Khoảng 95%'].map((h) => <th key={h} className="px-3 py-2 text-left font-medium">{h}</th>)}</tr></thead>
+                  <thead className="sticky top-0 bg-slate-50 text-xs text-slate-600"><tr>{['Ngày', 'Dự báo', 'Khả năng 80%', 'Khả năng 95%'].map((h) => <th key={h} className="px-3 py-2 text-left font-medium">{h}</th>)}</tr></thead>
                   <tbody>{data.forecast.map((p) => <tr key={p.date} className="border-t border-slate-200"><td className="px-3 py-1.5">{dayMonth(p.date)}</td><td className="px-3 py-1.5 tabular-nums">{vnd(p.value)}</td><td className="px-3 py-1.5 tabular-nums">{million(p.lo80)} – {million(p.hi80)}</td><td className="px-3 py-1.5 tabular-nums">{million(p.lo95)} – {million(p.hi95)}</td></tr>)}</tbody>
                 </table>
               </div>
             )}
           </Card>
-          <div className="grid grid-cols-[minmax(0,1fr)] gap-4 xl:grid-cols-[minmax(0,1fr)_380px]">
+          <Card>
+            <h2 className="font-semibold">Ảnh hưởng của thứ trong tuần</h2>
+            <p className="mb-3 text-xs text-slate-600">Mỗi thứ thường cao hay thấp hơn ngày trung bình bao nhiêu.</p>
+            <Weekly weekly={data.weekly} />
+          </Card>
+          <details className="rounded-xl border border-slate-200 bg-white p-4">
+            <summary className="cursor-pointer font-semibold">Cách tính và độ chính xác (dành cho người muốn xem kỹ)</summary>
+            <p className="mt-2 text-sm text-slate-600">Phương pháp được chọn: <b>{data.model.label}</b>.</p>
+            <div className="mt-3 flex flex-col gap-4">
             <Card className="p-0">
               <div className="p-4 pb-2">
                 <h2 className="font-semibold">Đánh giá mô hình trên {data.test.length} ngày cuối</h2>
@@ -162,12 +169,6 @@ export default function Forecast() {
               </div>
               <p className="px-4 py-3 text-xs text-slate-600">Tham số: α = {data.model.params.alpha}, β = {data.model.params.beta}, γ = {data.model.params.gamma}{data.model.params.phi < 1 ? `, φ = ${data.model.params.phi}` : ''}. Ước lượng bằng lưới, cực tiểu tổng bình phương sai số dự báo một bước.</p>
             </Card>
-            <Card>
-              <h2 className="font-semibold">Ảnh hưởng của thứ trong tuần</h2>
-              <p className="mb-3 text-xs text-slate-600">Thành phần mùa vụ của mô hình: mỗi thứ cao hay thấp hơn mức nền bao nhiêu.</p>
-              <Weekly weekly={data.weekly} />
-            </Card>
-          </div>
           <Card>
             <h2 className="font-semibold">Phương pháp và tài liệu tham khảo</h2>
             <ol className="mt-2 list-decimal space-y-1 pl-5 text-sm text-slate-700">
@@ -181,6 +182,8 @@ export default function Forecast() {
               {REFERENCES.map(([text, href]) => <li key={href}><a className="text-teal-700 underline-offset-2 hover:underline" href={href} target="_blank" rel="noreferrer">{text}</a></li>)}
             </ul>
           </Card>
+            </div>
+          </details>
         </div>
       )}
     </div>

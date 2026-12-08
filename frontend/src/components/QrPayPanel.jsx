@@ -32,7 +32,7 @@ export default function QrPayPanel({ booking, onPaid, onClose }) {
       <Alert>{error}</Alert>
       {payment ? <QRCodeSVG value={payment.qrCode} size={180} aria-label="Mã VietQR tại quầy" /> : !error && <Spinner label="Đang tạo mã…" />}
       <p className="text-xl font-semibold">{vnd(booking.totalAmount)}</p>
-      {payment?.mode === 'mock' && <Button kind="secondary" className="w-full" loading={busy} onClick={simulate}>Giả lập khách chuyển khoản</Button>}
+      {payment?.mode === 'mock' && <Button kind="secondary" className="w-full" loading={busy} onClick={simulate}>Trình diễn: khách đã chuyển khoản</Button>}
       <Button kind="ghost" className="w-full" onClick={onClose}>Đóng (giữ chỗ vẫn còn hiệu lực)</Button>
     </div>
   );

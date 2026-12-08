@@ -6,13 +6,11 @@ INSERT INTO system_configs (config_key, config_value, description) VALUES
 ('MAX_ADVANCE_BOOKING_DAYS', '14', 'Số ngày tối đa cho phép khách đặt trước - BR03'),
 ('MIN_BOOKING_MINUTES', '60', 'Thời lượng đặt sân tối thiểu (phút) - BR02'),
 ('MAX_BOOKING_MINUTES', '180', 'Thời lượng đặt liên tục tối đa trên 1 sân (phút) - BR02'),
-('ONLINE_CANCEL_DEADLINE_HOURS', '24', 'Số giờ tối thiểu trước giờ chơi được phép hủy online - BR11'),
-('CHECKIN_EARLY_WINDOW_MINUTES', '30', 'Số phút mở cửa sổ check-in trước giờ bắt đầu sớm nhất - BR12');
+('ONLINE_CANCEL_DEADLINE_HOURS', '24', 'Hủy trước giờ chơi ít nhất số giờ này thì hoàn 100% - BR11'),
+('CHECKIN_EARLY_WINDOW_MINUTES', '30', 'Số phút mở cửa sổ check-in trước giờ bắt đầu sớm nhất - BR12'),
+('REMINDER_HOURS_BEFORE', '2', 'Gửi thư nhắc lịch cho khách trước giờ chơi bao nhiêu giờ, 0 là tắt');
 
--- 2. Nạp ngày lễ mẫu (US-A08)
-INSERT INTO holidays (holiday_date, name) VALUES
-('2026-09-02', 'Quốc khánh 2/9'),
-('2027-01-01', 'Tết Dương lịch');
+-- 2. Ngày tính giá lễ (US-A08): ngày lễ luật định lấy từ public_holidays theo gói quy định, bảng holidays chỉ chứa ngày Admin đặt riêng
 
 -- 3. Nạp tài khoản mẫu cho 4 Actors (Mật khẩu mẫu: 12345678 đã băm bcrypt)
 INSERT INTO users (id, full_name, email, phone, password_hash, role) VALUES
@@ -27,6 +25,8 @@ INSERT INTO venues (id, name, address, open_time, close_time, manager_id) VALUES
 (2, 'Cụm sân Pickleball Thủ Đức', '45 Lê Văn Việt, TP. Thủ Đức, TP.HCM', '06:00:00', '22:00:00', NULL);
 
 UPDATE users SET venue_id = 1 WHERE id IN (2, 3);
+-- Tài khoản mẫu coi như đã xác thực email
+UPDATE users SET email_verified_at = NOW();
 
 -- 5. Tạo Sân con cho Cơ sở Quận 7
 INSERT INTO courts (id, venue_id, name, court_type, status) VALUES
@@ -99,7 +99,7 @@ INSERT INTO permissions (code, module, description, admin_only, sort_order) VALU
 ('booking.cancel_own', 'Khách hàng', 'Tự hủy đơn của mình', 0, 3),
 ('pos.create', 'Quầy lễ tân', 'Đặt sân tại quầy', 0, 4),
 ('pos.sell', 'Quầy lễ tân', 'Bán dịch vụ tại quầy', 0, 5),
-('checkin.perform', 'Quầy lễ tân', 'Check-in khách', 0, 6),
+('checkin.perform', 'Quầy lễ tân', 'Nhận sân cho khách', 0, 6),
 ('booking.view_venue', 'Quầy lễ tân', 'Xem đơn trong ngày của cơ sở', 0, 7),
 ('report.shift', 'Quầy lễ tân', 'Xem doanh thu ca', 0, 8),
 ('booking.cancel', 'Quản lý đơn', 'Hủy đơn của khách', 0, 9),
@@ -109,7 +109,7 @@ INSERT INTO permissions (code, module, description, admin_only, sort_order) VALU
 ('price.manage', 'Sân và giá', 'Sửa bảng giá', 0, 13),
 ('service.view', 'Dịch vụ', 'Xem danh mục dịch vụ', 0, 14),
 ('service.manage', 'Dịch vụ', 'Quản lý danh mục dịch vụ', 0, 15),
-('report.revenue', 'Báo cáo', 'Xem dashboard doanh thu', 0, 16),
+('report.revenue', 'Báo cáo', 'Xem tổng quan doanh thu', 0, 16),
 ('staff.view', 'Báo cáo', 'Xem nhân sự cơ sở', 0, 17),
 ('venue.manage', 'Quản trị', 'Tạo, sửa cụm sân', 1, 18),
 ('venue.view_all', 'Quản trị', 'Xem mọi cụm sân, cả cụm đã ngừng', 1, 19),
@@ -119,7 +119,7 @@ INSERT INTO permissions (code, module, description, admin_only, sort_order) VALU
 
 -- Admin có mọi quyền nghiệp vụ nội bộ
 INSERT INTO role_permissions (role_id, permission_code)
-SELECT 1, code FROM permissions WHERE code NOT IN ('booking.create', 'booking.view_own', 'booking.cancel_own');
+SELECT 1, code FROM permissions WHERE code NOT IN ('booking.create', 'booking.view_own', 'booking.cancel_own', 'pos.create', 'pos.sell', 'checkin.perform');
 INSERT INTO role_permissions (role_id, permission_code)
 SELECT 2, code FROM permissions WHERE code IN ('pos.create', 'pos.sell', 'checkin.perform', 'booking.view_venue', 'report.shift', 'service.view', 'booking.cancel', 'booking.move', 'booking.refund', 'court.manage', 'price.manage', 'service.manage', 'report.revenue', 'staff.view');
 INSERT INTO role_permissions (role_id, permission_code)
@@ -132,12 +132,12 @@ SELECT 4, code FROM permissions WHERE code IN ('booking.create', 'booking.view_o
 INSERT INTO permissions (code, module, description, admin_only, sort_order) VALUES
 ('invoice.view_own', 'Khách hàng', 'Xem hóa đơn của mình', 0, 30),
 ('invoice.view_venue', 'Tài chính', 'Xem hóa đơn của cơ sở', 0, 31),
-('finance.view', 'Tài chính', 'Xem báo cáo tài chính, sổ cái, thuế VAT', 0, 32),
+('finance.view', 'Tài chính', 'Xem báo cáo tài chính, sổ kế toán, thuế GTGT', 0, 32),
 ('finance.reconcile', 'Tài chính', 'Xem đối soát số liệu toàn hệ thống', 1, 33),
 ('payroll.view_own', 'Tiền lương', 'Xem phiếu lương của mình', 0, 34),
 ('payroll.manage', 'Tiền lương', 'Quản lý hợp đồng, chấm công, lập bảng lương', 0, 35),
 ('payroll.approve', 'Tiền lương', 'Duyệt và chi trả bảng lương', 1, 36),
-('legal.manage', 'Quản trị', 'Cập nhật tham số thuế, bảo hiểm, lương tối thiểu', 1, 37),
+('legal.manage', 'Quản trị', 'Quản lý quy định thuế, bảo hiểm, lương tối thiểu', 1, 37),
 ('site.manage', 'Quản trị', 'Quản lý ảnh và thông tin website', 1, 38);
 
 INSERT INTO role_permissions (role_id, permission_code) VALUES
@@ -227,7 +227,7 @@ INSERT INTO permissions (code, module, description, admin_only, sort_order) VALU
 ('attendance.self', 'Ca làm', 'Tự vào ca, ra ca và xem lịch ca của mình', 0, 43);
 
 INSERT INTO role_permissions (role_id, permission_code) VALUES
-(1, 'shift.manage'), (1, 'attendance.self'), (2, 'shift.manage'), (2, 'attendance.self'), (3, 'attendance.self');
+(1, 'shift.manage'), (2, 'shift.manage'), (2, 'attendance.self'), (3, 'attendance.self');
 
 INSERT INTO legal_parameters (code, label, value, unit, effective_from, effective_to, legal_ref) VALUES
 ('MIN_HOURLY_WAGE_REGION_1', 'Lương tối thiểu giờ vùng I', 25500, 'VND', '2026-01-01', NULL, 'Nghị định 293/2025/NĐ-CP'),
@@ -254,11 +254,53 @@ INSERT INTO public_holidays (holiday_date, name, legal_ref) VALUES
 ('2026-09-02', 'Quốc khánh', 'Điểm đ khoản 1 Điều 112 Bộ luật Lao động 2019'),
 ('2026-11-24', 'Ngày Văn hóa Việt Nam', 'Nghị quyết 28/2026/QH16');
 
-INSERT INTO shift_templates (venue_id, name, start_time, end_time) VALUES
-(1, 'Ca sáng', '06:00:00', '14:00:00'), (1, 'Ca chiều', '14:00:00', '22:00:00'), (1, 'Ca đêm trực', '22:00:00', '06:00:00'),
-(2, 'Ca sáng', '06:00:00', '14:00:00'), (2, 'Ca chiều', '14:00:00', '22:00:00'), (2, 'Ca đêm trực', '22:00:00', '06:00:00');
+INSERT INTO shift_templates (venue_id, name, start_time, end_time, staff_needed) VALUES
+(1, 'Ca sáng', '06:00:00', '14:00:00', 2), (1, 'Ca chiều', '14:00:00', '22:00:00', 2), (1, 'Ca đêm trực', '22:00:00', '06:00:00', 1),
+(2, 'Ca sáng', '06:00:00', '14:00:00', 2), (2, 'Ca chiều', '14:00:00', '22:00:00', 2), (2, 'Ca đêm trực', '22:00:00', '06:00:00', 1);
 
 -- 16. Dự báo doanh thu cho Admin (Holt-Winters, xem docs/du-bao-doanh-thu.md)
 INSERT INTO permissions (code, module, description, admin_only, sort_order) VALUES
 ('forecast.view', 'Báo cáo', 'Xem dự báo doanh thu và tăng trưởng', 1, 44);
 INSERT INTO role_permissions (role_id, permission_code) VALUES (1, 'forecast.view');
+
+-- 17. Kiểm soát thao tác tại quầy: Admin không đặt sân, bán hàng, check-in; nhân sự chỉ thao tác khi đang trong ca
+UPDATE permissions SET frontline = TRUE WHERE code IN ('pos.create', 'pos.sell', 'checkin.perform', 'attendance.self');
+UPDATE permissions SET requires_shift = TRUE WHERE code IN ('pos.create', 'pos.sell', 'checkin.perform');
+INSERT INTO permissions (code, module, description, admin_only, sort_order) VALUES
+('audit.view', 'Quản trị', 'Xem nhật ký hoạt động và cảnh báo bất thường của nhân sự', 1, 45);
+INSERT INTO role_permissions (role_id, permission_code) VALUES (1, 'audit.view');
+INSERT INTO system_configs (config_key, config_value, description) VALUES
+('CLOCK_IN_EARLY_MINUTES', '15', 'Được vào ca sớm tối đa bao nhiêu phút trước giờ bắt đầu ca'),
+('LATE_GRACE_MINUTES', '5', 'Vào ca trễ quá số phút này thì ghi nhận đi trễ');
+
+-- 18. Thành viên: số người chơi mỗi sân, trang cá nhân, đánh giá, gọi món khi đang chơi, tham số vận hành
+INSERT INTO system_configs (config_key, config_value, description) VALUES
+('INCLUDED_PLAYERS', '4', 'Số người chơi đã gồm trong giá sân (đánh đôi)'),
+('MAX_PLAYERS_PER_COURT', '6', 'Số người tối đa trên một sân cho một đơn'),
+('EXTRA_PLAYER_FEE_PER_HOUR', '20000', 'Phụ thu mỗi người thêm cho mỗi giờ chơi (VND)');
+INSERT INTO permissions (code, module, description, admin_only, sort_order) VALUES
+('review.write', 'Khách hàng', 'Đánh giá sau buổi chơi', 0, 4),
+('service.order_online', 'Khách hàng', 'Gọi nước, thuê vợt khi đang chơi', 0, 5),
+('review.manage', 'Vận hành', 'Xem, trả lời, tạm ẩn đánh giá của cơ sở', 0, 22),
+('review.moderate', 'Quản trị', 'Ẩn hẳn, khôi phục đánh giá; khóa quyền đánh giá của tài khoản', 1, 46),
+('config.manage', 'Quản trị', 'Chỉnh tham số vận hành (giới hạn đặt sân, số người chơi, phụ thu)', 1, 47);
+INSERT INTO role_permissions (role_id, permission_code) VALUES
+(1, 'review.manage'), (1, 'review.moderate'), (1, 'config.manage'),
+(2, 'review.manage'),
+(4, 'review.write'), (4, 'service.order_online');
+
+-- 19. Chống dữ liệu giả, thao tác dồn dập: giới hạn tần suất của nhân sự, số chỗ giữ của khách, đếm tiền khi ra ca
+INSERT INTO system_configs (config_key, config_value, description) VALUES
+('POS_BOOKINGS_PER_15_MIN', '20', 'Số đơn đặt tại quầy tối đa một nhân sự tạo trong 15 phút'),
+('SALES_PER_15_MIN', '40', 'Số hóa đơn bán dịch vụ tối đa một nhân sự tạo trong 15 phút'),
+('MAX_PENDING_HOLDS', '3', 'Số đơn giữ chỗ chưa thanh toán tối đa của một khách cùng lúc'),
+('MAX_PARALLEL_COURTS', '2', 'Số sân tối đa một khách (một số điện thoại) giữ cùng một khung giờ'),
+('CASH_DIFF_ALERT', '20000', 'Tiền mặt đếm khi ra ca lệch quá số này thì cảnh báo (VND)');
+
+-- 20. Chính sách hủy và hoàn tiền theo mốc thời gian (Admin chỉnh ở Tham số vận hành)
+INSERT INTO system_configs (config_key, config_value, description) VALUES
+('CANCEL_PARTIAL_HOURS', '6', 'Hủy trước giờ chơi từ số giờ này đến dưới mốc hoàn đủ thì hoàn một phần tiền sân'),
+('CANCEL_PARTIAL_PERCENT', '50', 'Phần trăm tiền sân được hoàn khi hủy muộn'),
+('CANCEL_GRACE_MINUTES', '30', 'Đổi ý trong số phút này sau khi thanh toán thì hoàn 100%'),
+('CANCEL_GRACE_MIN_HOURS', '2', 'Đổi ý chỉ áp dụng khi còn ít nhất số giờ này tới giờ chơi'),
+('CANCEL_GRACE_PER_30_DAYS', '2', 'Số lần đổi ý được hoàn đủ tối đa của một khách trong 30 ngày');

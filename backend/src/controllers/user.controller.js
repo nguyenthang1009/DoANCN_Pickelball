@@ -1,12 +1,13 @@
 const userService = require('../services/user.service');
 
 async function listUsers(req, res) {
-  const users = await userService.listUsers({ role: req.query.role, venueId: req.query.venueId });
-  res.json({ users });
+  const { role, venueId, q, active, page, size } = req.query;
+  const result = await userService.listUsers({ role, venueId, q, active, page, size });
+  res.json(Array.isArray(result) ? { users: result } : result);
 }
 
 async function createInternalUser(req, res) {
-  const { user, tempPassword } = await userService.createInternalUser(req.body || {});
+  const { user, tempPassword } = await userService.createInternalUser(req.body || {}, req.user);
   // Mật khẩu tạm chỉ trả về một lần để Admin giao cho nhân viên
   res.status(201).json({ user, tempPassword });
 }
@@ -22,7 +23,16 @@ async function setActive(req, res) {
 }
 
 async function listAllVenues(req, res) {
-  res.json({ venues: await require('../services/venue.service').list({ includeInactive: true }) });
+  res.json({ venues: await require('../services/venue.service').list({ includeInactive: true, includeDeleted: req.query.includeDeleted === 'true' }) });
 }
 
-module.exports = { listUsers, createInternalUser, listVenueStaff, setActive, listAllVenues };
+async function updateProfile(req, res) {
+  res.json({ user: await userService.updateProfile(Number(req.params.id), req.body || {}, req.user) });
+}
+
+async function resetPassword(req, res) {
+  // Mật khẩu tạm chỉ trả về một lần
+  res.json(await userService.resetPassword(Number(req.params.id), req.user));
+}
+
+module.exports = { listUsers, createInternalUser, listVenueStaff, setActive, listAllVenues, updateProfile, resetPassword };

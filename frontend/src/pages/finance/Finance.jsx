@@ -121,7 +121,7 @@ function Reconciliation() {
       <div className={`flex flex-wrap items-center justify-between gap-3 rounded-xl p-5 text-white ${data.allOk ? 'bg-gradient-to-r from-teal-700 to-teal-500' : 'bg-gradient-to-r from-red-700 to-red-500'}`}>
         <div className="flex items-center gap-3">
           <span className="flex h-11 w-11 items-center justify-center rounded-full bg-white/20"><Icon name={data.allOk ? 'check' : 'close'} /></span>
-          <div><p className="text-lg font-bold">{data.allOk ? `Khớp toàn bộ ${data.checks.length} điểm đối soát` : `${failed} điểm đối soát bị lệch`}</p><p className="text-sm text-white/80">So chéo nghiệp vụ, hóa đơn, sổ cái, cổng thanh toán và bảng lương</p></div>
+          <div><p className="text-lg font-bold">{data.allOk ? `Khớp toàn bộ ${data.checks.length} điểm đối soát` : `${failed} điểm đối soát bị lệch`}</p><p className="text-sm text-white/80">So chéo đơn đặt sân, hóa đơn, sổ kế toán, tiền ngân hàng và bảng lương</p></div>
         </div>
         <Button kind="secondary" onClick={load}>Đối soát lại</Button>
       </div>
@@ -156,10 +156,10 @@ export default function Finance() {
       .then(([overview, trial, vat]) => setData({ overview, trial, vat })).catch((e) => setError(e.message));
   }, [range, year, scope.isAdmin, scope.venueId]);
 
-  const tabs = [['overview', 'Tổng quan'], ['trial', 'Sổ cái'], ['vat', 'Thuế GTGT'], ...(can('finance.reconcile') ? [['reconcile', 'Đối soát']] : [])];
+  const tabs = [['overview', 'Tổng quan'], ['trial', 'Sổ kế toán'], ['vat', 'Thuế GTGT'], ...(can('finance.reconcile') ? [['reconcile', 'Đối soát']] : [])];
   return (
     <div>
-      <PageHeader title="Tài chính & thuế" subtitle="Số liệu đọc từ sổ cái kế toán kép" scope={scope} allowAll>
+      <PageHeader title="Tài chính & thuế" subtitle="Thu, chi, thuế và lợi nhuận theo sổ kế toán" scope={scope} allowAll>
         <Input label="Từ ngày" type="date" value={range.from} onChange={(e) => setRange({ ...range, from: e.target.value })} />
         <Input label="Đến ngày" type="date" value={range.to} onChange={(e) => setRange({ ...range, to: e.target.value })} />
       </PageHeader>

@@ -1,9 +1,10 @@
 const pool = require('../config/db');
 const HttpError = require('../utils/httpError');
 const withTransaction = require('../utils/transaction');
-const { toMinutes, toTime, hhmm, assertHalfHour, assertDate, isWeekend } = require('../utils/time');
+const { toMinutes, toTime, hhmm, assertHalfHour, assertDate, isWeekend, nowInVietnam } = require('../utils/time');
 const { assertRequired } = require('../utils/validators');
 const configService = require('./config.service');
+const priceDays = require('./priceDay.service');
 const audit = require('./audit.service');
 
 const DAY_TYPES = ['WEEKDAY', 'WEEKEND'];
@@ -47,6 +48,24 @@ function coverageError(rules, openMin, closeMin) {
   return null;
 }
 
+// Co giãn bảng giá theo giờ mở cửa mới: bỏ khung nằm ngoài, cắt khung vắt qua mép, khung đầu kéo về giờ mở, khung cuối kéo tới giờ đóng.
+// Giờ mới không chạm giờ cũ thì lấy giá của khung gần nhất cho cả ngày. rules: [{ dayType, startTime, endTime, pricePerHour }]
+function fitToHours(rules, openMin, closeMin) {
+  const out = [];
+  for (const dayType of DAY_TYPES) {
+    const list = rules.filter((r) => r.dayType === dayType)
+      .map((r) => ({ dayType, start: toMinutes(r.startTime), end: toMinutes(r.endTime), pricePerHour: r.pricePerHour }))
+      .sort((a, b) => a.start - b.start);
+    if (!list.length) continue;
+    let kept = list.filter((r) => r.end > openMin && r.start < closeMin).map((r) => ({ ...r, start: Math.max(r.start, openMin), end: Math.min(r.end, closeMin) }));
+    if (!kept.length) kept = [{ ...(closeMin <= list[0].start ? list[0] : list.at(-1)) }];
+    kept[0].start = openMin;
+    kept.at(-1).end = closeMin;
+    out.push(...kept);
+  }
+  return out;
+}
+
 function normalizeRules(input) {
   if (!Array.isArray(input) || !input.length) {
     throw new HttpError(400, 'VALIDATION_ERROR', 'rules phải là mảng khung giá không rỗng');
@@ -81,18 +100,23 @@ async function replaceForCourt(court, venue, input, actor) {
       [rules.map((r) => [court.id, r.dayType, toTime(r.start), toTime(r.end), r.pricePerHour, actor.id])],
     );
     const newRules = await listByCourt(court.id, conn);
+    const now = nowInVietnam();
+    const [[{ kept }]] = await conn.query(
+      `SELECT COUNT(*) AS kept FROM booking_slots WHERE court_id = ? AND slot_status IN ('HELD', 'CONFIRMED')
+          AND (booking_date > ? OR (booking_date = ? AND end_time > ?))`,
+      [court.id, now.date, now.date, `${now.time}:00`],
+    );
     await audit.log(conn, {
       actorId: actor.id, venueId: court.venueId, actionType: 'UPDATE_PRICE', entityType: 'COURT', entityId: court.id,
       oldValues: oldRules.map(({ id, ...r }) => r), newValues: newRules.map(({ id, ...r }) => r),
     });
-    return newRules;
+    return { rules: newRules, keptSlots: Number(kept) };
   });
 }
 
 // BR05: Thứ Bảy, Chủ Nhật và ngày lễ tính giá cuối tuần
 async function resolveDayType(date, db = pool) {
-  const [holidays] = await db.query('SELECT name FROM holidays WHERE holiday_date = ?', [date]);
-  const holiday = holidays[0] ? holidays[0].name : null;
+  const holiday = await priceDays.holidayOn(date, db);
   return { dayType: holiday || isWeekend(date) ? 'WEEKEND' : 'WEEKDAY', holiday };
 }
 
@@ -104,7 +128,7 @@ async function quote(court, venue, { date, start, end }) {
   const e = toMinutes(end, 'end');
   assertHalfHour(s, 'start');
   assertHalfHour(e, 'end');
-  if (e <= s) throw new HttpError(400, 'VALIDATION_ERROR', 'end phải sau start');
+  if (e <= s) throw new HttpError(400, 'VALIDATION_ERROR', 'Giờ kết thúc phải sau giờ bắt đầu');
 
   if (!venue.isActive || court.status !== 'ACTIVE') {
     throw new HttpError(409, 'COURT_UNAVAILABLE', `${court.name} hiện không nhận đặt sân`);
@@ -144,4 +168,4 @@ async function quote(court, venue, { date, start, end }) {
   };
 }
 
-module.exports = { listByCourt, coverageError, replaceForCourt, resolveDayType, quote };
+module.exports = { listByCourt, coverageError, fitToHours, replaceForCourt, resolveDayType, quote };

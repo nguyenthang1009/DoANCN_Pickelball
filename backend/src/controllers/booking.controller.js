@@ -15,7 +15,7 @@ async function create(req, res) {
 }
 
 async function mine(req, res) {
-  res.json({ bookings: await bookingService.listMine(req.user) });
+  res.json(await bookingService.listMine(req.user, req.query));
 }
 
 async function get(req, res) {
@@ -38,9 +38,13 @@ async function refunds(req, res) {
   res.json({ bookings: await bookingService.listRefunds(req.user, req.query.venueId) });
 }
 
+async function refundHistory(req, res) {
+  res.json(await bookingService.listRefundHistory(req.user, req.query));
+}
+
 async function listByVenue(req, res) {
   const date = req.query.date || new Date(Date.now() + 7 * 3600 * 1000).toISOString().slice(0, 10);
   res.json({ venueId: req.venue.id, date, bookings: await bookingService.listByVenueDate(req.venue.id, date) });
 }
 
-module.exports = { create, mine, get, cancel, refund, move, refunds, listByVenue };
+module.exports = { create, mine, get, cancel, refund, move, refunds, refundHistory, listByVenue };

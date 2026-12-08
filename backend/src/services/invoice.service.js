@@ -5,6 +5,7 @@ const { assertDate } = require('../utils/time');
 const ledger = require('./ledger.service');
 const legal = require('./legal.service');
 const site = require('./site.service');
+const { paging, meta, likeTerm, dateRange } = require('../utils/paging');
 
 const CASH_ACCOUNT = { CASH: '1111', VIETQR: '1121' };
 const COURT_REVENUE = '5113';
@@ -92,14 +93,21 @@ async function issueForBooking(conn, bookingId, actorId) {
   );
   const rateBp = await legal.vatRateOn(nowInVietnam().date, conn);
   const court = slots[0];
+  const extra = Number(b.extra_player_amount || 0);
+  const rent = b.total_court_amount - extra;
   const lines = [{
     description: `Thuê ${court.name} ngày ${ddmmyyyy(b.booking_date)}, ${hhmm(court.first_slot)}–${hhmm(court.last_slot)}`,
     quantity: Number(court.n),
     unit: 'Ô 30 phút',
-    gross: b.total_court_amount,
-    ...splitVat(b.total_court_amount, rateBp),
+    gross: rent,
+    ...splitVat(rent, rateBp),
     account: COURT_REVENUE,
-  }, ...await serviceLines(conn, 'o.booking_id = ?', [bookingId], rateBp)];
+  }];
+  // Phụ thu người chơi thêm là tiền thuê sân, tách dòng để khách thấy rõ
+  if (extra > 0) {
+    lines.push({ description: `Phụ thu ${b.player_count} người chơi (giá sân gồm ít người hơn)`, quantity: 1, unit: 'Lượt', gross: extra, ...splitVat(extra, rateBp), account: COURT_REVENUE });
+  }
+  lines.push(...await serviceLines(conn, 'o.booking_id = ?', [bookingId], rateBp));
   return insertInvoice(conn, {
     type: 'SALE', venueId: b.venue_id, bookingId, customerId: b.customer_id, buyerName: b.customer_name || b.guest_name,
     buyerPhone: b.customer_phone || b.guest_phone, paymentMethod: b.payment_method, rateBp,
@@ -107,30 +115,55 @@ async function issueForBooking(conn, bookingId, actorId) {
 }
 
 // Bán lẻ tại quầy, không kèm đơn sân
-async function issueForServiceOrder(conn, order, actorId) {
+// buyer: khách có tài khoản (món gọi từ điện thoại) thì hóa đơn ghi đúng tên, số điện thoại và hiện trong "Hóa đơn của tôi"
+async function issueForServiceOrder(conn, order, actorId, buyer = null) {
   const rateBp = await legal.vatRateOn(nowInVietnam().date, conn);
   const lines = await serviceLines(conn, 'o.id = ?', [order.id], rateBp);
   return insertInvoice(conn, {
-    type: 'SALE', venueId: order.venueId, serviceOrderId: order.id, buyerName: 'Khách lẻ', paymentMethod: order.paymentMethod === 'VIETQR' ? 'VIETQR' : 'CASH', rateBp,
+    type: 'SALE', venueId: order.venueId, serviceOrderId: order.id, customerId: buyer?.customerId ?? null, buyerName: buyer?.name || 'Khách lẻ',
+    buyerPhone: buyer?.phone ?? null, paymentMethod: order.paymentMethod === 'VIETQR' ? 'VIETQR' : 'CASH', rateBp,
   }, lines, actorId);
 }
 
 // Hoàn tiền: phát hành hóa đơn điều chỉnh giảm toàn bộ, giữ đúng thuế suất của hóa đơn gốc
-async function issueCredit(conn, booking, actorId) {
+// amount: số tiền hoàn theo chính sách hủy (bỏ trống = hoàn đủ). Hoàn một phần thì dịch vụ hoàn đủ, tiền sân hoàn phần còn lại;
+// phần giữ lại (phí hủy) vẫn nằm trong hóa đơn bán ban đầu nên vẫn là doanh thu
+// payBy: trả khách bằng tiền mặt (CASH) hoặc chuyển khoản (VIETQR); bỏ trống thì theo cách khách đã trả
+async function issueCredit(conn, booking, actorId, amount = null, payBy = null) {
   const [sale] = await conn.query("SELECT * FROM invoices WHERE booking_id = ? AND invoice_type = 'SALE'", [booking.id]);
   if (!sale[0]) {
     // Tiền về trễ khi ô đã có người: chưa từng bán nên chỉ trả lại khoản đang giữ hộ khách
     await ledger.post(conn, {
       date: nowInVietnam().date, venueId: booking.venueId, sourceType: 'HELD_REFUND', sourceId: booking.id, memo: `Trả lại tiền khách ${booking.bookingCode}`, actorId,
-      lines: [[HELD_PAYABLE, booking.totalAmount, 0], ['1121', 0, booking.totalAmount]],
+      lines: [[HELD_PAYABLE, booking.totalAmount, 0], [CASH_ACCOUNT[payBy ?? 'VIETQR'], 0, booking.totalAmount]],
     });
     return null;
   }
   const original = sale[0];
   const [lines] = await conn.query('SELECT * FROM invoice_lines WHERE invoice_id = ? ORDER BY id', [original.id]);
+  const refund = amount === null || amount === undefined ? Number(original.total) : Number(amount);
+  if (refund <= 0) return null;
+  if (refund < Number(original.total)) {
+    const serviceLines = lines.filter((l) => l.revenue_account === SERVICE_REVENUE);
+    const courtLines = lines.filter((l) => l.revenue_account !== SERVICE_REVENUE);
+    const serviceTotal = serviceLines.reduce((s, l) => s + Number(l.gross_amount), 0);
+    const courtGross = courtLines.reduce((s, l) => s + Number(l.gross_amount), 0);
+    const courtRefund = refund - serviceTotal;
+    const partial = [
+      ...(courtRefund > 0 ? [{
+        description: `Hoàn ${Math.round((courtRefund / courtGross) * 100)}% tiền sân theo chính sách hủy (giữ lại ${(courtGross - courtRefund).toLocaleString('vi-VN')}đ phí hủy): ${courtLines[0].description}`.slice(0, 255),
+        quantity: 1, unit: 'Lượt', gross: courtRefund, ...splitVat(courtRefund, original.vat_rate_bp), account: COURT_REVENUE,
+      }] : []),
+      ...serviceLines.map((l) => ({ description: `Hoàn: ${l.description}`, quantity: l.quantity, unit: l.unit, gross: l.gross_amount, net: l.net_amount, vat: l.vat_amount, account: l.revenue_account })),
+    ];
+    return insertInvoice(conn, {
+      type: 'CREDIT', originalId: original.id, venueId: original.venue_id, bookingId: booking.id, customerId: original.customer_id, buyerName: original.buyer_name,
+      buyerPhone: original.buyer_phone, paymentMethod: payBy ?? original.payment_method, rateBp: original.vat_rate_bp,
+    }, partial, actorId);
+  }
   return insertInvoice(conn, {
     type: 'CREDIT', originalId: original.id, venueId: original.venue_id, bookingId: booking.id, customerId: original.customer_id, buyerName: original.buyer_name,
-    buyerPhone: original.buyer_phone, paymentMethod: original.payment_method, rateBp: original.vat_rate_bp,
+    buyerPhone: original.buyer_phone, paymentMethod: payBy ?? original.payment_method, rateBp: original.vat_rate_bp,
   }, lines.map((l) => ({ description: `Hoàn: ${l.description}`, quantity: l.quantity, unit: l.unit, gross: l.gross_amount, net: l.net_amount, vat: l.vat_amount, account: l.revenue_account })), actorId);
 }
 
@@ -157,24 +190,56 @@ const INVOICE_SELECT = `
     FROM invoices i JOIN venues v ON v.id = i.venue_id LEFT JOIN bookings b ON b.id = i.booking_id
     LEFT JOIN invoices o ON o.id = i.original_invoice_id LEFT JOIN users u ON u.id = i.issued_by`;
 
-async function listMine(user) {
-  const [rows] = await pool.query(`${INVOICE_SELECT} WHERE i.customer_id = ? ORDER BY i.id DESC LIMIT 200`, [user.id]);
-  return rows.map((r) => toInvoice(r));
+// Hóa đơn của khách: tìm theo số hóa đơn, mã đơn; lọc loại, khoảng ngày; phân trang (?page=)
+async function listMine(user, query = {}) {
+  const pg = paging(query, { size: 10 });
+  const where = ['i.customer_id = ?'];
+  const params = [user.id];
+  const term = likeTerm(query.q);
+  if (term) { where.push('(i.invoice_no LIKE ? OR b.booking_code LIKE ?)'); params.push(term, term); }
+  if (query.type === 'SALE' || query.type === 'CREDIT') { where.push('i.invoice_type = ?'); params.push(query.type); }
+  const range = dateRange(query);
+  if (range.from) { where.push('i.invoice_date >= ?'); params.push(range.from); }
+  if (range.to) { where.push('i.invoice_date <= ?'); params.push(range.to); }
+  const cond = `WHERE ${where.join(' AND ')}`;
+  const [rows] = await pool.query(`${INVOICE_SELECT} ${cond} ORDER BY i.id DESC ${pg.enabled ? 'LIMIT ? OFFSET ?' : 'LIMIT 200'}`, pg.enabled ? [...params, pg.size, pg.offset] : params);
+  const invoices = rows.map((r) => toInvoice(r));
+  if (!pg.enabled) return { invoices };
+  const [[{ n }]] = await pool.query(`SELECT COUNT(*) AS n FROM invoices i LEFT JOIN bookings b ON b.id = i.booking_id ${cond}`, params);
+  return { invoices, ...meta(n, pg) };
 }
 
-async function listForStaff(user, { venueId, from, to, type } = {}) {
+async function listForStaff(user, { venueId, from, to, type, q, method, ...rest } = {}) {
+  const pg = paging(rest, { size: 20 });
   const today = nowInVietnam().date;
   const start = from || today;
   const end = to || today;
   assertDate(start, 'from');
   assertDate(end, 'to');
+  if (user.role !== 'ADMIN' && !user.venueId) throw new HttpError(403, 'FORBIDDEN', 'Tài khoản chưa được gắn cơ sở');
   const scope = user.role === 'ADMIN' ? (venueId ? Number(venueId) : null) : user.venueId;
   const params = [start, end];
   let where = 'i.invoice_date BETWEEN ? AND ?';
   if (scope) { where += ' AND i.venue_id = ?'; params.push(scope); }
   if (type === 'SALE' || type === 'CREDIT') { where += ' AND i.invoice_type = ?'; params.push(type); }
-  const [rows] = await pool.query(`${INVOICE_SELECT} WHERE ${where} ORDER BY i.id DESC LIMIT 500`, params);
-  return { from: start, to: end, invoices: rows.map((r) => toInvoice(r)) };
+  if (method === 'CASH' || method === 'VIETQR') { where += ' AND i.payment_method = ?'; params.push(method); }
+  // Tìm theo số hóa đơn, mã đơn, tên hoặc số điện thoại người mua
+  const term = likeTerm(q);
+  if (term) { where += ' AND (i.invoice_no LIKE ? OR b.booking_code LIKE ? OR i.buyer_name LIKE ? OR i.buyer_phone LIKE ?)'; params.push(term, term, term, term); }
+  const [rows] = await pool.query(`${INVOICE_SELECT} WHERE ${where} ORDER BY i.id DESC ${pg.enabled ? 'LIMIT ? OFFSET ?' : 'LIMIT 500'}`, pg.enabled ? [...params, pg.size, pg.offset] : params);
+  const result = { from: start, to: end, invoices: rows.map((r) => toInvoice(r)) };
+  if (!pg.enabled) return result;
+  // Tổng của mọi hóa đơn khớp bộ lọc (không chỉ trang đang xem); hóa đơn điều chỉnh giảm tính âm
+  const [[sum]] = await pool.query(
+    `SELECT COALESCE(SUM(IF(i.invoice_type = 'CREDIT', -1, 1) * CAST(i.total AS SIGNED)), 0) AS total,
+            COALESCE(SUM(IF(i.invoice_type = 'CREDIT', -1, 1) * CAST(i.subtotal AS SIGNED)), 0) AS subtotal,
+            COALESCE(SUM(IF(i.invoice_type = 'CREDIT', -1, 1) * CAST(i.vat_amount AS SIGNED)), 0) AS vat
+       FROM invoices i LEFT JOIN bookings b ON b.id = i.booking_id WHERE ${where}`,
+    params,
+  );
+  result.totals = { total: Number(sum.total), subtotal: Number(sum.subtotal), vatAmount: Number(sum.vat) };
+  const [[{ n }]] = await pool.query(`SELECT COUNT(*) AS n FROM invoices i LEFT JOIN bookings b ON b.id = i.booking_id WHERE ${where}`, params);
+  return { ...result, ...meta(n, pg) };
 }
 
 // Khách chỉ xem hóa đơn của mình, nhân sự chỉ xem hóa đơn cơ sở mình, Admin xem tất cả

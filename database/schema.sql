@@ -21,6 +21,7 @@ CREATE TABLE venues (
     close_time TIME NOT NULL DEFAULT '22:00:00', -- BR01: Giờ đóng > Giờ mở
     manager_id INT UNSIGNED NULL UNIQUE,         -- US-A01: Mỗi cơ sở tối đa 1 Manager
     is_active BOOLEAN NOT NULL DEFAULT TRUE,
+    deleted_at TIMESTAMP NULL,                   -- Đã xóa nhưng còn giao dịch: ẩn đi, giữ hóa đơn và sổ sách
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
 ) ENGINE=InnoDB;
@@ -38,12 +39,29 @@ CREATE TABLE users (
     venue_id INT UNSIGNED NULL,                  -- G7, BR15: Cơ sở được gán cho Staff/Manager
     is_active BOOLEAN NOT NULL DEFAULT TRUE,     -- G7, US-A03: Khóa/Mở khóa tài khoản
     must_change_password BOOLEAN NOT NULL DEFAULT FALSE, -- US-S10: Đổi MK lần đầu với nội bộ
+    avatar_url VARCHAR(255) NULL,                -- Ảnh đại diện trên trang cá nhân
+    can_review BOOLEAN NOT NULL DEFAULT TRUE,    -- Admin khóa quyền đánh giá khi vi phạm tiêu chuẩn cộng đồng
+    locale ENUM('vi', 'en') NOT NULL DEFAULT 'vi', -- Ngôn ngữ khách chọn: website và thư gửi khách (trang nội bộ luôn tiếng Việt)
+    email_verified_at TIMESTAMP NULL,            -- Khách nhập đúng mã OTP gửi qua email; chưa xác thực thì chưa đăng nhập được
     password_reset_token VARCHAR(255) NULL,      -- US-C03: Đặt lại mật khẩu
     password_reset_expires TIMESTAMP NULL,
+    token_valid_after INT UNSIGNED NOT NULL DEFAULT 0, -- Giây Unix: token truy cập cấp trước mốc này không dùng được nữa (đổi, đặt lại mật khẩu)
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     CONSTRAINT fk_users_venue FOREIGN KEY (venue_id) REFERENCES venues(id) ON DELETE SET NULL,
     INDEX idx_users_role_venue (role, venue_id)
+) ENGINE=InnoDB;
+
+-- Mã OTP xác thực email khách: chỉ lưu mã băm, hết hạn sau 10 phút, giới hạn số lần thử và số lần gửi
+CREATE TABLE email_verifications (
+    user_id INT UNSIGNED PRIMARY KEY,
+    code_hash CHAR(64) NOT NULL,
+    expires_at TIMESTAMP NOT NULL,
+    attempts TINYINT UNSIGNED NOT NULL DEFAULT 0,
+    sent_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    send_count TINYINT UNSIGNED NOT NULL DEFAULT 1,  -- Số mã đã gửi trong giờ hiện tại
+    window_started_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT fk_email_verifications_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
 -- Bổ sung khóa ngoại manager_id cho bảng venues
@@ -107,6 +125,10 @@ CREATE TABLE bookings (
     total_service_amount INT UNSIGNED NOT NULL DEFAULT 0,
     total_amount INT UNSIGNED GENERATED ALWAYS AS (total_court_amount + total_service_amount) STORED,
     payment_method ENUM('VIETQR', 'CASH') NOT NULL DEFAULT 'VIETQR',
+    -- Số người chơi: giá sân đã gồm INCLUDED_PLAYERS người, người thêm phụ thu (đã cộng vào total_court_amount)
+    player_count TINYINT UNSIGNED NOT NULL DEFAULT 4,
+    extra_player_amount INT UNSIGNED NOT NULL DEFAULT 0,
+    review_skipped BOOLEAN NOT NULL DEFAULT FALSE, -- Khách bấm bỏ qua đánh giá: không nhắc nữa
     
     -- Hai chiều trạng thái độc lập theo Sơ đồ Vòng đời đơn 6.3 (G4)
     payment_status ENUM(
@@ -138,6 +160,10 @@ CREATE TABLE bookings (
     refunded_at TIMESTAMP NULL,
     refunded_by INT UNSIGNED NULL,
     refund_note VARCHAR(255) NULL,
+    -- Chính sách hủy: số tiền hoàn cho khách (NULL = hoàn đủ), phần giữ lại làm phí hủy (vẫn là doanh thu), quy tắc đã áp dụng
+    refund_amount INT UNSIGNED NULL,
+    retained_amount INT UNSIGNED NOT NULL DEFAULT 0,
+    cancel_policy VARCHAR(20) NULL,             -- GRACE, FULL, PARTIAL, LATE, VENUE
     
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
@@ -220,6 +246,7 @@ CREATE TABLE services (
     category ENUM('DRINK', 'EQUIPMENT', 'OTHER') NOT NULL DEFAULT 'DRINK',
     unit VARCHAR(30) NOT NULL DEFAULT 'Chai',     -- Chai, Lon, Lượt, Quả
     unit_price INT UNSIGNED NOT NULL,             -- BR18: Giá bán VND số nguyên
+    image_url VARCHAR(255) NULL,                  -- Ảnh món (chai nước, cây vợt) hiện ở màn bán hàng
     is_active BOOLEAN NOT NULL DEFAULT TRUE,      -- BR16: Món đã bán không xóa, chỉ ngừng bán
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
@@ -260,8 +287,9 @@ CREATE TABLE service_order_items (
 -- 10. BẢNG NGÀY LỄ (HOLIDAYS) - Giải quyết G8, US-A08, BR05
 -- ----------------------------------------------------------------------------
 CREATE TABLE holidays (
-    holiday_date DATE PRIMARY KEY,
+    holiday_date DATE PRIMARY KEY,                -- Ngày tính giá riêng; ngày lễ luật định nằm ở public_holidays
     name VARCHAR(150) NOT NULL,
+    is_holiday BOOLEAN NOT NULL DEFAULT TRUE,     -- FALSE: ngày lễ nhưng vẫn tính giá thường
     created_by INT UNSIGNED NULL,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT fk_holidays_creator FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL
@@ -320,6 +348,8 @@ CREATE TABLE permissions (
     module VARCHAR(50) NOT NULL,                  -- Nhóm hiển thị trên ma trận quyền
     description VARCHAR(255) NOT NULL,
     admin_only BOOLEAN NOT NULL DEFAULT FALSE,    -- Quyền quản trị, không gán cho vai trò khác ngoài Admin
+    frontline BOOLEAN NOT NULL DEFAULT FALSE,     -- Thao tác tại quầy: chỉ nhân sự cơ sở dùng, Admin không dùng nhưng được cấp cho vai trò khác
+    requires_shift BOOLEAN NOT NULL DEFAULT FALSE, -- Chỉ dùng được khi đang trong ca trực đã được phân công
     sort_order INT UNSIGNED NOT NULL DEFAULT 0
 ) ENGINE=InnoDB;
 
@@ -366,6 +396,8 @@ CREATE TABLE legal_parameters (
     effective_from DATE NOT NULL,
     effective_to DATE NULL,
     legal_ref VARCHAR(255) NOT NULL,              -- Căn cứ pháp lý để đối chiếu
+    source ENUM('PACK', 'MANUAL') NOT NULL DEFAULT 'MANUAL', -- PACK: theo gói quy định đã ký
+    pack_code VARCHAR(40) NULL,
     updated_by INT UNSIGNED NULL,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT uq_legal_param UNIQUE (code, effective_from),
@@ -486,6 +518,9 @@ CREATE TRIGGER trg_gl_entries_no_update BEFORE UPDATE ON gl_entries FOR EACH ROW
 CREATE TRIGGER trg_gl_entries_no_delete BEFORE DELETE ON gl_entries FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'So cai khong duoc xoa';
 CREATE TRIGGER trg_gl_lines_no_update BEFORE UPDATE ON gl_lines FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'So cai khong duoc sua';
 CREATE TRIGGER trg_gl_lines_no_delete BEFORE DELETE ON gl_lines FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'So cai khong duoc xoa';
+-- Nhật ký hoạt động là bằng chứng để Admin kiểm soát nhân sự: chỉ được ghi thêm
+CREATE TRIGGER trg_audit_no_update BEFORE UPDATE ON audit_logs FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Nhat ky hoat dong khong duoc sua';
+CREATE TRIGGER trg_audit_no_delete BEFORE DELETE ON audit_logs FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Nhat ky hoat dong khong duoc xoa';
 
 -- ----------------------------------------------------------------------------
 -- 18. TIỀN LƯƠNG - Hợp đồng theo ngày hiệu lực, kỳ lương theo cơ sở, phiếu lương chốt số liệu
@@ -612,6 +647,7 @@ CREATE TABLE court_lighting (
     level TINYINT UNSIGNED NOT NULL DEFAULT 0,    -- Độ sáng đang áp dụng (%)
     warning BOOLEAN NOT NULL DEFAULT FALSE,
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    CONSTRAINT uq_lighting_bulb UNIQUE (bulb_ip),   -- Một bóng chỉ gán cho một sân
     CONSTRAINT chk_lighting_level CHECK (level <= 100 AND (manual_level IS NULL OR manual_level <= 100)),
     CONSTRAINT fk_lighting_court FOREIGN KEY (court_id) REFERENCES courts(id) ON DELETE CASCADE
 ) ENGINE=InnoDB;
@@ -641,6 +677,9 @@ CREATE TABLE public_holidays (
     holiday_date DATE PRIMARY KEY,
     name VARCHAR(100) NOT NULL,
     legal_ref VARCHAR(255) NOT NULL,
+    source ENUM('PACK', 'MANUAL') NOT NULL DEFAULT 'MANUAL', -- PACK: ngày lễ luật định, không xóa được
+    pack_code VARCHAR(40) NULL,
+    choice_key VARCHAR(30) NULL,                  -- Ngày do doanh nghiệp chọn phương án
     updated_by INT UNSIGNED NULL,
     CONSTRAINT fk_holiday_updater FOREIGN KEY (updated_by) REFERENCES users(id) ON DELETE SET NULL
 ) ENGINE=InnoDB;
@@ -651,9 +690,11 @@ CREATE TABLE shift_templates (
     name VARCHAR(50) NOT NULL,
     start_time TIME NOT NULL,
     end_time TIME NOT NULL,                       -- Nhỏ hơn giờ bắt đầu: ca qua nửa đêm
+    staff_needed TINYINT UNSIGNED NOT NULL DEFAULT 2, -- Số người cần cho ca: xếp đủ thì không xếp thêm được
     is_active BOOLEAN NOT NULL DEFAULT TRUE,
     CONSTRAINT uq_shift_name UNIQUE (venue_id, name),
     CONSTRAINT chk_shift_times CHECK (start_time <> end_time),
+    CONSTRAINT chk_shift_staff CHECK (staff_needed BETWEEN 1 AND 20),
     CONSTRAINT fk_shift_venue FOREIGN KEY (venue_id) REFERENCES venues(id) ON DELETE RESTRICT
 ) ENGINE=InnoDB;
 
@@ -684,6 +725,9 @@ CREATE TABLE attendance_records (
     clock_in DATETIME NOT NULL,
     clock_out DATETIME NULL,                      -- NULL: đang trong ca
     source ENUM('SELF', 'MANAGER') NOT NULL DEFAULT 'SELF',
+    auto_closed BOOLEAN NOT NULL DEFAULT FALSE,   -- Hết giờ ca mà chưa ra ca: hệ thống tự kết thúc tại giờ hết ca
+    cash_expected INT UNSIGNED NULL,              -- Kết ca: tiền mặt hệ thống ghi nhận người này đã thu trong lượt
+    cash_counted INT UNSIGNED NULL,               -- Kết ca: tiền mặt nhân viên tự đếm (đếm mù, không thấy số hệ thống)
     note VARCHAR(255) NULL,
     updated_by INT UNSIGNED NULL,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -697,4 +741,188 @@ CREATE TABLE attendance_records (
     CONSTRAINT fk_att_updater FOREIGN KEY (updated_by) REFERENCES users(id) ON DELETE SET NULL,
     INDEX idx_att_user_time (user_id, clock_in),
     INDEX idx_att_venue_time (venue_id, clock_in)
+) ENGINE=InnoDB;
+
+-- ----------------------------------------------------------------------------
+-- 19. THÀNH VIÊN - Sân yêu thích, đánh giá sau buổi chơi, gọi món khi đang chơi
+-- ----------------------------------------------------------------------------
+CREATE TABLE favorite_courts (
+    user_id INT UNSIGNED NOT NULL,
+    court_id INT UNSIGNED NOT NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (user_id, court_id),
+    CONSTRAINT fk_fav_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+    CONSTRAINT fk_fav_court FOREIGN KEY (court_id) REFERENCES courts(id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+-- Mỗi đơn đã chơi xong được đánh giá một lần. Quản lý tạm ẩn chờ Admin xem lại; chỉ Admin ẩn hẳn
+CREATE TABLE reviews (
+    id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    booking_id INT UNSIGNED NOT NULL UNIQUE,
+    venue_id INT UNSIGNED NOT NULL,
+    court_id INT UNSIGNED NOT NULL,
+    customer_id INT UNSIGNED NOT NULL,
+    rating TINYINT UNSIGNED NOT NULL,             -- Đánh giá chung 1-5 sao
+    court_rating TINYINT UNSIGNED NULL,           -- Chất lượng sân (không bắt buộc)
+    service_rating TINYINT UNSIGNED NULL,         -- Phục vụ, dịch vụ (không bắt buộc)
+    comment VARCHAR(500) NULL,
+    status ENUM('VISIBLE', 'PENDING_REVIEW', 'HIDDEN') NOT NULL DEFAULT 'VISIBLE',
+    moderation_reason VARCHAR(255) NULL,
+    moderated_by INT UNSIGNED NULL,
+    moderated_at TIMESTAMP NULL,
+    reply VARCHAR(500) NULL,                      -- Trả lời công khai của cơ sở
+    replied_by INT UNSIGNED NULL,
+    replied_at TIMESTAMP NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT chk_review_rating CHECK (rating BETWEEN 1 AND 5 AND (court_rating IS NULL OR court_rating BETWEEN 1 AND 5) AND (service_rating IS NULL OR service_rating BETWEEN 1 AND 5)),
+    CONSTRAINT fk_review_booking FOREIGN KEY (booking_id) REFERENCES bookings(id) ON DELETE RESTRICT,
+    CONSTRAINT fk_review_venue FOREIGN KEY (venue_id) REFERENCES venues(id) ON DELETE RESTRICT,
+    CONSTRAINT fk_review_court FOREIGN KEY (court_id) REFERENCES courts(id) ON DELETE RESTRICT,
+    CONSTRAINT fk_review_customer FOREIGN KEY (customer_id) REFERENCES users(id) ON DELETE RESTRICT,
+    CONSTRAINT fk_review_moderator FOREIGN KEY (moderated_by) REFERENCES users(id) ON DELETE SET NULL,
+    CONSTRAINT fk_review_replier FOREIGN KEY (replied_by) REFERENCES users(id) ON DELETE SET NULL,
+    INDEX idx_review_venue (venue_id, status, created_at),
+    INDEX idx_review_public (status, rating, created_at)
+) ENGINE=InnoDB;
+
+-- Khách đang chơi gọi nước, thuê vợt từ điện thoại; lễ tân giao ra sân, thu tiền rồi mới thành hóa đơn bán hàng
+CREATE TABLE service_requests (
+    id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    booking_id INT UNSIGNED NOT NULL,
+    venue_id INT UNSIGNED NOT NULL,
+    court_id INT UNSIGNED NOT NULL,
+    customer_id INT UNSIGNED NOT NULL,
+    status ENUM('PENDING', 'DELIVERED', 'REJECTED', 'CANCELLED') NOT NULL DEFAULT 'PENDING',
+    note VARCHAR(200) NULL,
+    total_amount INT UNSIGNED NOT NULL,           -- Tạm tính theo giá lúc gọi; hóa đơn chốt lại giá lúc giao
+    handled_by INT UNSIGNED NULL,
+    handled_at TIMESTAMP NULL,
+    reject_reason VARCHAR(255) NULL,
+    service_order_id INT UNSIGNED NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT fk_sreq_booking FOREIGN KEY (booking_id) REFERENCES bookings(id) ON DELETE RESTRICT,
+    CONSTRAINT fk_sreq_venue FOREIGN KEY (venue_id) REFERENCES venues(id) ON DELETE RESTRICT,
+    CONSTRAINT fk_sreq_court FOREIGN KEY (court_id) REFERENCES courts(id) ON DELETE RESTRICT,
+    CONSTRAINT fk_sreq_customer FOREIGN KEY (customer_id) REFERENCES users(id) ON DELETE RESTRICT,
+    CONSTRAINT fk_sreq_handler FOREIGN KEY (handled_by) REFERENCES users(id) ON DELETE SET NULL,
+    CONSTRAINT fk_sreq_order FOREIGN KEY (service_order_id) REFERENCES service_orders(id) ON DELETE SET NULL,
+    INDEX idx_sreq_venue (venue_id, status, created_at)
+) ENGINE=InnoDB;
+
+CREATE TABLE service_request_items (
+    request_id INT UNSIGNED NOT NULL,
+    service_id INT UNSIGNED NOT NULL,
+    quantity TINYINT UNSIGNED NOT NULL,
+    unit_price INT UNSIGNED NOT NULL,
+    PRIMARY KEY (request_id, service_id),
+    CONSTRAINT chk_sreq_qty CHECK (quantity BETWEEN 1 AND 20),
+    CONSTRAINT fk_sreqi_request FOREIGN KEY (request_id) REFERENCES service_requests(id) ON DELETE CASCADE,
+    CONSTRAINT fk_sreqi_service FOREIGN KEY (service_id) REFERENCES services(id) ON DELETE RESTRICT
+) ENGINE=InnoDB;
+
+-- ----------------------------------------------------------------------------
+-- GÓI QUY ĐỊNH - Nhà cung cấp phần mềm phát hành số liệu pháp luật đã ký; doanh nghiệp không phải tự nhập.
+-- Số chuẩn nằm ở legal_parameters (source = 'PACK'). Chỉnh tay là một lớp riêng đè lên, có lý do, trả về số chuẩn được.
+-- ----------------------------------------------------------------------------
+CREATE TABLE legal_packs (
+    pack_code VARCHAR(40) PRIMARY KEY,
+    sequence INT UNSIGNED NOT NULL UNIQUE,        -- Gói sau luôn lớn hơn gói trước, không nhận ngược
+    title VARCHAR(150) NOT NULL,
+    summary VARCHAR(500) NOT NULL,
+    published_at DATE NOT NULL,
+    payload JSON NOT NULL,                        -- Nguyên nội dung gói, để đối chiếu lại với chữ ký
+    signature VARCHAR(120) NOT NULL,
+    key_id CHAR(12) NOT NULL,
+    source ENUM('BUNDLED', 'UPLOAD') NOT NULL,    -- Đi kèm bản cập nhật, hoặc Admin tải lên
+    received_by INT UNSIGNED NULL,
+    received_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT fk_pack_receiver FOREIGN KEY (received_by) REFERENCES users(id) ON DELETE SET NULL
+) ENGINE=InnoDB;
+
+CREATE TABLE legal_pack_acks (
+    pack_code VARCHAR(40) NOT NULL,
+    user_id INT UNSIGNED NOT NULL,
+    acked_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (pack_code, user_id),
+    CONSTRAINT fk_ack_pack FOREIGN KEY (pack_code) REFERENCES legal_packs(pack_code) ON DELETE CASCADE,
+    CONSTRAINT fk_ack_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+CREATE TABLE legal_overrides (
+    id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    code VARCHAR(40) NOT NULL,
+    value BIGINT NOT NULL,
+    effective_from DATE NOT NULL,
+    effective_to DATE NULL,                       -- Tự kết thúc trước ngày luật đổi số
+    legal_ref VARCHAR(255) NOT NULL,
+    reason VARCHAR(255) NOT NULL,
+    created_by INT UNSIGNED NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    cancelled_at TIMESTAMP NULL,
+    cancelled_by INT UNSIGNED NULL,
+    CONSTRAINT fk_override_creator FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL,
+    CONSTRAINT fk_override_canceller FOREIGN KEY (cancelled_by) REFERENCES users(id) ON DELETE SET NULL,
+    INDEX idx_override_code (code, effective_from)
+) ENGINE=InnoDB;
+
+-- Phương án luật cho doanh nghiệp tự chọn (nghỉ Tết, ngày liền kề Quốc khánh)
+CREATE TABLE legal_choices (
+    choice_key VARCHAR(30) PRIMARY KEY,
+    option_key VARCHAR(20) NOT NULL,
+    pack_code VARCHAR(40) NOT NULL,
+    updated_by INT UNSIGNED NULL,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    CONSTRAINT fk_choice_updater FOREIGN KEY (updated_by) REFERENCES users(id) ON DELETE SET NULL
+) ENGINE=InnoDB;
+
+-- Cách khách nhận lại tiền của đơn chờ hoàn: chuyển khoản (kèm ảnh mã QR nhận tiền) hoặc tiền mặt tại cơ sở
+CREATE TABLE refund_requests (
+    booking_id INT UNSIGNED PRIMARY KEY,
+    method ENUM('TRANSFER', 'CASH') NULL,         -- Khách chọn
+    account_name VARCHAR(100) NULL,
+    account_no VARCHAR(25) NULL,                  -- Đọc từ mã QR hoặc khách nhập
+    bank_bin CHAR(6) NULL,
+    qr_file VARCHAR(60) NULL,                     -- Tên file trong private-uploads/refund-qr, không công khai
+    note VARCHAR(200) NULL,                       -- Lời nhắn của khách
+    fix_reason VARCHAR(200) NULL,                 -- Quản lý yêu cầu gửi lại
+    paid_method ENUM('TRANSFER', 'CASH') NULL,    -- Cách thực tế đã trả
+    handled_by INT UNSIGNED NULL,
+    handled_at TIMESTAMP NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    CONSTRAINT fk_refund_booking FOREIGN KEY (booking_id) REFERENCES bookings(id) ON DELETE CASCADE,
+    CONSTRAINT fk_refund_handler FOREIGN KEY (handled_by) REFERENCES users(id) ON DELETE SET NULL,
+    INDEX idx_refund_handler (handled_by, handled_at)
+) ENGINE=InnoDB;
+
+-- Hàng đợi thư gửi khách: ghi cùng transaction với nghiệp vụ, gửi lỗi thì tự thử lại
+CREATE TABLE email_outbox (
+    id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    to_email VARCHAR(150) NOT NULL,
+    template ENUM('TICKET', 'CANCELLED', 'REFUND_FIX', 'REFUNDED', 'REMINDER') NOT NULL,
+    booking_id INT UNSIGNED NOT NULL,
+    status ENUM('PENDING', 'SENDING', 'SENT', 'SKIPPED', 'FAILED') NOT NULL DEFAULT 'PENDING', -- SKIPPED: đơn đã đổi trạng thái, thư không còn đúng
+    attempts TINYINT UNSIGNED NOT NULL DEFAULT 0,
+    last_error VARCHAR(255) NULL,
+    next_try_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    sent_at TIMESTAMP NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    CONSTRAINT fk_outbox_booking FOREIGN KEY (booking_id) REFERENCES bookings(id) ON DELETE CASCADE,
+    INDEX idx_outbox_due (status, next_try_at),
+    INDEX idx_outbox_to (to_email, created_at)
+) ENGINE=InnoDB;
+
+-- Câu trả lời khi thiết lập lương của từng cơ sở: điền sẵn vào hợp đồng mới
+CREATE TABLE venue_payroll_defaults (
+    venue_id INT UNSIGNED PRIMARY KEY,
+    wage_region TINYINT UNSIGNED NOT NULL,
+    pay_type ENUM('MONTHLY', 'DAILY', 'HOURLY', 'SHIFT') NOT NULL,
+    insured BOOLEAN NOT NULL,
+    weekly_rest_day TINYINT UNSIGNED NOT NULL,
+    updated_by INT UNSIGNED NULL,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    CONSTRAINT chk_vpd_region CHECK (wage_region BETWEEN 1 AND 4 AND weekly_rest_day <= 6),
+    CONSTRAINT fk_vpd_venue FOREIGN KEY (venue_id) REFERENCES venues(id) ON DELETE CASCADE,
+    CONSTRAINT fk_vpd_updater FOREIGN KEY (updated_by) REFERENCES users(id) ON DELETE SET NULL
 ) ENGINE=InnoDB;

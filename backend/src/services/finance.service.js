@@ -1,7 +1,12 @@
 const pool = require('../config/db');
+const HttpError = require('../utils/httpError');
 const { assertDate, nowInVietnam } = require('../utils/time');
 
-const scopeOf = (user, venueId) => (user.role === 'ADMIN' ? (venueId ? Number(venueId) : null) : user.venueId);
+const scopeOf = (user, venueId) => {
+  if (user.role === 'ADMIN') return venueId ? Number(venueId) : null;
+  if (!user.venueId) throw new HttpError(403, 'FORBIDDEN', 'Tài khoản chưa được gắn cơ sở'); // null nghĩa là toàn chuỗi, chỉ Admin được dùng
+  return user.venueId;
+};
 
 function range({ from, to } = {}) {
   const today = nowInVietnam().date;
@@ -128,6 +133,8 @@ async function reconciliation() {
   const invoiceNet = await one("SELECT COALESCE(SUM(CASE WHEN invoice_type = 'SALE' THEN CAST(total AS SIGNED) ELSE -CAST(total AS SIGNED) END), 0) AS v FROM invoices");
   const glRevenue = await one("SELECT COALESCE(SUM(credit) - SUM(debit), 0) AS v FROM gl_lines WHERE account_code IN ('5111', '5113', '33311')");
   const invoiceCashSale = await one("SELECT COALESCE(SUM(CASE WHEN invoice_type = 'SALE' THEN CAST(total AS SIGNED) ELSE -CAST(total AS SIGNED) END), 0) AS v FROM invoices WHERE payment_method = 'CASH'");
+  // Tiền giữ hộ trả lại khách bằng tiền mặt: có bút toán nhưng không có hóa đơn
+  const heldCash = await one("SELECT COALESCE(SUM(l.credit), 0) AS v FROM gl_lines l JOIN gl_entries e ON e.id = l.entry_id WHERE e.source_type = 'HELD_REFUND' AND l.account_code = '1111'");
   const glCash = await one("SELECT COALESCE(SUM(debit) - SUM(credit), 0) AS v FROM gl_lines WHERE account_code = '1111'");
 
   const checks = [
@@ -138,7 +145,7 @@ async function reconciliation() {
     check('Mỗi hóa đơn có đúng một bút toán',
       await one('SELECT COUNT(*) AS v FROM invoices'), await one("SELECT COUNT(*) AS v FROM gl_entries WHERE source_type = 'INVOICE'"), 'Số hóa đơn', 'Bút toán hóa đơn'),
     check('Tổng hóa đơn khớp doanh thu cộng thuế trên sổ', invoiceNet, glRevenue, 'Hóa đơn', 'Sổ cái'),
-    check('Tiền mặt theo hóa đơn khớp sổ quỹ', invoiceCashSale, glCash, 'Hóa đơn tiền mặt', 'TK 1111'),
+    check('Tiền mặt theo hóa đơn khớp sổ quỹ', invoiceCashSale - heldCash, glCash, 'Hóa đơn tiền mặt', 'TK 1111'),
     check('Tổng dòng hóa đơn khớp đầu hóa đơn',
       await one('SELECT COALESCE(SUM(total), 0) AS v FROM invoices'), await one('SELECT COALESCE(SUM(gross_amount), 0) AS v FROM invoice_lines'), 'Đầu hóa đơn', 'Tổng dòng'),
     check('Mọi đơn đã thu tiền đều có hóa đơn',

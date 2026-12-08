@@ -52,7 +52,11 @@
               "script": {
                 "exec": [
                   "pm.test('200', () => pm.response.to.have.status(200));",
-                  "pm.collectionVariables.set('adminToken', pm.response.json().token);"
+                  "pm.collectionVariables.set('adminToken', pm.response.json().token);",
+                  "// Mỗi lần chạy là một lượt mới: app Postman nhớ biến giữa các lần chạy, dùng lại suffix cũ thì khách thử,",
+                  "// lễ tân thử bị đăng ký trùng; dùng lại mã đơn cũ thì thư mục 2, 3 trả tiền cho đơn đã thanh toán",
+                  "pm.collectionVariables.set('suffix', String(Date.now()).slice(-7));",
+                  "pm.collectionVariables.unset('codeA');"
                 ]
               }
             }
@@ -163,7 +167,7 @@
               "listen": "test",
               "script": {
                 "exec": [
-                  "pm.test('201', () => pm.response.to.have.status(201));",
+                  "pm.test('201 (backend bật SKIP_EMAIL_VERIFY=true để đăng ký email thử không cần mã OTP)', () => pm.response.to.have.status(201));",
                   "pm.collectionVariables.set('customer2Token', pm.response.json().token);"
                 ]
               }
@@ -611,6 +615,15 @@
             }
           },
           "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "exec": [
+                  "// Thư mục 2 thanh toán đơn giữ chỗ do thư mục 1 tạo: chạy thiếu thư mục 1 thì báo rõ thay vì trả tiền cho đơn cũ",
+                  "if (!pm.collectionVariables.get('codeA')) throw new Error('Chưa có đơn giữ chỗ: chạy kèm thư mục 1 trước thư mục 2');"
+                ]
+              }
+            },
             {
               "listen": "test",
               "script": {
@@ -1542,7 +1555,7 @@
               "script": {
                 "exec": [
                   "pm.test('200', () => pm.response.to.have.status(200));",
-                  "pm.test('Cơ sở #1', () => pm.expect(pm.response.json().scope).to.eql('Cơ sở #1'));"
+                  "pm.test('Ghi tên cơ sở', () => pm.expect(pm.response.json().scope).to.eql('Cụm sân Pickleball Quận 7'));"
                 ]
               }
             }

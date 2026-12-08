@@ -61,7 +61,7 @@ function Week({ venueId, query }) {
       </div>
       {!data ? <Spinner /> : (
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[980px] table-fixed text-sm">
+          <table className="w-full min-w-[820px] table-fixed text-sm">
             <thead>
               <tr className="text-xs text-slate-600">
                 <th className="w-40 px-3 py-2 text-left font-medium">Nhân sự</th>
@@ -98,7 +98,12 @@ function Week({ venueId, query }) {
                           {active.length > 0 && (
                             <select className="h-7 w-full rounded-md border border-dashed border-slate-300 bg-transparent px-1 text-xs text-slate-600" value="" onChange={(e) => e.target.value && add(p.userId, d, e.target.value)} aria-label={`Thêm ca cho ${p.fullName} ngày ${dayMonth(d)}`}>
                               <option value="">+ Thêm ca</option>
-                              {active.map((t) => <option key={t.id} value={t.id}>{t.name} {t.start}–{t.end}</option>)}
+                              {active.map((t) => {
+                                // Ca đã đủ người trong ngày thì không chọn được nữa, tránh xếp dư
+                                const count = data.assignments.filter((a) => a.templateId === t.id && a.workDate === d).length;
+                                const full = count >= t.staffNeeded;
+                                return <option key={t.id} value={t.id} disabled={full}>{t.name} {t.start}–{t.end} ({count}/{t.staffNeeded}{full ? ', đủ người' : ''})</option>;
+                              })}
                             </select>
                           )}
                         </div>
@@ -192,10 +197,10 @@ function Records({ venueId, query }) {
       </div>
       {!records ? <Spinner /> : (
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[760px] text-sm">
-            <thead className="text-xs text-slate-600"><tr>{['Nhân sự', 'Ngày', 'Vào', 'Ra', 'Thời gian', 'Ca', 'Ghi chú', ''].map((h) => <th key={h} className="px-4 py-2 text-left font-medium">{h}</th>)}</tr></thead>
+          <table className="w-full min-w-[880px] text-sm">
+            <thead className="text-xs text-slate-600"><tr>{['Nhân sự', 'Ngày', 'Vào', 'Ra', 'Tính công', 'Ca', 'Tiền mặt kết ca', 'Ghi chú', ''].map((h) => <th key={h} className="px-4 py-2 text-left font-medium">{h}</th>)}</tr></thead>
             <tbody>
-              {records.length === 0 && <tr><td colSpan={8} className="px-4 py-6 text-center text-slate-600">Chưa có chấm công trong tháng.</td></tr>}
+              {records.length === 0 && <tr><td colSpan={9} className="px-4 py-6 text-center text-slate-600">Chưa có chấm công trong tháng.</td></tr>}
               {records.map((r) => (
                 <tr key={r.id} className="border-t border-slate-200">
                   <td className="px-4 py-2 font-semibold">{r.fullName}</td>
@@ -204,7 +209,23 @@ function Records({ venueId, query }) {
                   <td className="px-4 py-2 tabular-nums">{r.clockOut ? `${clock(r.clockOut)}${r.clockOut.slice(0, 10) !== r.clockIn.slice(0, 10) ? ' (+1)' : ''}` : <Badge tone="green">Đang làm</Badge>}</td>
                   <td className="px-4 py-2">{r.minutes !== null ? duration(r.minutes) : '–'}</td>
                   <td className="px-4 py-2">{r.shiftName ?? 'Ngoài lịch'}</td>
-                  <td className="px-4 py-2 text-xs text-slate-600">{r.source === 'MANAGER' ? r.note : 'Tự chấm'}</td>
+                  <td className="px-4 py-2 text-xs tabular-nums">
+                    {r.cashExpected === null ? '–' : (
+                      <div className="flex flex-col gap-0.5">
+                        <span>Hệ thống {r.cashExpected.toLocaleString('vi-VN')}đ</span>
+                        {r.cashCounted === null
+                          ? (r.cashExpected > 0 ? <Badge tone="amber">Chưa đếm</Badge> : null)
+                          : r.cashDiff === 0 ? <Badge tone="green">Khớp</Badge> : <Badge tone="red">{r.cashDiff > 0 ? 'Thừa' : 'Thiếu'} {Math.abs(r.cashDiff).toLocaleString('vi-VN')}đ</Badge>}
+                      </div>
+                    )}
+                  </td>
+                  <td className="px-4 py-2 text-xs text-slate-600">
+                    <div className="flex flex-wrap items-center gap-1">
+                      {r.lateMinutes > 5 && <Badge tone="amber">Trễ {r.lateMinutes} phút</Badge>}
+                      {r.autoClosed && <Badge tone="red">Quên ra ca</Badge>}
+                      <span>{r.source === 'MANAGER' ? r.note : r.autoClosed ? 'Tự kết thúc lúc hết ca' : 'Tự chấm'}</span>
+                    </div>
+                  </td>
                   <td className="px-4 py-2 text-right">{r.userId !== user.id && <Button kind="ghost" className="px-3 py-1 text-sm" onClick={() => setEditing(r)}>Sửa</Button>}</td>
                 </tr>
               ))}
@@ -220,7 +241,7 @@ function Records({ venueId, query }) {
 function Templates({ venueId, query }) {
   const { notify } = useFeedback();
   const [templates, setTemplates] = useState(null);
-  const [form, setForm] = useState({ name: '', start: '06:00', end: '14:00' });
+  const [form, setForm] = useState({ name: '', start: '06:00', end: '14:00', staffNeeded: 2 });
   const load = useCallback(() => { if (venueId) api(`/shifts/templates${query.replace('&', '?')}`).then((d) => setTemplates(d.templates)).catch((e) => notify.error(e.message)); }, [venueId, query, notify]);
   useEffect(() => { load(); }, [load]);
   async function save(body, id) {
@@ -228,7 +249,7 @@ function Templates({ venueId, query }) {
       const d = await api(id ? `/shifts/templates/${id}` : '/shifts/templates', { method: id ? 'PUT' : 'POST', body: { ...body, venueId } });
       setTemplates(d.templates);
       notify.success(id ? 'Đã cập nhật mẫu ca' : 'Đã thêm mẫu ca');
-      if (!id) setForm({ name: '', start: '06:00', end: '14:00' });
+      if (!id) setForm({ name: '', start: '06:00', end: '14:00', staffNeeded: 2 });
     } catch (e) { notify.error(e.message); }
   }
   return (
@@ -238,9 +259,17 @@ function Templates({ venueId, query }) {
           <div key={t.id} className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 px-4 py-3 first:border-0">
             <div>
               <p className="font-semibold">{t.name} {!t.active && <Badge tone="slate">Ngừng dùng</Badge>}</p>
-              <p className="text-sm tabular-nums text-slate-600">{t.start}–{t.end}{t.overnight ? ' (qua đêm)' : ''}</p>
+              <p className="text-sm tabular-nums text-slate-600">{t.start}–{t.end}{t.overnight ? ' (qua đêm)' : ''} · cần {t.staffNeeded} người</p>
             </div>
-            <Button kind="secondary" className="px-3 py-1 text-sm" onClick={() => save({ name: t.name, start: t.start, end: t.end, active: !t.active }, t.id)}>{t.active ? 'Ngừng dùng' : 'Dùng lại'}</Button>
+            <div className="flex items-center gap-2">
+              <label className="flex items-center gap-1 text-sm text-slate-600">
+                Số người
+                <select className="h-8 rounded-md border border-slate-200 px-1" value={t.staffNeeded} onChange={(e) => save({ name: t.name, start: t.start, end: t.end, active: t.active, staffNeeded: Number(e.target.value) }, t.id)} aria-label={`Số người cần cho ${t.name}`}>
+                  {Array.from({ length: 10 }, (_, i) => i + 1).map((n) => <option key={n} value={n}>{n}</option>)}
+                </select>
+              </label>
+              <Button kind="secondary" className="px-3 py-1 text-sm" onClick={() => save({ name: t.name, start: t.start, end: t.end, active: !t.active }, t.id)}>{t.active ? 'Ngừng dùng' : 'Dùng lại'}</Button>
+            </div>
           </div>
         ))}
       </Card>
@@ -252,8 +281,9 @@ function Templates({ venueId, query }) {
             <Input label="Bắt đầu" type="time" value={form.start} onChange={(e) => setForm({ ...form, start: e.target.value })} />
             <Input label="Kết thúc" type="time" value={form.end} onChange={(e) => setForm({ ...form, end: e.target.value })} />
           </div>
+          <Input label="Số người cần cho ca" type="number" min="1" max="20" value={form.staffNeeded} onChange={(e) => setForm({ ...form, staffNeeded: Number(e.target.value) })} />
           <Button onClick={() => save(form)} disabled={!form.name.trim()}>Thêm mẫu ca</Button>
-          <p className="text-xs text-slate-600">Giờ kết thúc nhỏ hơn giờ bắt đầu là ca qua nửa đêm. Ban đêm tính từ 22h đến 6h (Điều 106 BLLĐ 2019).</p>
+          <p className="text-xs text-slate-600">Giờ kết thúc nhỏ hơn giờ bắt đầu là ca qua nửa đêm. Ban đêm tính từ 22h đến 6h (Điều 106 BLLĐ 2019). Xếp đủ số người cần thì ca đó không nhận thêm người, kể cả khi hai người cùng xếp một lúc.</p>
         </div>
       </Card>
     </div>

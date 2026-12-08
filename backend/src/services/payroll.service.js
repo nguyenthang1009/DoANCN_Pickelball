@@ -149,6 +149,7 @@ async function getPeriod(id, user) {
 }
 
 async function listPeriods(user, venueId) {
+  if (user.role !== 'ADMIN' && !user.venueId) throw new HttpError(403, 'FORBIDDEN', 'Tài khoản chưa được gắn cơ sở');
   const scope = user.role === 'ADMIN' ? Number(venueId) || null : user.venueId;
   const [rows] = await pool.query(
     `SELECT p.*, v.name AS venue_name, COUNT(s.id) AS staff, COALESCE(SUM(s.net_pay), 0) AS net
@@ -213,7 +214,7 @@ async function createPeriod({ venueId, month, standardDays = 26 }, actor) {
   const venue = actor.role === 'ADMIN' ? Number(venueId) : actor.venueId;
   if (!venue) throw new HttpError(400, 'VALIDATION_ERROR', 'Cần chọn cơ sở');
   assertVenue(actor, venue);
-  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month || '')) throw new HttpError(400, 'VALIDATION_ERROR', 'month phải có dạng YYYY-MM');
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month || '')) throw new HttpError(400, 'VALIDATION_ERROR', 'Chưa chọn tháng hợp lệ');
   if (!Number.isInteger(standardDays) || standardDays < 20 || standardDays > 27) throw new HttpError(400, 'VALIDATION_ERROR', 'Ngày công chuẩn phải từ 20 đến 27');
   const end = monthEnd(month);
   return withTransaction(async (conn) => {
@@ -286,6 +287,19 @@ async function syncAttendance(periodId, actor) {
   return { period: await getPeriod(periodId, actor), warnings };
 }
 
+// Xóa bảng lương còn nháp, ví dụ tạo nhầm tháng. Đã duyệt thì đã ghi sổ, không xóa được.
+async function deletePeriod(id, actor) {
+  await withTransaction(async (conn) => {
+    const period = await getPeriodRow(id, conn, true);
+    assertVenue(actor, period.venue_id);
+    if (period.status !== 'DRAFT') throw new HttpError(409, 'PAYROLL_LOCKED', 'Bảng lương đã duyệt, không xóa được');
+    await conn.query('DELETE FROM payslips WHERE period_id = ?', [id]);
+    await conn.query('DELETE FROM payroll_periods WHERE id = ?', [id]);
+    await audit.log(conn, { actorId: actor.id, venueId: period.venue_id, actionType: 'DELETE_PAYROLL', entityType: 'PAYROLL', entityId: id, oldValues: { month: period.period_month } });
+  });
+  return { deleted: true };
+}
+
 // Duyệt: khóa số liệu và ghi sổ. Người lập không được tự duyệt.
 async function approve(id, actor) {
   await withTransaction(async (conn) => {
@@ -331,4 +345,4 @@ async function myPayslips(user) {
   return rows.map(toSlip);
 }
 
-module.exports = { listContracts, saveContract, listPeriods, getPeriod, createPeriod, updateSlip, syncAttendance, approve, markPaid, myPayslips };
+module.exports = { listContracts, saveContract, listPeriods, getPeriod, createPeriod, updateSlip, syncAttendance, deletePeriod, approve, markPaid, myPayslips };

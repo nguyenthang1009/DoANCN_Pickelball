@@ -30,7 +30,9 @@
           "name": "Health check",
           "request": { "method": "GET", "url": "{{baseUrl}}/health" },
           "event": [{ "listen": "test", "script": { "exec": [
-            "pm.test('200 OK', () => pm.response.to.have.status(200));"
+            "pm.test('200 OK', () => pm.response.to.have.status(200));",
+            "// Mỗi lần chạy là một lượt mới: app Postman nhớ biến giữa các lần chạy, dùng lại suffix cũ thì dữ liệu thử bị đăng ký trùng",
+            "pm.collectionVariables.set('suffix', String(Date.now()).slice(-8));"
           ] } }]
         }
       ]

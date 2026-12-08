@@ -7,6 +7,7 @@ const realtime = require('../realtime');
 const audit = require('./audit.service');
 const bookingService = require('./booking.service');
 const invoiceService = require('./invoice.service');
+const mailService = require('./mail.service');
 
 const hmac = (text) => crypto.createHmac('sha256', payos.checksumKey).update(text).digest('hex');
 
@@ -49,7 +50,7 @@ async function callPayos(body) {
   });
   const json = await res.json().catch(() => null);
   if (!res.ok || !json || json.code !== '00') {
-    throw new HttpError(502, 'PAYOS_ERROR', `PayOS từ chối tạo link thanh toán: ${json?.desc || res.status}`);
+    throw new HttpError(502, 'PAYOS_ERROR', `Cổng thanh toán từ chối: ${json?.desc || res.status}`);
   }
   return json.data;
 }
@@ -141,6 +142,7 @@ async function handleWebhook(body) {
         [bookingService.signBookingCode(b.booking_code), b.id],
       );
       await invoiceService.issueForBooking(conn, b.id, null);
+      await mailService.enqueueForBooking(conn, b.id, 'TICKET');
     } else {
       // Tiền đã về tài khoản nhưng không thành doanh thu: ghi là khoản giữ hộ khách, chờ hoàn
       if (newStatus === 'CONFLICT_REFUND_PENDING') await conn.query("UPDATE bookings SET payment_status = 'CONFLICT_REFUND_PENDING' WHERE id = ?", [b.id]);
@@ -153,6 +155,7 @@ async function handleWebhook(body) {
   if (outcome.booking) {
     realtime.emitBookingChanged(outcome.booking.booking_code, outcome.result);
     realtime.emitSlotsChanged(outcome.booking.venue_id, outcome.booking.booking_date, 'payment');
+    mailService.flushSoon();
   }
   return { ok: true, result: outcome.result };
 }
