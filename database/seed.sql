@@ -304,3 +304,10 @@ INSERT INTO system_configs (config_key, config_value, description) VALUES
 ('CANCEL_GRACE_MINUTES', '30', 'Đổi ý trong số phút này sau khi thanh toán thì hoàn 100%'),
 ('CANCEL_GRACE_MIN_HOURS', '2', 'Đổi ý chỉ áp dụng khi còn ít nhất số giờ này tới giờ chơi'),
 ('CANCEL_GRACE_PER_30_DAYS', '2', 'Số lần đổi ý được hoàn đủ tối đa của một khách trong 30 ngày');
+
+-- 21. Đèn thông minh: khách tự chọn cảnh đèn sân mình, lễ tân trong ca bật tắt nhanh có thời hạn
+INSERT INTO permissions (code, module, description, admin_only, frontline, requires_shift, sort_order) VALUES
+('lighting.operate', 'Chiếu sáng', 'Bật tắt đèn sân theo cảnh tại quầy, tự về tự động khi hết hạn', 0, 1, 1, 42);
+INSERT INTO role_permissions (role_id, permission_code) VALUES (2, 'lighting.operate'), (3, 'lighting.operate');
+INSERT INTO system_configs (config_key, config_value, description) VALUES
+('LIGHTING_END_NOTICE_MINUTES', '5', 'Trước khi hết giờ chơi bao nhiêu phút thì đèn dịu bớt để báo khách, 0 là tắt');

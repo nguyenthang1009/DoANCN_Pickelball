@@ -601,8 +601,27 @@ main table tbody tr:hover {
   transition: x1 0.4s ease, x2 0.4s ease, x 0.4s ease;
 }
 
+/* Ô đèn của khách: bóng đèn tròn sáng theo độ sáng thật, đổi mượt khi chọn cảnh */
+.light-meter {
+  position: relative;
+  width: 3rem;
+  height: 3rem;
+  flex-shrink: 0;
+  border-radius: 9999px;
+  background: radial-gradient(circle at 50% 45%, rgb(254 249 195 / calc(0.25 + var(--glow) * 0.75)), rgb(253 224 71 / calc(var(--glow) * 0.9)) 45%, #334155 46%);
+  box-shadow: 0 0 calc(var(--glow) * 28px) calc(var(--glow) * 6px) rgb(253 224 71 / calc(var(--glow) * 0.55));
+  transition: box-shadow 0.8s ease, background 0.8s ease;
+}
+.light-meter span {
+  position: absolute;
+  inset: 0.85rem;
+  border-radius: 9999px;
+  background: rgb(255 255 255 / calc(var(--glow) * 0.9));
+}
+
 @media (prefers-reduced-motion: reduce) {
   .court-warning, .lamp-glow { animation: none; }
+  .light-meter { transition: none; }
 }
 
 /* Ca trực: dải trạng thái ở đầu trang nhân sự và khung chặn trang thao tác tại quầy */

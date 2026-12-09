@@ -8,6 +8,7 @@ import { Ball } from './motion';
 import { RouteProgress } from './RouteProgress';
 import { Spinner } from './ui';
 import { PageLoader } from './RouteProgress';
+import PageErrorBoundary from './PageErrorBoundary';
 import { DutyBar, DutyProvider } from '../lib/duty';
 import ReviewPrompt from './ReviewPrompt';
 import { PlayingProvider, usePlaying } from '../lib/playing';
@@ -136,9 +137,9 @@ function CustomerShell({ fullBleed = false }) {
           </nav>
         )}
       </header>
-      {fullBleed ? <main><Outlet /></main> : (
+      {fullBleed ? <main><PageErrorBoundary key={pathname}><Outlet /></PageErrorBoundary></main> : (
         <main ref={mainRef} key={pathname} className={`${enter} mx-auto max-w-7xl px-4 py-6 lg:px-8 lg:py-8`}>
-          <Outlet />
+          <PageErrorBoundary key={pathname}><Outlet /></PageErrorBoundary>
         </main>
       )}
       <OrderFab playing={playing} />
@@ -262,7 +263,7 @@ function StaffShell() {
           <div className="ml-auto"><Clock /></div>
         </div>
         <DutyBar />
-        <main ref={mainRef} key={pathname} className={`${enter} min-w-0 p-4 lg:p-8`}><Outlet /></main>
+        <main ref={mainRef} key={pathname} className={`${enter} min-w-0 p-4 lg:p-8`}><PageErrorBoundary key={pathname}><Outlet /></PageErrorBoundary></main>
       </div>
     </div>
   );

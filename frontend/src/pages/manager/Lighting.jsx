@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Link } from 'react-router';
 import { api } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { useFeedback } from '../../lib/feedback';
@@ -16,7 +17,17 @@ const STATE = {
   IDLE: ['slate', 'Không có đơn'],
   MAINTENANCE: ['red', 'Bảo trì'],
 };
-const SOURCE = { SIMULATOR: 'mô phỏng', DEVICE: 'cảm biến', DEFAULT: 'mặc định tối', CHECKIN: 'theo lúc khách nhận sân' };
+const SOURCE = { SIMULATOR: 'mô phỏng', DEVICE: 'cảm biến', DEFAULT: 'mặc định tối', CHECKIN: 'theo lúc khách nhận sân', SCENE: 'theo cảnh đang chọn' };
+const SCENE = { PLAY: 'Thi đấu', REST: 'Khởi động / nghỉ', OFF: 'Tắt đèn' };
+// Ai đang quyết định độ sáng, theo đúng thứ tự ưu tiên của hệ thống
+const controlText = (c) => {
+  if (c.control === 'SAFETY') return 'Bảo trì: đèn luôn tắt';
+  if (c.control === 'STAFF') return `Lễ tân chọn ${SCENE[c.scene.scene]}, còn ${c.scene.minutesLeft} phút`;
+  if (c.control === 'CUSTOMER') return `Khách chọn ${SCENE[c.scene.scene]}, đến hết giờ chơi`;
+  if (c.control === 'MANUAL') return `Quản lý giữ cố định ${c.manualLevel}%`;
+  return 'Tự động theo lịch, trời và hoạt động';
+};
+const HOLD_OPTIONS = [15, 30, 60, 120];
 const fmt = (n, d = 2) => Number(n).toFixed(d).replace('.', ',');
 // Điện năng tính theo Wh: dưới 1 kWh hiện Wh cho dễ đọc
 const energyText = (wh) => (wh >= 1000 ? `${fmt(wh / 1000)} kWh` : `${Math.round(wh)} Wh`);
@@ -99,15 +110,17 @@ function BulbFinder({ venueQuery, onPick }) {
   );
 }
 
-function CourtCard({ court, canControl, selected, onSelect, onSensor, onMode, onBulb, venueQuery }) {
+function CourtCard({ court, canControl, canOperate, selected, onSelect, onSensor, onMode, onBulb, onScene, venueQuery }) {
   const [tone, label] = STATE[court.state];
   const [draft, setDraft] = useState(null);
   const [ip, setIp] = useState(court.bulb?.ip ?? '');
+  const [hold, setHold] = useState(60);
   const timer = useRef(null);
   useEffect(() => { setIp(court.bulb?.ip ?? ''); }, [court.bulb?.ip]);
   const lux = draft?.lux ?? court.inputs.lux;
   const activity = draft?.activity ?? court.inputs.activity;
   const maintenance = court.state === 'MAINTENANCE';
+  const scene = court.scene?.scene;
 
   // Gửi số đo sau khi người dùng ngừng kéo một chút, tránh gọi API theo từng pixel
   function change(key, value) {
@@ -126,8 +139,7 @@ function CourtCard({ court, canControl, selected, onSelect, onSensor, onMode, on
         </div>
         <div className="flex flex-col items-end gap-1">
           <Badge tone={tone}>{label}</Badge>
-          {court.warning && <Badge tone="red">Có người, chưa đặt sân</Badge>}
-          {court.mode === 'MANUAL' && <Badge tone="teal">Thủ công</Badge>}
+          {court.endingSoon && <Badge tone="amber">Sắp hết giờ, đèn dịu báo khách</Badge>}
           {court.manualLimited && <Badge tone="amber">Giữ sáng cho khách</Badge>}
         </div>
       </div>
@@ -135,33 +147,101 @@ function CourtCard({ court, canControl, selected, onSelect, onSensor, onMode, on
         <div className="h-24 min-w-0 flex-1"><CourtScene level={court.level} warning={court.warning} /></div>
         <Gauge level={court.level} />
       </div>
-      {!maintenance && (
-        <div className="flex flex-col gap-3">
-          <Slider label={`Ánh sáng môi trường (${SOURCE[court.inputs.luxSource]})`} value={lux} min={0} max={1000} step={10} suffix=" lux" disabled={!canControl} onChange={(v) => change('lux', v)} />
-          <Slider label={`Mức hoạt động (${SOURCE[court.inputs.activitySource]})`} value={activity} min={0} max={10} step={0.5} suffix="/10" disabled={!canControl} onChange={(v) => change('activity', v)} />
-          {canControl && court.inputs.activitySource !== 'CHECKIN' && (
-            <button type="button" className="self-start text-xs font-semibold text-teal-700 hover:underline" onClick={() => onSensor(court.courtId, { activity: null })}>Tính theo lúc khách nhận sân thay cho cảm biến</button>
+      <p className="-mt-1 text-xs text-slate-600"><b className="text-slate-800">{controlText(court)}</b>{court.why && court.control !== 'SAFETY' && scene !== 'OFF' ? ` · ${court.why}` : ''}</p>
+
+      {court.warning && (
+        <div className="flex flex-col gap-2 rounded-lg border border-red-200 bg-red-50 p-3">
+          <p className="text-sm font-semibold text-red-800">Có người trên sân nhưng chưa có đơn</p>
+          {canOperate && (
+            <div className="flex flex-wrap gap-2">
+              <Link to="/pos" className="inline-flex items-center rounded-lg bg-teal-700 px-3 py-1.5 text-sm font-semibold text-white hover:bg-teal-800">Tạo đơn tại quầy</Link>
+              <Button kind="secondary" className="px-3 py-1.5 text-sm" onClick={() => onScene(court, 'PLAY', 60)}>Bật cho khách 60 phút</Button>
+              <Button kind="ghost" className="px-3 py-1.5 text-sm" onClick={() => onScene(court, 'OFF', 15)}>Tắt đèn</Button>
+            </div>
           )}
         </div>
       )}
+
+      {canOperate && !maintenance && (
+        <div className="flex flex-col gap-2 border-t border-slate-200 pt-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <Button kind={scene === 'PLAY' && court.control === 'STAFF' ? 'primary' : 'secondary'} className="px-3 py-1.5 text-sm" onClick={() => onScene(court, 'PLAY', hold)}>Bật sáng</Button>
+            <Button kind={scene === 'OFF' && court.control === 'STAFF' ? 'primary' : 'secondary'} className="px-3 py-1.5 text-sm" onClick={() => onScene(court, 'OFF', hold)}>Tắt</Button>
+            <Button kind={scene === 'REST' && court.control === 'STAFF' ? 'primary' : 'secondary'} className="px-3 py-1.5 text-sm" onClick={() => onScene(court, 'REST', 15)}>Dọn sân 15 phút</Button>
+            {court.scene && <Button kind="ghost" className="px-3 py-1.5 text-sm" onClick={() => onScene(court, 'AUTO')}>Về tự động</Button>}
+          </div>
+          <label className="flex items-center gap-2 text-xs text-slate-600">
+            Bật, tắt giữ trong
+            <select value={hold} onChange={(e) => setHold(Number(e.target.value))} className="rounded-md border border-slate-200 px-1.5 py-0.5 text-xs">
+              {HOLD_OPTIONS.map((m) => <option key={m} value={m}>{m} phút</option>)}
+            </select>
+            rồi tự về tự động
+          </label>
+        </div>
+      )}
+
       <div className="flex flex-wrap items-center gap-2 border-t border-slate-200 pt-3">
         <Button kind={selected ? 'primary' : 'secondary'} className="px-3 py-1.5 text-sm" onClick={() => onSelect(court.courtId)}>Vì sao sáng mức này?</Button>
-        {canControl && !maintenance && (
-          <Button kind="ghost" className="px-3 py-1.5 text-sm" onClick={() => onMode(court)}>{court.mode === 'AUTO' ? 'Chuyển thủ công' : 'Về tự động'}</Button>
-        )}
         <span className="ml-auto flex items-center gap-1.5 text-xs text-slate-600">
           <span className={`h-2 w-2 rounded-full ${!court.bulb ? 'bg-slate-300' : court.bulb.online ? 'bg-green-500' : court.bulb.online === false ? 'bg-red-500' : 'bg-amber-400'}`} />
-          {!court.bulb ? 'Chưa gán đèn' : court.bulb.online ? `Đèn ${court.bulb.ip}` : court.bulb.online === false ? 'Đèn mất kết nối' : 'Đang chờ đèn'}
+          {!court.bulb ? 'Chưa gán đèn' : court.bulb.blocked ? 'Địa chỉ đèn đã đổi' : court.bulb.online ? `Đèn ${court.bulb.ip}` : court.bulb.online === false ? 'Đèn mất kết nối' : 'Đang chờ đèn'}
         </span>
       </div>
-      {canControl && (
-        <form className="flex items-end gap-2" onSubmit={(e) => { e.preventDefault(); onBulb(court, ip.trim() || null); }}>
-          <Input label="Địa chỉ đèn trong mạng" placeholder="VD 192.168.1.50" value={ip} onChange={(e) => setIp(e.target.value)} className="flex-1" />
-          <Button kind="secondary" type="submit" className="h-11">Lưu</Button>
-        </form>
+
+      {canControl && !maintenance && (
+        <details className="rounded-lg border border-slate-200 px-3 py-2">
+          <summary className="cursor-pointer text-sm font-semibold text-slate-700">Mô phỏng cảm biến (chỉ để trình diễn)</summary>
+          <div className="mt-3 flex flex-col gap-3">
+            <Slider label={`Ánh sáng môi trường (${SOURCE[court.inputs.luxSource]})`} value={lux} min={0} max={1000} step={10} suffix=" lux" onChange={(v) => change('lux', v)} />
+            <Slider label={`Mức hoạt động (${SOURCE[court.inputs.activitySource]})`} value={activity} min={0} max={10} step={0.5} suffix="/10" disabled={court.inputs.activitySource === 'SCENE'} onChange={(v) => change('activity', v)} />
+            {court.inputs.activitySource !== 'CHECKIN' && court.inputs.activitySource !== 'SCENE' && (
+              <button type="button" className="self-start text-xs font-semibold text-teal-700 hover:underline" onClick={() => onSensor(court.courtId, { activity: null })}>Tính theo lúc khách nhận sân thay cho cảm biến</button>
+            )}
+          </div>
+        </details>
       )}
-      {canControl && <BulbFinder venueQuery={venueQuery} onPick={setIp} />}
+      {canControl && (
+        <details className="rounded-lg border border-slate-200 px-3 py-2">
+          <summary className="cursor-pointer text-sm font-semibold text-slate-700">Cài đặt đèn</summary>
+          <div className="mt-3 flex flex-col gap-3">
+            {!maintenance && (
+              <div className="flex flex-wrap items-center gap-2 text-sm">
+                <span className="text-slate-600">{court.mode === 'MANUAL' ? `Đang giữ cố định ${court.manualLevel}%` : 'Không giữ cố định'}</span>
+                <Button kind="ghost" className="px-3 py-1.5 text-sm" onClick={() => onMode(court)}>{court.mode === 'AUTO' ? 'Giữ cố định độ sáng' : 'Bỏ giữ cố định'}</Button>
+              </div>
+            )}
+            <form className="flex items-end gap-2" onSubmit={(e) => { e.preventDefault(); onBulb(court, ip.trim() || null); }}>
+              <Input label="Địa chỉ đèn trong mạng" placeholder="VD 192.168.1.50" value={ip} onChange={(e) => setIp(e.target.value)} className="flex-1" />
+              <Button kind="secondary" type="submit" className="h-11">Lưu</Button>
+            </form>
+            {court.bulb && (
+              <p className="text-xs text-slate-600">
+                {court.bulb.id
+                  ? <>Mã bóng <b>{court.bulb.id}</b>: router đổi IP thì hệ thống vẫn nhận ra đúng bóng và tự cập nhật địa chỉ.</>
+                  : 'Chưa có mã bóng (địa chỉ nhập tay). Chọn đèn từ nút Tìm đèn trong mạng để hệ thống theo kịp khi router đổi IP.'}
+              </p>
+            )}
+            <BulbFinder venueQuery={venueQuery} onPick={setIp} />
+          </div>
+        </details>
+      )}
       {court.bulb?.error && <p className="text-xs text-red-700">{court.bulb.error}</p>}
+    </Card>
+  );
+}
+
+// Quản lý đặt chính sách một lần, không phải đứng ở sảnh chỉnh đèn từng sân
+function PolicyCard({ policy, onChange }) {
+  return (
+    <Card className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      <div className="min-w-0">
+        <h2 className="font-bold">Khách tự điều khiển đèn sân của mình</h2>
+        <p className="text-sm text-slate-600">Khách đã nhận sân chọn cảnh Thi đấu, Khởi động / nghỉ hoặc Tắt ngay trên vé, chỉ trong giờ chơi của mình. Ưu tiên: bảo trì &gt; lễ tân &gt; khách &gt; tự động.</p>
+      </div>
+      <label className="flex shrink-0 cursor-pointer items-center gap-2 text-sm font-semibold">
+        <input type="checkbox" className="h-5 w-5 accent-teal-700" checked={policy.customerControl} onChange={(e) => onChange(e.target.checked)} />
+        {policy.customerControl ? 'Đang cho phép' : 'Đang tắt'}
+      </label>
     </Card>
   );
 }
@@ -174,7 +254,9 @@ const ruleText = (r, variables) => {
 function Inference({ court, model }) {
   const v = model.variables;
   if (court.state === 'MAINTENANCE') return <Card><p className="text-slate-600">{court.courtName} đang bảo trì nên đèn luôn tắt, không tính độ sáng.</p></Card>;
-  const rules = model.rules[court.state];
+  // Cảnh Tắt do khách hoặc lễ tân chọn: không chạy logic mờ nên không có bước suy luận để giải thích
+  if (!court.memberships) return <Card><p className="text-slate-600">{court.courtName} đang tắt đèn: {controlText(court).toLowerCase()}. Hết thời hạn cảnh này, đèn tự về tính theo logic mờ.</p></Card>;
+  const rules = model.rules[court.ruleSet ?? court.state];
   return (
     <Card className="flex flex-col gap-5">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -210,11 +292,13 @@ function Inference({ court, model }) {
       </div>
       <p className="rounded-lg bg-slate-50 px-3 py-2 text-sm">
         Độ sáng tính được: <b>{fmt(court.centroid, 1)}%</b>{court.centroid < model.offThreshold ? ` (dưới ngưỡng ${model.offThreshold}% nên tắt hẳn)` : ''}
-        {court.mode === 'MANUAL'
+        {court.scene && <> · {controlText(court).toLowerCase()}{court.scene.scene === 'OFF' ? ' nên đèn tắt' : ', cảnh thay cho mức hoạt động khi tính'}</>}
+        {court.control === 'MANUAL'
           ? court.manualLimited
-            ? <> · chỉnh tay {court.manualLevel}% thấp hơn mức cần khi đang có khách chơi, nên đèn giữ <b>{court.level}%</b> (chỉnh tay chỉ tăng sáng được)</>
-            : <> · đang ở chế độ thủ công nên đèn dùng <b>{court.level}%</b></>
+            ? <> · giữ cố định {court.manualLevel}% thấp hơn mức cần khi đang có khách chơi, nên đèn giữ <b>{court.level}%</b> (giữ cố định chỉ tăng sáng được)</>
+            : <> · đang giữ cố định nên đèn dùng <b>{court.level}%</b></>
           : <> → đèn sáng <b>{court.level}%</b></>}
+        {court.endingSoon && <> (sắp hết giờ nên dịu còn 60% để báo khách)</>}
       </p>
     </Card>
   );
@@ -226,6 +310,7 @@ export default function Lighting() {
   const { can } = useAuth();
   const { notify, confirm } = useFeedback();
   const canControl = can('lighting.control');
+  const canOperate = canControl || can('lighting.operate');
   const [data, setData] = useState(null);
   const [model, setModel] = useState(null);
   const [energy, setEnergy] = useState(null);
@@ -262,14 +347,23 @@ export default function Lighting() {
   useEffect(() => () => clearTimeout(pending.current), []);
   useLightingWatch(scope.venueId, onChanged);
 
-  const apply = (promise, ok) => promise.then((d) => { setData(d); if (ok) notify.success(ok); }).catch((e) => notify.error(e.message));
+  // Thao tác ghi trả lại danh sách sân; chính sách chỉ có khi đọc danh sách thì giữ lại cái cũ
+  const apply = (promise, ok) => promise.then((d) => { setData((prev) => ({ ...d, policy: d.policy ?? prev?.policy })); if (ok) notify.success(ok); }).catch((e) => notify.error(e.message));
+  const onScene = (court, scene, minutes) => apply(
+    api(`/lighting/courts/${court.courtId}/scene`, { method: 'PUT', body: scene === 'AUTO' ? { scene } : { scene, minutes } }),
+    scene === 'AUTO' ? `${court.courtName} về tự động` : `${court.courtName}: ${SCENE[scene].toLowerCase()} trong ${minutes} phút, sau đó tự về tự động`,
+  );
+  const onPolicy = (customerControl) => apply(
+    api('/lighting/policy', { method: 'PUT', body: { venueId: scope.venueId, customerControl } }),
+    customerControl ? 'Khách đã nhận sân được tự điều khiển đèn' : 'Chỉ lễ tân và quản lý điều chỉnh đèn',
+  );
   const onSensor = (courtId, body) => apply(api(`/lighting/courts/${courtId}/sensor`, { method: 'PUT', body }));
   async function onMode(court) {
-    if (court.mode === 'MANUAL') return apply(api(`/lighting/courts/${court.courtId}/mode`, { method: 'PUT', body: { mode: 'AUTO' } }), `${court.courtName} về điều khiển tự động`);
+    if (court.mode === 'MANUAL') return apply(api(`/lighting/courts/${court.courtId}/mode`, { method: 'PUT', body: { mode: 'AUTO' } }), `${court.courtName} bỏ giữ cố định`);
     const value = await confirm({
-      title: `Điều khiển thủ công ${court.courtName}?`,
-      message: 'Đèn sẽ giữ cố định độ sáng này, không tự chỉnh cho tới khi chuyển lại tự động.',
-      confirmText: 'Chuyển thủ công',
+      title: `Giữ cố định độ sáng ${court.courtName}?`,
+      message: 'Dùng cho sự kiện, giải đấu. Đèn giữ mức này cho tới khi bỏ giữ cố định; khách và lễ tân chọn cảnh vẫn được ưu tiên hơn.',
+      confirmText: 'Giữ cố định',
       input: { label: 'Độ sáng (%)', type: 'number', defaultValue: String(court.level), validate: (v) => (Number.isInteger(Number(v)) && v >= 0 && v <= 100 ? '' : 'Nhập số nguyên từ 0 đến 100') },
     });
     if (value) apply(api(`/lighting/courts/${court.courtId}/mode`, { method: 'PUT', body: { mode: 'MANUAL', manualLevel: Number(value) } }), `${court.courtName} giữ cố định ${value}%`);
@@ -283,7 +377,7 @@ export default function Lighting() {
 
   return (
     <div>
-      <PageHeader title="Chiếu sáng thông minh" subtitle="Đèn tự sáng vừa đủ theo ánh sáng trời, mức hoạt động trên sân và lịch đặt" scope={scope} />
+      <PageHeader title="Chiếu sáng thông minh" subtitle="Đèn tự sáng vừa đủ theo lịch đặt, ánh sáng trời và hoạt động trên sân. Khách tự chọn cảnh trong giờ chơi, lễ tân bật tắt nhanh có thời hạn." scope={scope} />
       <Alert>{error}</Alert>
       {!data || !model ? <Spinner /> : (
         <div className="flex flex-col gap-5">
@@ -293,9 +387,10 @@ export default function Lighting() {
             <StatCard label="Sân đang bật đèn" value={lit} format={(n) => `${n}/${data.courts.length}`} icon="court" tone="slate" delay={160} />
             <StatCard label="Cảnh báo có người" value={warnings} format={(n) => `${n} sân`} note="Có người trên sân khi không có đơn" icon="shield" tone={warnings ? 'amber' : 'white'} delay={240} />
           </div>
+          {canControl && data.policy && <PolicyCard policy={data.policy} onChange={onPolicy} />}
           <div className="grid gap-4 md:grid-cols-2 2xl:grid-cols-4">
             {data.courts.map((c) => (
-              <CourtCard key={c.courtId} court={c} canControl={canControl} selected={c.courtId === selected} onSelect={setSelected} onSensor={onSensor} onMode={onMode} onBulb={onBulb} venueQuery={venueQuery} />
+              <CourtCard key={c.courtId} court={c} canControl={canControl} canOperate={canOperate} selected={c.courtId === selected} onSelect={setSelected} onSensor={onSensor} onMode={onMode} onBulb={onBulb} onScene={onScene} venueQuery={venueQuery} />
             ))}
           </div>
           {court && <Inference court={court} model={model} />}

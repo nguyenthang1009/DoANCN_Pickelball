@@ -24,7 +24,8 @@ Cảm biến (BH1750, camera)          Lịch đặt sân (CSDL)
                                        (Socket.io)              (Socket.io)
 ```
 
-- **Đầu vào cảm biến** gửi tới `POST /api/lighting/readings` bằng khóa thiết bị (`X-Device-Key`), không dùng tài khoản người. Màn hình Chiếu sáng có thanh trượt để Quản lý mô phỏng cảm biến.
+- **Đầu vào cảm biến** gửi tới `POST /api/lighting/readings` bằng khóa thiết bị (`X-Device-Key`), không dùng tài khoản người. Màn hình Chiếu sáng có mục thu gọn để Quản lý mô phỏng cảm biến khi trình diễn.
+- **Người dùng** chọn cảnh (mục 6b): khách trên vé, lễ tân trên thẻ sân. Cảnh có thời hạn, hết hạn tự về tự động.
 - **Vòng điều khiển** chạy mỗi 10 giây (`LIGHTING_INTERVAL_SECONDS`), và chạy ngay khi có số đo mới.
 - **Thiếu số đo:** ánh sáng mặc định là tối, để không bao giờ để khách chơi trong bóng tối. Mức hoạt động lấy từ check-in: khách đã nhận sân thì coi là đang chơi (7/10).
 
@@ -133,6 +134,38 @@ python scripts/fuzzy-compare/compare.py
 
 Bộ kiểm thử đầy đủ `backend/scripts/lighting-test.js` gồm: suy luận, trạng thái theo lịch đặt, phân quyền, khóa thiết bị, giao thức đèn (đèn giả lập trên 127.0.0.1:55443), ước tính điện năng.
 
+## 6b. Ai điều khiển đèn: cảnh, ưu tiên và thời hạn
+
+Đèn tự lo phần lớn mọi việc. Người dùng không kéo thanh trượt độ sáng mà chọn **cảnh**, tức mong muốn của người trên sân:
+
+| Cảnh | Ý nghĩa | Cách tính |
+| --- | --- | --- |
+| Tự động | Để hệ thống quyết | Bộ mờ theo lịch đặt, ánh sáng trời, mức hoạt động |
+| Thi đấu | Đủ sáng chuẩn cho trận đấu | Bộ mờ với mức hoạt động 8 (Thi đấu) |
+| Khởi động / nghỉ | Dịu mắt | Bộ mờ với mức hoạt động 2,5 (Chờ / nghỉ) |
+| Tắt | Về sớm, trời còn sáng | 0% |
+
+Cảnh không phải một mức % cố định: cảnh thay cho mức hoạt động đưa vào bộ mờ, nên lúc chạng vạng cảnh Thi đấu chỉ bật 60% (bù thêm), trời tối mới bật 93%.
+
+**Thứ tự ưu tiên** (nguồn cao hơn thắng):
+
+| Ưu tiên | Nguồn | Ví dụ | Hết hiệu lực |
+| --- | --- | --- | --- |
+| 1 | An toàn | Sân bảo trì luôn tắt | Khi sân hoạt động lại |
+| 2 | Lễ tân trong ca | Bật cho khách vãng lai, dọn sân, tắt khi có người vào sân không đặt | Sau số phút đã chọn (5–240) |
+| 3 | Khách đã nhận sân | Chọn cảnh trên vé hoặc trang Gọi món | Hết giờ chơi của đơn trên sân đó |
+| 4 | Quản lý giữ cố định | Sự kiện, giải đấu | Khi bỏ giữ cố định |
+| 5 | Tự động | Bộ mờ | — |
+
+- **Khách** chỉ điều khiển được sân của đơn mình, chỉ trong giờ chơi và sau khi lễ tân xác nhận nhận sân. Cảnh của khách gắn với mã đơn: khách sau không bao giờ nhận lại lựa chọn của khách trước. Quản lý có thể tắt quyền này cho cả cơ sở.
+- **Lễ tân** cần quyền `lighting.operate` và phải đang trong ca. Khi lễ tân bật đèn cho sân chưa có đơn (khách vãng lai), hệ thống tính như sân đang có khách và không báo người lạ.
+- **Quản lý** chỉ đặt chính sách: cho khách tự điều khiển hay không, giữ cố định khi có sự kiện, gán đèn. Thanh trượt cảm biến chỉ còn trong mục "Mô phỏng cảm biến (chỉ để trình diễn)".
+- **Ghi nhớ sở thích:** khách chọn Thi đấu hoặc Khởi động / nghỉ thì lần sau nhận sân, khi chưa có cảm biến hoạt động, đèn tự theo cảnh đó.
+- **Báo sắp hết giờ:** `LIGHTING_END_NOTICE_MINUTES` phút cuối (mặc định 5) mà không có đơn nối tiếp trên sân, đèn dịu còn 60% để khách biết.
+- **Chống bấm phá:** mỗi tài khoản đổi cảnh tối đa 30 lần trong 10 phút; mỗi lần đổi ghi nhật ký `LIGHTING_SCENE`.
+
+API: `GET /api/lighting/my/:code`, `PUT /api/lighting/my/:code/scene` (khách); `PUT /api/lighting/courts/:courtId/scene` (lễ tân, quản lý); `PUT /api/lighting/policy` (quản lý).
+
 ## 7. Đèn Yeelight
 
 Hướng dẫn từng bước nối bóng đèn thật, kiểm tra bằng script và trình diễn: [ket-noi-den-yeelight.md](ket-noi-den-yeelight.md).
@@ -142,6 +175,7 @@ Hướng dẫn từng bước nối bóng đèn thật, kiểm tra bằng script
 - Phải bật **LAN Control** trong app Yeelight. Một số đời bóng không có tùy chọn này, nên cần kiểm tra trước khi mua.
 - Bóng giới hạn khoảng 60 lệnh/phút cho mỗi kết nối (số liệu cộng đồng), nên hệ thống chỉ gửi khi độ sáng đổi từ 3% trở lên hoặc chuyển bật/tắt, và cách nhau ít nhất 2 giây.
 - Chỉ nhận địa chỉ IPv4 trong mạng nội bộ, để máy chủ không bị dùng để dò máy bên ngoài.
+- Bấm Lưu thì hệ thống xác minh thiết bị là đèn (hỏi `get_prop`, kiểm tra câu trả lời đúng dạng đèn), lưu kèm mã bóng cố định; 5 phút một lần dò lại để theo kịp khi router đổi IP, và ngừng gửi lệnh nếu IP cũ đã thuộc bóng khác. Chi tiết ở [ket-noi-den-yeelight.md](ket-noi-den-yeelight.md) mục 5.
 - Đèn mất kết nối thì màn hình báo đỏ, vòng điều khiển vẫn chạy bình thường.
 - Một bóng gia dụng không đủ chiếu sáng sân thật ở mức 300–500 lux. Trong đồ án, bóng đóng vai một **mô hình sân thu nhỏ**; sân thật cần đèn pha LED có điều chỉnh độ sáng.
 
@@ -158,15 +192,16 @@ Công suất mỗi sân lấy từ `COURT_LIGHT_WATTS` (mặc định 1.600 W, g
 ## 9. Chạy demo
 
 1. Mở **Vận hành → Chiếu sáng thông minh** bằng tài khoản Quản lý.
-2. Kéo thanh trượt ánh sáng và mức hoạt động của từng sân, rồi bấm **Xem suy luận** để xem biểu đồ hàm thuộc, các luật đang chạy và trọng tâm.
-3. Hoặc chạy script giả lập thiết bị. Script gửi số đo mỗi 2 giây, mô phỏng buổi chiều tà rút gọn: 1 phút thật bằng 1 giờ.
+2. Mở mục **Mô phỏng cảm biến** của từng sân, kéo ánh sáng và mức hoạt động, rồi bấm **Vì sao sáng mức này?** để xem biểu đồ hàm thuộc, các luật đang chạy và trọng tâm.
+3. Khách: đăng nhập tài khoản khách có đơn đang diễn ra và đã nhận sân, mở vé hoặc trang Gọi món, chọn cảnh trong ô **Đèn sân**. Lễ tân (đang trong ca) thấy ngay "Khách chọn …" trên thẻ sân.
+4. Hoặc chạy script giả lập thiết bị. Script gửi số đo mỗi 2 giây, mô phỏng buổi chiều tà rút gọn: 1 phút thật bằng 1 giờ.
 
 ```bash
 cd backend
 IOT_DEVICE_KEY=<khóa trong .env> node scripts/iot-simulator.js http://localhost:3000/api 1,2,3
 ```
 
-4. Nếu có đèn: điền IP đèn vào ô của sân tương ứng.
+5. Nếu có đèn: điền IP đèn trong mục **Cài đặt đèn** của sân tương ứng.
 
 Trạng thái “đang có khách” phụ thuộc giờ thật. Muốn demo vào buổi tối thì cần một đơn đã thanh toán trùng giờ đó.
 

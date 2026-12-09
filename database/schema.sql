@@ -22,6 +22,7 @@ CREATE TABLE venues (
     manager_id INT UNSIGNED NULL UNIQUE,         -- US-A01: Mỗi cơ sở tối đa 1 Manager
     is_active BOOLEAN NOT NULL DEFAULT TRUE,
     deleted_at TIMESTAMP NULL,                   -- Đã xóa nhưng còn giao dịch: ẩn đi, giữ hóa đơn và sổ sách
+    light_customer_control BOOLEAN NOT NULL DEFAULT TRUE, -- Khách đã nhận sân được tự chọn cảnh đèn sân của mình
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
 ) ENGINE=InnoDB;
@@ -43,6 +44,7 @@ CREATE TABLE users (
     can_review BOOLEAN NOT NULL DEFAULT TRUE,    -- Admin khóa quyền đánh giá khi vi phạm tiêu chuẩn cộng đồng
     locale ENUM('vi', 'en') NOT NULL DEFAULT 'vi', -- Ngôn ngữ khách chọn: website và thư gửi khách (trang nội bộ luôn tiếng Việt)
     email_verified_at TIMESTAMP NULL,            -- Khách nhập đúng mã OTP gửi qua email; chưa xác thực thì chưa đăng nhập được
+    light_pref ENUM('PLAY', 'REST') NULL,        -- Cảnh đèn khách chọn gần nhất, lần sau nhận sân đèn tự theo
     password_reset_token VARCHAR(255) NULL,      -- US-C03: Đặt lại mật khẩu
     password_reset_expires TIMESTAMP NULL,
     token_valid_after INT UNSIGNED NOT NULL DEFAULT 0, -- Giây Unix: token truy cập cấp trước mốc này không dùng được nữa (đổi, đặt lại mật khẩu)
@@ -643,6 +645,12 @@ CREATE TABLE court_lighting (
     mode ENUM('AUTO', 'MANUAL') NOT NULL DEFAULT 'AUTO',
     manual_level TINYINT UNSIGNED NULL,
     bulb_ip VARCHAR(15) NULL,                     -- Đèn Yeelight trong mạng nội bộ
+    bulb_id VARCHAR(32) NULL,                     -- Mã cố định của bóng (từ lúc tìm đèn): router đổi IP vẫn nhận ra đúng bóng
+    scene ENUM('PLAY', 'REST', 'OFF') NULL,       -- Cảnh người dùng chọn: thi đấu, khởi động / nghỉ, tắt; NULL: tự động
+    scene_by ENUM('CUSTOMER', 'STAFF') NULL,      -- Lễ tân ưu tiên hơn khách
+    scene_booking VARCHAR(20) NULL,               -- Cảnh của khách chỉ có hiệu lực trong đúng đơn đó
+    scene_actor INT UNSIGNED NULL,
+    scene_until TIMESTAMP NULL,                   -- Hết hạn thì tự về tự động, không ai phải nhớ tắt
     state ENUM('ACTIVE', 'PREPARING', 'IDLE', 'MAINTENANCE') NULL,
     level TINYINT UNSIGNED NOT NULL DEFAULT 0,    -- Độ sáng đang áp dụng (%)
     warning BOOLEAN NOT NULL DEFAULT FALSE,

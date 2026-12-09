@@ -57,5 +57,13 @@
   "Email đã được đăng ký": "This email is already registered",
   "Chưa gửi được mã xác thực. Vui lòng thử lại sau": "We could not send the verification code. Please try again later",
   "Từ ngày chưa đúng dạng ngày": "The start date is not valid",
-  "Đến ngày chưa đúng dạng ngày": "The end date is not valid"
+  "Đến ngày chưa đúng dạng ngày": "The end date is not valid",
+  "Khách chưa tới, bật dẫn đường": "Players not here yet, guide lights on",
+  "Khách nghỉ giữa hiệp, giảm sáng": "Players on a break, lights dimmed",
+  "Đang thi đấu, đủ sáng chuẩn": "Match in play, full standard light",
+  "Chạng vạng, khách chưa tới": "Dusk, players not here yet",
+  "Chạng vạng, đang nghỉ": "Dusk, players on a break",
+  "Trời còn sáng nhẹ, chỉ bù thêm": "Some daylight left, lights only top it up",
+  "Đủ sáng tự nhiên": "Enough natural light",
+  "Bạn đổi đèn quá nhiều lần, vui lòng thử lại sau ít phút": "You changed the lights too many times, please try again in a few minutes"
 }

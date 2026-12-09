@@ -11,6 +11,15 @@ const PATCHES = [
   { table: 'email_outbox', column: 'template', needs: "'REMINDER'", ddl: "ALTER TABLE email_outbox MODIFY template ENUM('TICKET', 'CANCELLED', 'REFUND_FIX', 'REFUNDED', 'REMINDER') NOT NULL" },
   { table: 'venues', column: 'deleted_at', ddl: 'ALTER TABLE venues ADD COLUMN deleted_at TIMESTAMP NULL AFTER is_active' },
   { table: 'users', column: 'email_verified_at', ddl: 'ALTER TABLE users ADD COLUMN email_verified_at TIMESTAMP NULL AFTER locale', after: 'UPDATE users SET email_verified_at = NOW()' },
+  // Đèn thông minh: cảnh đèn do khách hoặc lễ tân chọn, có hạn; cơ sở cho phép khách tự điều khiển hay không
+  { table: 'court_lighting', column: 'scene', ddl: "ALTER TABLE court_lighting ADD COLUMN scene ENUM('PLAY', 'REST', 'OFF') NULL AFTER bulb_ip" },
+  { table: 'court_lighting', column: 'scene_by', ddl: "ALTER TABLE court_lighting ADD COLUMN scene_by ENUM('CUSTOMER', 'STAFF') NULL AFTER scene" },
+  { table: 'court_lighting', column: 'scene_booking', ddl: 'ALTER TABLE court_lighting ADD COLUMN scene_booking VARCHAR(20) NULL AFTER scene_by' },
+  { table: 'court_lighting', column: 'scene_actor', ddl: 'ALTER TABLE court_lighting ADD COLUMN scene_actor INT UNSIGNED NULL AFTER scene_booking' },
+  { table: 'court_lighting', column: 'scene_until', ddl: 'ALTER TABLE court_lighting ADD COLUMN scene_until TIMESTAMP NULL AFTER scene_actor' },
+  { table: 'court_lighting', column: 'bulb_id', ddl: 'ALTER TABLE court_lighting ADD COLUMN bulb_id VARCHAR(32) NULL AFTER bulb_ip' },
+  { table: 'venues', column: 'light_customer_control', ddl: 'ALTER TABLE venues ADD COLUMN light_customer_control BOOLEAN NOT NULL DEFAULT TRUE AFTER deleted_at' },
+  { table: 'users', column: 'light_pref', ddl: "ALTER TABLE users ADD COLUMN light_pref ENUM('PLAY', 'REST') NULL AFTER locale" },
 ];
 const TABLES = [
   `CREATE TABLE IF NOT EXISTS email_verifications (
@@ -25,6 +34,9 @@ const TABLES = [
   ) ENGINE=InnoDB`,
   // Tham số mới: CSDL cũ chưa có dòng này thì thêm giá trị mặc định, đã có thì giữ giá trị Admin đặt
   "INSERT IGNORE INTO system_configs (config_key, config_value, description) VALUES ('REMINDER_HOURS_BEFORE', '2', 'Gửi thư nhắc lịch cho khách trước giờ chơi bao nhiêu giờ, 0 là tắt')",
+  "INSERT IGNORE INTO system_configs (config_key, config_value, description) VALUES ('LIGHTING_END_NOTICE_MINUTES', '5', 'Trước khi hết giờ chơi bao nhiêu phút thì đèn dịu bớt để báo khách, 0 là tắt')",
+  // Quyền mới cho lễ tân: chỉ thêm khi chưa có, không đụng vào vai trò Admin đã chỉnh tay
+  "INSERT IGNORE INTO permissions (code, module, description, admin_only, frontline, requires_shift, sort_order) VALUES ('lighting.operate', 'Chiếu sáng', 'Bật tắt đèn sân theo cảnh tại quầy, tự về tự động khi hết hạn', 0, 1, 1, 42)",
 ];
 
 async function applySchemaPatches() {
@@ -40,7 +52,10 @@ async function applySchemaPatches() {
       throw new Error(`Thiếu cột ${p.table}.${p.column} và không tự thêm được (${err.code}). Chạy lệnh sau trong MySQL rồi khởi động lại: ${p.ddl}${p.after ? `; ${p.after}` : ''}`);
     }
   }
+  const [[known]] = await pool.query("SELECT COUNT(*) AS n FROM permissions WHERE code = 'lighting.operate'");
   for (const ddl of TABLES) await pool.query(ddl);
+  // Quyền vừa được thêm lần đầu thì cấp cho Quản lý và Lễ tân như CSDL tạo mới; đã có thì giữ phân quyền Admin đã chỉnh
+  if (!Number(known.n)) await pool.query("INSERT IGNORE INTO role_permissions (role_id, permission_code) SELECT id, 'lighting.operate' FROM roles WHERE code IN ('MANAGER', 'STAFF')");
 }
 
 module.exports = { applySchemaPatches };
