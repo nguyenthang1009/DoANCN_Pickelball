@@ -18,7 +18,7 @@ const ACTIONS = {
   UNASSIGN_SHIFT: ['Xóa ca đã xếp', 'slate', 'shift'], SAVE_SHIFT_TEMPLATE: ['Sửa mẫu ca', 'slate', 'shift'], ADD_HOLIDAY: ['Thêm ngày lễ', 'slate', 'shift'], REMOVE_HOLIDAY: ['Bỏ ngày lễ', 'slate', 'shift'],
   LOGIN: ['Đăng nhập', 'slate', 'account'], LOGIN_FAILED: ['Đăng nhập sai', 'red', 'account'], CREATE_USER: ['Tạo tài khoản', 'teal', 'account'],
   UPDATE_USER: ['Sửa thông tin nhân sự', 'amber', 'account'], RESET_PASSWORD: ['Đặt lại mật khẩu', 'amber', 'account'], LOCK_USER: ['Khóa tài khoản', 'red', 'account'],
-  UNLOCK_USER: ['Mở khóa tài khoản', 'green', 'account'], ASSIGN_ROLE: ['Đổi vai trò', 'amber', 'account'], CREATE_ROLE: ['Tạo vai trò', 'slate', 'account'],
+  UNLOCK_USER: ['Mở khóa tài khoản', 'green', 'account'], DELETE_USER: ['Xóa vĩnh viễn tài khoản', 'red', 'account'], ASSIGN_ROLE: ['Đổi vai trò', 'amber', 'account'], CREATE_ROLE: ['Tạo vai trò', 'slate', 'account'],
   UPDATE_ROLE: ['Sửa quyền của vai trò', 'amber', 'account'], DELETE_ROLE: ['Xóa vai trò', 'red', 'account'],
   UPDATE_PRICE: ['Đổi bảng giá sân', 'amber', 'catalog'], COURT_STATUS: ['Đổi trạng thái sân', 'amber', 'catalog'], CREATE_COURT: ['Thêm sân', 'slate', 'catalog'],
   UPDATE_COURT: ['Sửa sân', 'slate', 'catalog'], DELETE_COURT: ['Xóa sân', 'red', 'catalog'], CREATE_VENUE: ['Thêm cơ sở', 'slate', 'catalog'], UPDATE_VENUE: ['Sửa cơ sở', 'slate', 'catalog'], DELETE_VENUE: ['Xóa cơ sở', 'red', 'catalog'], RESTORE_VENUE: ['Khôi phục cơ sở', 'amber', 'catalog'],
@@ -40,11 +40,12 @@ const ROLE = { ADMIN: 'Admin', MANAGER: 'Quản lý', STAFF: 'Lễ tân' };
 const SEVERITY = { high: ['red', 'Cao'], medium: ['amber', 'Trung bình'], low: ['slate', 'Thấp'] };
 const FIELD = {
   bookingCode: 'Mã đơn', paymentMethod: 'Thanh toán', paymentStatus: 'Trạng thái', courtId: 'Sân', date: 'Ngày', start: 'Bắt đầu', end: 'Kết thúc', amount: 'Số tiền',
-  clockIn: 'Vào ca', clockOut: 'Ra ca', lateMinutes: 'Trễ (phút)', shift: 'Ca', shiftStart: 'Giờ bắt đầu ca', userId: 'Nhân sự', isActive: 'Đang hoạt động', fullName: 'Họ tên',
+  clockIn: 'Vào ca', clockOut: 'Ra ca', lateMinutes: 'Trễ (phút)', shift: 'Ca', shiftStart: 'Giờ bắt đầu ca', userId: 'Nhân sự', isActive: 'Đang hoạt động', fullName: 'Họ tên', mode: 'Hình thức',
   phone: 'Điện thoại', venueId: 'Cơ sở', role: 'Vai trò', name: 'Tên', status: 'Trạng thái', reason: 'Lý do', ip: 'Địa chỉ mạng', refundAmount: 'Số tiền hoàn', retainedAmount: 'Phí hủy', method: 'Cách trả', policy: 'Mức hoàn', holidayPrice: 'Tính giá lễ', value: 'Giá trị', code: 'Mã', effectiveFrom: 'Áp dụng từ', effectiveTo: 'Đến', packCode: 'Gói', title: 'Tên', changes: 'Số thay đổi', source: 'Nguồn', standard: 'Số chuẩn', legalRef: 'Căn cứ', option: 'Phương án', dates: 'Các ngày', wageRegion: 'Vùng lương', payType: 'Cách trả lương', insured: 'Đóng bảo hiểm', weeklyRestDay: 'Ngày nghỉ tuần', standardDays: 'Ngày công chuẩn', position: 'Vị trí', baseSalary: 'Mức lương', dayType: 'Loại ngày', items: 'Món', total: 'Tổng tiền', warnings: 'Cảnh báo', quantity: 'Số lượng', category: 'Nhóm', email: 'Email', month: 'Tháng', imageUrl: 'Ảnh', unitPrice: 'Đơn giá',
 };
 const label = (a) => ACTIONS[a]?.[0] ?? a;
 const VALUE = {
+  DELETED: 'Xóa hẳn', ANONYMIZED: 'Xóa thông tin cá nhân, giữ chứng từ', ARCHIVED: 'Ẩn đi, giữ dữ liệu',
   PENDING_PAYMENT: 'Chờ thanh toán', PAID: 'Đã thanh toán', EXPIRED: 'Hết hạn giữ chỗ', CANCELLED: 'Đã hủy', REFUND_PENDING: 'Chờ hoàn tiền', CONFLICT_REFUND_PENDING: 'Trùng lịch, chờ hoàn tiền', REFUNDED: 'Đã hoàn tiền',
   VIETQR: 'Chuyển khoản', TRANSFER: 'Chuyển khoản', CASH: 'Tiền mặt', ADMIN: 'Admin', MANAGER: 'Quản lý', STAFF: 'Lễ tân', CUSTOMER: 'Khách hàng', ACTIVE: 'Đang hoạt động', MAINTENANCE: 'Bảo trì', INACTIVE: 'Ngừng',
   GRACE: 'Đổi ý, hoàn đủ', FULL: 'Hủy sớm, hoàn đủ', PARTIAL: 'Hoàn một phần', LATE: 'Sát giờ, không hoàn tiền sân', VENUE: 'Lỗi cơ sở, hoàn đủ', MONTHLY: 'Theo tháng', DAILY: 'Theo ngày', HOURLY: 'Theo giờ', SHIFT: 'Theo ca',

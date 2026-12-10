@@ -3,6 +3,7 @@ const bcrypt = require('bcryptjs');
 const pool = require('../config/db');
 const { bcryptRounds } = require('../config/env');
 const HttpError = require('../utils/httpError');
+const withTransaction = require('../utils/transaction');
 const { isEmail, isPhone, assertRequired } = require('../utils/validators');
 const { paging, meta, likeTerm } = require('../utils/paging');
 // Ghi nhật ký trực tiếp (audit.service phụ thuộc vòng với file này qua auth)
@@ -37,7 +38,7 @@ function toPublicUser(row) {
 }
 
 async function findById(id) {
-  const [rows] = await pool.query(`${USER_SELECT} WHERE u.id = ?`, [id]);
+  const [rows] = await pool.query(`${USER_SELECT} WHERE u.id = ? AND u.deleted_at IS NULL`, [id]);
   if (!rows[0]) return null;
   const [perms] = await pool.query(
     'SELECT rp.permission_code, p.requires_shift FROM role_permissions rp JOIN permissions p ON p.code = rp.permission_code WHERE rp.role_id = ?',
@@ -55,14 +56,14 @@ async function findById(id) {
 // Có page thì trả { users, total, page, ... }, không có thì trả mảng như trước (chỗ gọi cũ: chọn quản lý cơ sở, danh sách nhân sự)
 async function listUsers({ role, venueId, q, active, ...rest } = {}) {
   const pg = paging(rest, { size: 20 });
-  const where = [];
+  const where = ['u.deleted_at IS NULL'];
   const params = [];
   if (role) { where.push('u.role = ?'); params.push(role); }
   if (venueId) { where.push('u.venue_id = ?'); params.push(venueId); }
   if (active === 'true' || active === 'false') { where.push('u.is_active = ?'); params.push(active === 'true'); }
   const term = likeTerm(q);
   if (term) { where.push('(u.full_name LIKE ? OR u.email LIKE ? OR u.phone LIKE ?)'); params.push(term, term, term); }
-  const cond = where.length ? `WHERE ${where.join(' AND ')}` : '';
+  const cond = `WHERE ${where.join(' AND ')}`;
   const [rows] = await pool.query(`${USER_SELECT} ${cond} ORDER BY u.id ${pg.enabled ? 'LIMIT ? OFFSET ?' : ''}`, pg.enabled ? [...params, pg.size, pg.offset] : params);
   const users = rows.map(toPublicUser);
   if (!pg.enabled) return users;
@@ -128,7 +129,7 @@ async function updateProfile(id, { fullName, phone, venueId }, actor) {
     }
   }
   try {
-    await pool.query('UPDATE users SET full_name = ?, phone = ?, venue_id = ? WHERE id = ?', [next.fullName, next.phone, next.venueId, id]);
+    await pool.query('UPDATE users SET full_name = ?, phone = ?, venue_id = ? WHERE id = ? AND deleted_at IS NULL', [next.fullName, next.phone, next.venueId, id]);
   } catch (err) {
     rethrowDuplicate(err);
   }
@@ -160,8 +161,14 @@ async function setActive(id, isActive, actor) {
   if (id === actor.id) throw new HttpError(409, 'CANNOT_LOCK_SELF', 'Không thể tự khóa tài khoản của mình');
   const user = await findById(id);
   if (!user) throw new HttpError(404, 'USER_NOT_FOUND', 'Không tìm thấy tài khoản');
-  if (!isActive && user.role === 'ADMIN') await assertAnotherAdmin(id);
-  await pool.query('UPDATE users SET is_active = ? WHERE id = ?', [isActive, id]);
+  await withTransaction(async (conn) => {
+    // Khóa theo thứ tự id như khi xóa tài khoản: hai Admin khóa, xóa nhau cùng lúc vẫn luôn còn một người
+    const [locked] = await conn.query('SELECT id, is_active FROM users WHERE id IN (?, ?) AND deleted_at IS NULL ORDER BY id FOR UPDATE', [id, actor.id]);
+    if (!locked.find((u) => u.id === actor.id)?.is_active) throw new HttpError(403, 'ACCOUNT_LOCKED', 'Tài khoản đã bị khóa');
+    if (!locked.some((u) => u.id === id)) throw new HttpError(404, 'USER_NOT_FOUND', 'Không tìm thấy tài khoản');
+    if (!isActive && user.role === 'ADMIN') await assertAnotherAdmin(id, conn);
+    await conn.query('UPDATE users SET is_active = ? WHERE id = ?', [isActive, id]);
+  });
   if (!isActive) await require('./session.service').revokeAllForUser(id); // mở khóa lại thì phải đăng nhập lại
   let closedAttendance = 0;
   if (!isActive) {

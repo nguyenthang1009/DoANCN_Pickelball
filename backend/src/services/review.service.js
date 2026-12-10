@@ -21,10 +21,10 @@ function toReview(r, { internal = false } = {}) {
   return {
     id: r.id, bookingCode: r.booking_code, venueId: r.venue_id, venueName: r.venue_name, courtId: r.court_id, courtName: r.court_name,
     rating: r.rating, courtRating: r.court_rating, serviceRating: r.service_rating, comment: r.comment,
-    author: internal ? r.customer_name : publicName(r.customer_name), authorAvatar: r.avatar_url ?? null,
+    author: internal ? r.customer_name : r.customer_deleted_at ? 'Khách ẩn danh' : publicName(r.customer_name), authorAvatar: r.avatar_url ?? null,
     reply: r.reply, repliedAt: r.replied_at, createdAt: r.created_at, playedOn: r.booking_date,
     ...(internal && {
-      customerId: r.customer_id, customerPhone: r.customer_phone, customerCanReview: Boolean(r.can_review), status: r.status,
+      customerId: r.customer_id, customerPhone: r.customer_phone, customerCanReview: Boolean(r.can_review), customerDeleted: Boolean(r.customer_deleted_at), status: r.status,
       moderationReason: r.moderation_reason, moderatedBy: r.moderator_name ?? null, moderatedAt: r.moderated_at, repliedBy: r.replier_name ?? null,
     }),
   };
@@ -32,7 +32,7 @@ function toReview(r, { internal = false } = {}) {
 
 const REVIEW_SELECT = `
   SELECT r.*, b.booking_code, DATE_FORMAT(b.booking_date, '%Y-%m-%d') AS booking_date, v.name AS venue_name, c.name AS court_name,
-         u.full_name AS customer_name, u.phone AS customer_phone, u.avatar_url, u.can_review, m.full_name AS moderator_name, rp.full_name AS replier_name
+         u.full_name AS customer_name, IF(u.deleted_at IS NULL, u.phone, NULL) AS customer_phone, u.deleted_at AS customer_deleted_at, u.avatar_url, u.can_review, m.full_name AS moderator_name, rp.full_name AS replier_name
     FROM reviews r JOIN bookings b ON b.id = r.booking_id JOIN venues v ON v.id = r.venue_id JOIN courts c ON c.id = r.court_id
     JOIN users u ON u.id = r.customer_id LEFT JOIN users m ON m.id = r.moderated_by LEFT JOIN users rp ON rp.id = r.replied_by`;
 
@@ -250,7 +250,7 @@ async function setReviewRight(admin, userId, { canReview, reason, hideAll = fals
   const why = typeof reason === 'string' ? reason.trim() : '';
   if (!canReview && (why.length < 5 || why.length > 255)) throw new HttpError(400, 'VALIDATION_ERROR', 'Cần ghi lý do khóa (5 đến 255 ký tự)');
   return withTransaction(async (conn) => {
-    const [users] = await conn.query('SELECT id, role, full_name, can_review FROM users WHERE id = ? FOR UPDATE', [Number(userId)]);
+    const [users] = await conn.query('SELECT id, role, full_name, can_review FROM users WHERE id = ? AND deleted_at IS NULL FOR UPDATE', [Number(userId)]);
     const u = users[0];
     if (!u || u.role !== 'CUSTOMER') throw new HttpError(404, 'USER_NOT_FOUND', 'Không tìm thấy tài khoản khách hàng');
     await conn.query('UPDATE users SET can_review = ? WHERE id = ?', [canReview, u.id]);

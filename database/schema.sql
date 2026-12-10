@@ -39,6 +39,7 @@ CREATE TABLE users (
     role ENUM('ADMIN', 'MANAGER', 'STAFF', 'CUSTOMER') NOT NULL DEFAULT 'CUSTOMER',
     venue_id INT UNSIGNED NULL,                  -- G7, BR15: Cơ sở được gán cho Staff/Manager
     is_active BOOLEAN NOT NULL DEFAULT TRUE,     -- G7, US-A03: Khóa/Mở khóa tài khoản
+    deleted_at TIMESTAMP NULL,                   -- Đã xóa vĩnh viễn nhưng còn chứng từ: thông tin cá nhân đã xóa, giữ dòng cho khóa ngoại
     must_change_password BOOLEAN NOT NULL DEFAULT FALSE, -- US-S10: Đổi MK lần đầu với nội bộ
     avatar_url VARCHAR(255) NULL,                -- Ảnh đại diện trên trang cá nhân
     can_review BOOLEAN NOT NULL DEFAULT TRUE,    -- Admin khóa quyền đánh giá khi vi phạm tiêu chuẩn cộng đồng

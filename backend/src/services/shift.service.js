@@ -39,6 +39,12 @@ async function staffOf(userId, db = pool) {
   return rows[0];
 }
 
+// Khóa dòng nhân sự để ghi ca, chấm công lần lượt; vừa bị Admin khóa hay xóa thì dừng, không ghi thêm ca cho người đã nghỉ
+async function lockStaff(conn, userId) {
+  const [[row]] = await conn.query('SELECT is_active FROM users WHERE id = ? FOR UPDATE', [userId]);
+  if (!row?.is_active) throw new HttpError(404, 'USER_NOT_FOUND', 'Không tìm thấy nhân sự đang làm việc');
+}
+
 // Bảng lương tháng đó đã duyệt thì chấm công tháng đó bị khóa, sửa sẽ lệch với số đã ghi sổ
 async function assertMonthOpen(db, venueId, datetime) {
   const [rows] = await db.query("SELECT status FROM payroll_periods WHERE venue_id = ? AND period_month = ? AND status <> 'DRAFT'", [venueId, datetime.slice(0, 7)]);
@@ -137,7 +143,7 @@ async function assign(user, { userId, workDate, templateId }) {
     if (taken.length >= locked.staff_needed) {
       throw new HttpError(409, 'SHIFT_FULL', `${t.name} ngày ${workDate.slice(8, 10)}/${workDate.slice(5, 7)} đã đủ ${locked.staff_needed} người (${taken.map((r) => r.full_name).join(', ')})`);
     }
-    await conn.query('SELECT id FROM users WHERE id = ? FOR UPDATE', [person.id]); // xếp ca cho cùng một người lần lượt
+    await lockStaff(conn, person.id); // xếp ca cho cùng một người lần lượt
     const [overlap] = await conn.query('SELECT id FROM shift_assignments WHERE user_id = ? AND starts_at < ? AND ends_at > ?', [person.id, endsAt, startsAt]);
     if (overlap[0]) throw new HttpError(409, 'SHIFT_OVERLAP', `${person.full_name} đã có ca trùng giờ`);
     const [res] = await conn.query(
@@ -222,7 +228,7 @@ async function clockIn(user) {
   const early = await earlyMinutes();
   try {
     await withTransaction(async (conn) => {
-      await conn.query('SELECT id FROM users WHERE id = ? FOR UPDATE', [user.id]);
+      await lockStaff(conn, user.id);
       if (await openRecord(user.id, conn)) throw new HttpError(409, 'ALREADY_CLOCKED_IN', 'Bạn đang trong ca, cần ra ca trước');
       // Chỉ vào ca theo lịch được phân công tại đúng cơ sở của mình, trong khung giờ ca (cho phép sớm vài phút).
       // Không có ca thì không vào được: tránh làm thay người khác hay tự ý vào ca để tính lương.
@@ -369,7 +375,7 @@ async function addAttendance(user, body) {
   const clockIn = normalizeDateTime(body.clockIn, 'clockIn');
   const clockOut = normalizeDateTime(body.clockOut, 'clockOut');
   return withTransaction(async (conn) => {
-    await conn.query('SELECT id FROM users WHERE id = ? FOR UPDATE', [person.id]);
+    await lockStaff(conn, person.id);
     await writeRecord(conn, user, person, { clockIn, clockOut });
     const [shifts] = await conn.query('SELECT id FROM shift_assignments WHERE user_id = ? AND starts_at <= ? AND ends_at > ? LIMIT 1', [person.id, addMinutes(clockIn, EARLY_CLOCK_IN_MINUTES), clockIn]);
     const [res] = await conn.query(

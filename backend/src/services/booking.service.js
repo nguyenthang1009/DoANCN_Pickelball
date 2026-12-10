@@ -75,7 +75,7 @@ function toBooking(row, slots = []) {
 }
 
 const BOOKING_SELECT = `
-  SELECT b.*, v.name AS venue_name, v.address AS venue_address, u.full_name AS customer_name, u.phone AS customer_phone,
+  SELECT b.*, v.name AS venue_name, v.address AS venue_address, u.full_name AS customer_name, IF(u.deleted_at IS NULL, u.phone, NULL) AS customer_phone,
          TIMESTAMPDIFF(SECOND, NOW(), b.hold_expires_at) AS hold_seconds_left
     FROM bookings b JOIN venues v ON v.id = b.venue_id LEFT JOIN users u ON u.id = b.customer_id`;
 
@@ -336,6 +336,14 @@ async function createBooking(actor, body, { extra } = {}) {
     if (toMinutes(quote.slots[0].startTime) < toMinutes(hhmm(live.open_time)) || toMinutes(quote.slots.at(-1).endTime) > toMinutes(hhmm(live.close_time))) {
       throw new HttpError(409, 'VENUE_HOURS_CHANGED', 'Cơ sở vừa đổi giờ mở cửa, khung giờ này không còn nhận đặt. Vui lòng chọn lại');
     }
+    // Khách vừa bị khóa hoặc xóa tài khoản trong lúc bấm đặt: không để đơn mới gắn vào tài khoản không còn dùng được.
+    // Đặt tại quầy vẫn bán bình thường, chỉ không gắn vào tài khoản đã xóa.
+    let { customerId } = customer;
+    if (customerId) {
+      const [[owner]] = await conn.query('SELECT is_active, deleted_at FROM users WHERE id = ? FOR SHARE', [customerId]);
+      if (!isPos && !owner?.is_active) throw new HttpError(403, 'ACCOUNT_LOCKED', 'Tài khoản đã bị khóa');
+      if (!owner || owner.deleted_at) customerId = null;
+    }
     let bookingId;
     let bookingCode;
     for (let attempt = 0; !bookingId; attempt++) {
@@ -345,7 +353,7 @@ async function createBooking(actor, body, { extra } = {}) {
           `INSERT INTO bookings (booking_code, venue_id, booking_date, booking_source, customer_id, guest_name, guest_phone, created_by,
                                  total_court_amount, player_count, extra_player_amount, payment_method, payment_status, hold_expires_at)
            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ${paidNow ? 'NULL' : 'DATE_ADD(NOW(), INTERVAL ? MINUTE)'})`,
-          [bookingCode, venue.id, quote.date, isPos ? 'POS' : 'ONLINE', customer.customerId, customer.guestName, customer.guestPhone, actor.id,
+          [bookingCode, venue.id, quote.date, isPos ? 'POS' : 'ONLINE', customerId, customer.guestName, customer.guestPhone, actor.id,
             quote.totalAmount + extraPlayerAmount, playerCount, extraPlayerAmount, paymentMethod, paidNow ? 'PAID' : 'PENDING_PAYMENT', ...(paidNow ? [] : [holdMinutes])],
         );
         bookingId = res.insertId;

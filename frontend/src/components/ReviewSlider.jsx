@@ -86,7 +86,7 @@ export default function ReviewSlider() {
           <figcaption className="mt-5 flex items-center gap-3 border-t border-slate-100 pt-4">
             <Avatar name={review.author} src={review.authorAvatar} />
             <span className="min-w-0">
-              <span className="block font-semibold">{review.author}</span>
+              <span className="block font-semibold">{t(review.author)}</span>
               <span className="block truncate text-xs text-slate-600">{courtName(review.courtName)?.replace(/\s*\(.*\)/, '')} · {venueName(review.venueName)}</span>
             </span>
           </figcaption>
@@ -112,7 +112,7 @@ export default function ReviewSlider() {
                   type="button"
                   role="tab"
                   aria-selected={i === index}
-                  aria-label={t('Đánh giá của {{name}}', { name: r.author })}
+                  aria-label={t('Đánh giá của {{name}}', { name: t(r.author) })}
                   onClick={() => go(i)}
                   className={`review-dot ${i === index ? 'review-dot-on' : ''}`}
                 >

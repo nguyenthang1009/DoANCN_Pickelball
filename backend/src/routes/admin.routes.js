@@ -15,6 +15,8 @@ router.patch('/users/:id', can('user.manage'), users.setActive);
 router.patch('/users/:id/role', can('user.manage'), roles.assign);
 router.patch('/users/:id/profile', can('user.manage'), users.updateProfile);
 router.post('/users/:id/reset-password', can('user.manage'), users.resetPassword);
+router.get('/users/:id/delete-check', can('user.manage'), users.deleteCheck);
+router.delete('/users/:id', can('user.manage'), users.remove);
 
 // Nhật ký hoạt động và cảnh báo bất thường của nhân sự
 // Tham số vận hành: giới hạn đặt sân, số người chơi và phụ thu, ca trực

@@ -23,7 +23,7 @@ async function permissionsByRole(db = pool) {
 }
 
 const ROLE_SELECT = `
-  SELECT r.*, (SELECT COUNT(*) FROM users u WHERE u.custom_role_id = r.id OR (u.custom_role_id IS NULL AND u.role = r.code)) AS user_count
+  SELECT r.*, (SELECT COUNT(*) FROM users u WHERE u.deleted_at IS NULL AND (u.custom_role_id = r.id OR (u.custom_role_id IS NULL AND u.role = r.code))) AS user_count
     FROM roles r`;
 
 // Danh mục quyền và ma trận vai trò cho màn phân quyền

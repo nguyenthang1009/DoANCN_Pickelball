@@ -53,7 +53,7 @@ async function saveContract(userId, body, actor) {
   if (![baseSalary, allowance, insuredSalary, dependents].every(positiveInt) || baseSalary === 0) throw new HttpError(400, 'VALIDATION_ERROR', 'Lương, phụ cấp, số người phụ thuộc phải là số nguyên không âm');
   if (![1, 2, 3, 4].includes(wageRegion)) throw new HttpError(400, 'VALIDATION_ERROR', 'Vùng lương phải từ 1 đến 4');
   if (!/^\d{4}-\d{2}-\d{2}$/.test(effectiveFrom || '')) throw new HttpError(400, 'VALIDATION_ERROR', 'Cần ngày hiệu lực');
-  const [users] = await pool.query("SELECT id, venue_id FROM users WHERE id = ? AND role IN ('MANAGER', 'STAFF')", [userId]);
+  const [users] = await pool.query("SELECT id, venue_id FROM users WHERE id = ? AND role IN ('MANAGER', 'STAFF') AND deleted_at IS NULL", [userId]);
   if (!users[0]) throw new HttpError(404, 'USER_NOT_FOUND', 'Không tìm thấy nhân sự');
   assertVenue(actor, users[0].venue_id);
   if (actor.id === userId) throw new HttpError(409, 'CANNOT_EDIT_OWN_CONTRACT', 'Không được tự sửa hợp đồng của mình');

@@ -20,6 +20,8 @@ const PATCHES = [
   { table: 'court_lighting', column: 'bulb_id', ddl: 'ALTER TABLE court_lighting ADD COLUMN bulb_id VARCHAR(32) NULL AFTER bulb_ip' },
   { table: 'venues', column: 'light_customer_control', ddl: 'ALTER TABLE venues ADD COLUMN light_customer_control BOOLEAN NOT NULL DEFAULT TRUE AFTER deleted_at' },
   { table: 'users', column: 'light_pref', ddl: "ALTER TABLE users ADD COLUMN light_pref ENUM('PLAY', 'REST') NULL AFTER locale" },
+  // Tài khoản đã xóa vĩnh viễn nhưng còn chứng từ: dòng giữ lại chỉ để các bảng khác không mất liên kết
+  { table: 'users', column: 'deleted_at', ddl: 'ALTER TABLE users ADD COLUMN deleted_at TIMESTAMP NULL AFTER is_active' },
 ];
 const TABLES = [
   `CREATE TABLE IF NOT EXISTS email_verifications (

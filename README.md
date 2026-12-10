@@ -70,6 +70,7 @@ Các thao tác xóa, sửa của quản lý và Admin bị chặn ở backend kh
 | Đổi địa chỉ cơ sở | Không làm được khi còn đơn chưa chơi, vì vé đã gửi khách ghi địa chỉ cũ. Đổi tên thì luôn được, hóa đơn đã xuất giữ tên cũ |
 | Xóa cơ sở | Phải tạm ngừng trước và gõ lại đúng tên. Bị chặn khi còn: đơn từ hôm nay trở đi, đơn chờ hoàn tiền, khoản thanh toán trong 24 giờ chưa có kết quả, yêu cầu gọi món chưa xử lý, người đang trong ca, ca đã xếp từ hôm nay, lương chưa chi trả, tài khoản nhân viên còn thuộc cơ sở. Cơ sở chưa từng có giao dịch thì xóa hẳn; đã có thì ẩn đi nhưng giữ đơn, hóa đơn, sổ sách, lương (chứng từ kế toán lưu tối thiểu 10 năm) và khôi phục được |
 | Chỉnh đèn tay | Khi sân đang có khách, chỉnh tay chỉ tăng sáng được, không tắt hay giảm dưới mức Fuzzy tính |
+| Xóa vĩnh viễn tài khoản | Chỉ Admin, phải gõ lại đúng email, không tự xóa mình, không khôi phục được. Bị chặn khi còn: đơn đã thanh toán từ hôm nay, đơn chờ hoàn tiền, khoản thanh toán trong 24 giờ chưa có kết quả, món chưa giao, đang quản lý cơ sở, đang trong ca, ca đã xếp từ hôm nay, lương chưa chi trả. Tài khoản chưa phát sinh gì thì xóa hẳn khỏi CSDL. Đã có dữ liệu thì xóa thông tin cá nhân và khả năng đăng nhập (nhân sự giữ họ tên cho phiếu lương, nhật ký), còn đơn, hóa đơn, sổ cái, lương giữ nguyên. Cả hai trường hợp email và số điện thoại đăng ký lại được |
 | Khóa tài khoản nhân sự | Đang trong ca thì lượt chấm công kết thúc ngay lúc khóa |
 | Đổi vai trò, chuyển cơ sở | Không làm được khi nhân sự đang trong ca |
 | Ra ca | Luôn được phép khi đang có lượt mở, kể cả khi vai trò vừa bị gỡ quyền chấm công |
@@ -88,6 +89,8 @@ Các thao tác xóa, sửa của quản lý và Admin bị chặn ở backend kh
 | GET, POST | `/admin/users` | ADMIN |
 | PATCH | `/admin/users/:id` | ADMIN (khóa / mở khóa) |
 | PATCH | `/admin/users/:id/role` | ADMIN (đổi vai trò) |
+| GET | `/admin/users/:id/delete-check` | ADMIN (việc còn dang dở trước khi xóa) |
+| DELETE | `/admin/users/:id` (body `confirmEmail`) | ADMIN (xóa vĩnh viễn) |
 | GET, PUT | `/admin/configs` | ADMIN (tham số vận hành) |
 | GET | `/legal/overview`, `/legal/notice`; POST `/legal/packs/:code/ack` | MANAGER (cơ sở mình), ADMIN |
 | PUT; POST | `/legal/choices/:key`; `/legal/packs` (`?preview=1` xem trước), `/legal/overrides`, `/legal/overrides/:code/reset` | ADMIN |
@@ -408,6 +411,7 @@ DB_NAME=pickleball_booking node scripts/customer-care-test.js http://localhost:3
 DB_NAME=pickleball_booking node scripts/attack-test.js http://localhost:3000/api
 DB_NAME=pickleball_booking node scripts/paging-test.js http://localhost:3000/api
 DB_NAME=pickleball_booking_e2e node scripts/venue-manage-test.js http://localhost:3000/api
+DB_NAME=pickleball_booking_e2e node scripts/user-delete-test.js http://localhost:3000/api
 DB_NAME=pickleball_booking_e2e node scripts/reminder-test.js http://localhost:3000/api
 DB_NAME=pickleball_booking node scripts/production-test.js
 ```
