@@ -329,7 +329,9 @@ async function discoverBulbs(user, venueId) {
   });
 }
 
-// Điện năng: cộng dồn độ sáng theo thời gian từ nhật ký thay đổi, so với cách cũ là bật 100% suốt giờ có khách
+// Điện năng: cộng dồn độ sáng theo thời gian từ nhật ký thay đổi, so với cách cũ là bật 100% suốt giờ có khách.
+// Cách cũ chỉ có giờ chơi nên phần tiết kiệm cũng chỉ so trong giờ chơi. Điện ngoài giờ chơi (đèn dẫn đường, lễ tân bật,
+// cảnh báo có người) trả riêng ở outsideKwh: gộp vào thì vừa tới giờ chơi đã ra số âm, bỏ đi thì giấu mất điện đã dùng.
 async function energy(user, { venueId, from, to } = {}) {
   const venue = scopeVenue(user, venueId);
   const today = nowInVietnam().date;
@@ -348,22 +350,27 @@ async function energy(user, { venueId, from, to } = {}) {
       ORDER BY l.court_id, l.created_at, l.id`,
     [venue, rangeEnd, rangeStart, venue, rangeStart],
   );
-  let actual = 0;
+  let play = 0;
+  let outside = 0;
   let baseline = 0;
   let litHours = 0;
   for (let i = 0; i < logs.length; i++) {
     const log = logs[i];
     const next = logs[i + 1]?.court_id === log.court_id ? Number(logs[i + 1].ts) : rangeEnd;
     const hours = Math.max(0, Math.min(next, rangeEnd) - Math.max(Number(log.ts), rangeStart)) / 3600000;
-    actual += (log.level / 100) * hours;
-    if (log.state === 'ACTIVE') baseline += hours;
+    const used = (log.level / 100) * hours;
+    if (log.state === 'ACTIVE') {
+      play += used;
+      baseline += hours;
+    } else outside += used;
     if (log.level > 0) litHours += hours;
   }
   const kwh = (fullHours) => Math.round(fullHours * watts) / 1000; // chính xác tới 1 Wh
   return {
     venueId: venue, from: start, to: end, watts,
-    actualKwh: kwh(actual), baselineKwh: kwh(baseline), savedKwh: kwh(Math.max(0, baseline - actual)),
-    savedPercent: baseline > 0 ? Math.round((1 - actual / baseline) * 1000) / 10 : 0, litHours: Math.round(litHours * 100) / 100,
+    actualKwh: kwh(play + outside), playKwh: kwh(play), outsideKwh: kwh(outside), baselineKwh: kwh(baseline), savedKwh: kwh(baseline - play),
+    // Chưa có giờ chơi nào thì chưa có gì để so, không phải tiết kiệm 0%
+    savedPercent: baseline > 0 ? Math.round((1 - play / baseline) * 1000) / 10 : null, litHours: Math.round(litHours * 100) / 100,
   };
 }
 

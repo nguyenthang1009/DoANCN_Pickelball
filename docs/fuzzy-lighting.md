@@ -183,9 +183,11 @@ Hướng dẫn từng bước nối bóng đèn thật, kiểm tra bằng script
 
 Hệ thống ghi nhật ký mỗi khi độ sáng hoặc trạng thái đổi, rồi cộng dồn theo thời gian:
 
-- **Thực tế** = Σ (độ sáng / 100 × số giờ ở mức đó) × công suất đèn.
-- **Cách cũ** = số giờ có khách × công suất đèn (bật 100% suốt giờ thuê).
-- **Tiết kiệm** = cách cũ − thực tế.
+- **Điện đã dùng** = Σ (độ sáng / 100 × số giờ ở mức đó) × công suất đèn, tách thành **trong giờ chơi** và **ngoài giờ chơi**.
+- **Cách cũ** = số giờ chơi × công suất đèn (bật 100% suốt giờ thuê).
+- **Tiết kiệm trong giờ chơi** = cách cũ − điện đã dùng trong giờ chơi.
+
+Điện ngoài giờ chơi (đèn dẫn đường 25% trước giờ, lễ tân bật cho khách vãng lai, đèn cảnh báo có người) không có phần tương ứng ở cách cũ nên màn hình ghi riêng, không trừ vào tỷ lệ tiết kiệm. Vì vậy tỷ lệ này **không phải** mức giảm của toàn bộ hóa đơn điện: khách chơi 1 giờ trời tối ở mức 93% tiết kiệm 112 Wh, còn 30 phút đèn dẫn đường trước đó dùng 200 Wh. Phần tiết kiệm lớn đến từ lúc trời còn sáng và lúc khách nghỉ. Ngày chưa có giờ chơi nào thì màn hình ghi "Chưa có".
 
 Công suất mỗi sân lấy từ `COURT_LIGHT_WATTS` (mặc định 1.600 W, giá trị giả định để minh họa). Ví dụ kiểm thử: sáng 100% trong 1 giờ rồi 50% trong 1 giờ, tức 2,4 kWh so với 3,2 kWh theo cách cũ, tiết kiệm 25%.
 

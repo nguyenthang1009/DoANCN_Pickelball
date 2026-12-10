@@ -159,6 +159,7 @@ Lỗi phát hiện và đã sửa:
 | --- | --- | --- |
 | Trọng tâm lệch tới 0,16 điểm % so với scikit-fuzzy | So sánh với scikit-fuzzy | Tích phân theo hình thang thay cho cộng hình chữ nhật |
 | Điện tiết kiệm trong ngày hiện 0,00 kWh khi chưa đủ 10 Wh | Xem giao diện thật | Tính tới 1 Wh, dưới 1 kWh hiện bằng Wh |
+| Vừa tới giờ chơi, tỷ lệ tiết kiệm điện hiện số âm lớn (-748,9%) | Xem giao diện thật ngày 10/12/2026 | Điện đèn dẫn đường trước giờ chơi bị so với cách cũ chỉ tính giờ chơi. Nay tiết kiệm chỉ so trong giờ chơi, điện ngoài giờ chơi ghi riêng; chưa có giờ chơi thì ghi "Chưa có". Thêm 4 kiểm tra |
 | Lệnh xuống đèn bị gửi hai lần, nhật ký ghi trùng | `lighting-test.js` khi chạy cả bộ | Vòng điều khiển định kỳ và thao tác trên màn hình cùng tính lại một cơ sở. Nay mỗi cơ sở chỉ tính một lần tại một thời điểm. Thử lại với 10 yêu cầu cùng lúc và vòng điều khiển 1 giây: đèn nhận đúng một lượt lệnh; chạy bộ kiểm thử 3 lần liền đều 51/51 |
 | Mở trang chiếu sáng khoảng một phút thì bị đẩy ra trang đăng nhập, đăng nhập lại báo "thao tác quá nhanh" | Người dùng thử thật | Đọc danh sách đèn cũng phát sự kiện "đèn đã đổi", trang nhận được lại đọc tiếp nên thành vòng lặp vô hạn, vượt 600 request/phút. Đồng thời làm mới phiên bị chặn 429 bị hiểu nhầm là phiên hết hạn. Sửa: chỉ phát khi thật sự có thay đổi hoặc vừa có thao tác ghi; trang gom thông báo trong 1,5 giây; 429 hay mất mạng không đăng xuất; số đo cảm biến có giới hạn riêng. Thêm 3 kiểm tra; đo lại trên trình duyệt: 16 request trong 40 giây |
 

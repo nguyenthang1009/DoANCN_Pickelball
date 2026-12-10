@@ -31,6 +31,12 @@ const HOLD_OPTIONS = [15, 30, 60, 120];
 const fmt = (n, d = 2) => Number(n).toFixed(d).replace('.', ',');
 // Điện năng tính theo Wh: dưới 1 kWh hiện Wh cho dễ đọc
 const energyText = (wh) => (wh >= 1000 ? `${fmt(wh / 1000)} kWh` : `${Math.round(wh)} Wh`);
+// Điện ngoài giờ chơi (đèn dẫn đường, lễ tân bật) nói riêng để người xem biết đủ đã dùng bao nhiêu
+const energyNote = (e) => {
+  if (!e) return '';
+  const play = e.savedPercent === null ? 'Hôm nay chưa có giờ chơi nào' : `Dùng ${energyText(e.playKwh * 1000)}, bật 100% là ${energyText(e.baselineKwh * 1000)}`;
+  return `${play}. Ngoài giờ chơi: ${energyText(e.outsideKwh * 1000)}`;
+};
 
 // Sân nhìn từ trên xuống, đèn chiếu sáng theo đúng độ sáng đang áp dụng
 function CourtScene({ level, warning }) {
@@ -382,8 +388,8 @@ export default function Lighting() {
       {!data || !model ? <Spinner /> : (
         <div className="flex flex-col gap-5">
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            <StatCard label="Điện tiết kiệm hôm nay" value={Math.round((energy?.savedKwh ?? 0) * 1000)} format={energyText} note={energy ? `So với bật 100% suốt giờ có khách (${energy.watts} W/sân)` : ''} icon="bulb" tone="teal" />
-            <StatCard label="Tỷ lệ tiết kiệm" value={Math.round((energy?.savedPercent ?? 0) * 10)} format={(n) => `${fmt(n / 10, 1)}%`} note={energy ? `Thực tế ${energyText(energy.actualKwh * 1000)}, cách cũ ${energyText(energy.baselineKwh * 1000)}` : ''} icon="chart" tone="lime" delay={80} />
+            <StatCard label="Điện tiết kiệm giờ chơi" value={Math.round((energy?.savedKwh ?? 0) * 1000)} format={energyText} note={energy ? `Hôm nay, so với bật 100% suốt giờ chơi (${energy.watts} W/sân)` : ''} icon="bulb" tone="teal" />
+            <StatCard label="Tỷ lệ tiết kiệm giờ chơi" value={Math.round((energy?.savedPercent ?? 0) * 10)} format={(n) => (energy?.savedPercent == null ? 'Chưa có' : `${fmt(n / 10, 1)}%`)} note={energyNote(energy)} icon="chart" tone="lime" delay={80} />
             <StatCard label="Sân đang bật đèn" value={lit} format={(n) => `${n}/${data.courts.length}`} icon="court" tone="slate" delay={160} />
             <StatCard label="Cảnh báo có người" value={warnings} format={(n) => `${n} sân`} note="Có người trên sân khi không có đơn" icon="shield" tone={warnings ? 'amber' : 'white'} delay={240} />
           </div>

@@ -361,6 +361,22 @@ async function testEnergy(db, tokens) {
   same('Tiết kiệm 0,8 kWh', e.savedKwh, 0.8);
   same('Tiết kiệm 25%', e.savedPercent, 25);
   same('Đèn sáng 2 giờ', e.litHours, 2);
+
+  // Hôm kia: dẫn đường 25% lúc 17:30-18:00 (200 Wh), khách chơi 18:00-18:05 ở mức 93%. Trước đây ra tiết kiệm -143%.
+  const early = day(-2);
+  const then = (hhmm) => Date.parse(`${early}T${hhmm}:00+07:00`) / 1000;
+  const energyOf = async (d) => (await call(`/lighting/energy?venueId=2&from=${d}&to=${d}`, { token: tokens.admin })).data;
+  await db.query(
+    `INSERT INTO lighting_logs (court_id, venue_id, state, lux, activity, level, warning, mode, created_at) VALUES
+     (5, 2, 'PREPARING', 0, 0, 25, FALSE, 'AUTO', FROM_UNIXTIME(?)), (5, 2, 'ACTIVE', 0, 8, 93, FALSE, 'AUTO', FROM_UNIXTIME(?)), (5, 2, 'IDLE', 0, 0, 0, FALSE, 'AUTO', FROM_UNIXTIME(?))`,
+    [then('17:30'), then('18:00'), then('18:05')],
+  );
+  const s = await energyOf(early);
+  same('Vừa vào chơi 5 phút: tiết kiệm 7%, không ra số âm vì đèn dẫn đường', s.savedPercent, 7);
+  check('Điện trong giờ chơi 124 Wh so với bật 100% là 133 Wh', s.playKwh === 0.124 && s.baselineKwh === 0.133 && s.savedKwh === 0.009, JSON.stringify(s));
+  check('Đèn dẫn đường 200 Wh báo riêng và vẫn nằm trong tổng đã dùng', s.outsideKwh === 0.2 && s.actualKwh === 0.324, JSON.stringify(s));
+  const empty = await energyOf(day(-3));
+  check('Ngày không có giờ chơi: chưa có tỷ lệ, không báo 0%', empty.savedPercent === null && empty.baselineKwh === 0, JSON.stringify(empty));
   const own = (await call(`/lighting/energy?venueId=2&from=${date}&to=${date}`, { token: tokens.manager })).data;
   same('Quản lý luôn chỉ xem điện cơ sở của mình, bỏ qua venueId khác', own.venueId, 1);
 }
