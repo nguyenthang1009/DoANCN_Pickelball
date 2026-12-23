@@ -464,7 +464,22 @@ Lỗi tìm thấy trong đợt này và đã sửa:
 
 Chưa xử lý, cần biết: email đăng ký chưa xác minh chủ sở hữu; đăng ký bằng email đã có vẫn báo trùng; giới hạn tần suất nằm trong bộ nhớ một tiến trình; chưa có xác thực hai lớp cho Admin; chưa thuê bên ngoài kiểm thử xâm nhập.
 
-## 17. Chưa kiểm thử được
+## 17. Cấu hình ca
+
+Ngày chạy: 23/12/2026. `scripts/shift-template-test.js`: 51 kiểm tra, đạt hết. Chạy lại các bài liên quan, mỗi bài trên một CSDL vừa khởi tạo: shift 85, operations 63, member 76, integrity 32, venue-manage 49, user-delete 52, đạt hết. Nâng cấp CSDL từ bản cũ: đạt, chạy lần hai không đổi gì.
+
+| Tình huống | Kết quả | |
+| --- | --- | --- |
+| Dời giờ làm nhân viên trùng ca khác | `409 SHIFT_OVERLAP`, mẫu ca và lịch giữ nguyên | Đạt |
+| Đổi giờ khi lễ tân đang trong ca | Ca đang làm giữ giờ vào, giờ hết ca; ca sắp tới dời | Đạt |
+| Xóa mẫu ca đang có người làm | `409 SHIFT_TEMPLATE_RUNNING` | Đạt |
+| Xóa mẫu ca đã có chấm công cũ | Chấm công giữ tên ca, số phút công | Đạt |
+| Vừa xếp vừa đổi giờ (10 lần), vừa xếp vừa xóa (10 lần) cùng lúc | Không lượt nào lệch giờ hay mồ côi | Đạt |
+| Vào ca đúng lúc Admin sửa và xóa mẫu ca (8 lần) | Lượt chấm công luôn còn ca, đúng giờ | Đạt |
+
+Lỗi có từ trước, sửa trong đợt này: hai người cùng lúc xếp một nhân viên vào hai ca chồng giờ có thể lọt cả hai, vì bước kiểm tra trùng đọc số liệu cũ; nay đọc có khóa. Bảng chấm công ghi đi trễ theo mốc cố định 5 phút; nay theo mức Admin đặt.
+
+## 18. Chưa kiểm thử được
 
 - **PayOS thật**: chưa có `PAYOS_CLIENT_ID`, `PAYOS_API_KEY`, `PAYOS_CHECKSUM_KEY`. Cách ký chữ ký làm theo SDK chính thức của payOS; cần chạy thử với tài khoản PayOS sandbox trước khi demo.
 - **Quét QR bằng camera**: trình duyệt kiểm thử không có camera; đã kiểm luồng nhập mã tay và API quét QR (`/checkin/lookup` với chuỗi QR).

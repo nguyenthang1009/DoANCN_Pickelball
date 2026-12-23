@@ -75,6 +75,8 @@ Các thao tác xóa, sửa của quản lý và Admin bị chặn ở backend kh
 | Đổi vai trò, chuyển cơ sở | Không làm được khi nhân sự đang trong ca |
 | Ra ca | Luôn được phép khi đang có lượt mở, kể cả khi vai trò vừa bị gỡ quyền chấm công |
 | Xóa ca đã xếp | Ca đã có chấm công thì không xóa được |
+| Sửa giờ mẫu ca | Người sửa chọn: chỉ áp dụng cho lượt xếp sau, hoặc dời cả lịch sắp tới. Lượt đã tới giờ vào ca, đang làm, đã làm không bao giờ bị đổi giờ. Dời mà làm ai trùng ca khác thì chặn, không đổi gì |
+| Xóa mẫu ca | Không xóa được khi ca đang diễn ra. Còn lượt sắp tới thì phải xác nhận gỡ đúng số lượt đó. Chấm công, lương cũ giữ nguyên tên và giờ ca. Muốn giữ lịch thì chọn Ngừng dùng |
 | Xóa bảng lương | Chỉ bảng còn nháp |
 
 ## API
@@ -147,6 +149,8 @@ Các thao tác xóa, sửa của quản lý và Admin bị chặn ở backend kh
 | POST | `/checkin/lookup` | STAFF, MANAGER đang trong ca (quét QR hoặc nhập mã đơn) |
 | POST | `/payments/payos/webhook` | PayOS (xác thực bằng chữ ký HMAC) |
 | POST | `/payments/mock/:code/pay` | Chỉ chế độ mock |
+| GET, POST; PUT, DELETE | `/shifts/templates`, `/shifts/templates/:id` | MANAGER (cơ sở mình), ADMIN (`applyTo` NEW / UPCOMING khi sửa giờ; `removeUpcoming` số lượt gỡ khi xóa) |
+| GET | `/shifts/templates/:id/impact?start=&end=` | MANAGER, ADMIN (xem trước lượt bị ảnh hưởng, người trùng ca) |
 | GET | `/reports/shift?date=` | STAFF (ca của mình), MANAGER (cơ sở), ADMIN (toàn hệ thống) |
 | GET | `/reports/revenue?from=&to=&venueId=` | MANAGER (cơ sở mình), ADMIN |
 
@@ -276,6 +280,8 @@ Admin chỉnh trên giao diện (chỉ các khóa cho phép, có giới hạn h�
 | Nhiều khách (và lễ tân tại quầy) cùng bấm một ô | Khóa duy nhất `active_slot_lock` trên từng ô 30 phút của từng sân: CSDL chỉ nhận đúng một đơn, người sau nhận "Khung giờ vừa có người giữ chỗ" và ma trận tự tải lại |
 | Hai người cùng xếp người vào một ca đã đủ người | Mỗi mẫu ca có số người cần (`staff_needed`). Xếp ca khóa dòng mẫu ca (`SELECT … FOR UPDATE`) rồi mới đếm, người sau phải chờ và nhận `SHIFT_FULL` |
 | Hai nhân viên cùng bấm vào ca trực chỉ cần một người | Chỉ người đã được xếp mới vào ca được (`NO_ASSIGNED_SHIFT`); mỗi người một lượt mở nhờ khóa duy nhất `open_user_id` |
+| Admin sửa giờ, ngừng dùng hay xóa mẫu ca đúng lúc có người xếp ca hoặc vào ca | Mọi bên khóa theo cùng thứ tự mẫu ca, nhân sự, ca đã xếp rồi đọc lại số liệu. Lượt xếp chờ xong dùng giờ mới; lượt đã vào ca giữ nguyên giờ |
+| Hai người cùng xếp một nhân viên vào hai ca chồng giờ | Khóa dòng nhân sự, kiểm tra trùng bằng đọc có khóa nên thấy cả lượt vừa ghi; người sau nhận `SHIFT_OVERLAP` |
 | Hai lễ tân cùng bấm giao một đơn gọi món | Khóa dòng đơn gọi món; người sau thấy đơn đã xử lý, tiền chỉ ghi một lần |
 | Khách đặt sân đúng lúc Admin đổi giờ, tạm ngừng hay xóa cơ sở | Đặt sân đọc lại giờ mở cửa và trạng thái cơ sở, sân dưới khóa chia sẻ (`FOR SHARE`); Admin khóa dòng cơ sở (`FOR UPDATE`) trước khi đếm đơn. Một bên phải chờ bên kia xong, nên không đơn nào lọt ra ngoài giờ mới hay vào cơ sở đã ngừng |
 | Khách bấm gửi đơn gọi món dồn dập | Khóa đơn đặt sân ngay câu lệnh đầu tiên của transaction rồi mới đếm đơn chờ, nên không lọt quá 3 đơn |
@@ -316,7 +322,8 @@ Hủy càng sớm hoàn càng nhiều: người hủy sớm không mất tiền,
 
 ## Ca làm và chấm công
 
-- **Xếp ca:** mẫu ca theo cơ sở (sáng, chiều, đêm trực) kèm số người cần, lịch tuần cho từng nhân sự, chặn xếp trùng giờ và chặn xếp dư người kể cả khi hai người xếp cùng lúc. Ca chốt giờ lúc xếp nên sửa mẫu ca không đổi lịch cũ.
+- **Xếp ca:** mẫu ca theo cơ sở (sáng, chiều, đêm trực) kèm số người cần, lịch tuần cho từng nhân sự, chặn xếp trùng giờ và chặn xếp dư người kể cả khi hai người xếp cùng lúc. Ca đã xếp lưu riêng tên và giờ nên sửa, xóa mẫu ca không đổi lịch sử.
+- **Cấu hình ca** (tab trong Ca làm & chấm công; Admin mọi cơ sở, Quản lý cơ sở mình): thêm, sửa, ngừng dùng, xóa mẫu ca. Mỗi ca dài 1 đến 12 giờ, có thể qua nửa đêm. Trước khi lưu thấy ngay bao nhiêu lượt sẽ dời, ai bị trùng ca. Hai người cùng sửa thì người sau được báo tải lại, không ghi đè. CSDL cũ tự nâng cấp khi khởi động backend.
 - **Chấm công:** nhân viên chỉ vào ca được khi đã được xếp ca hôm đó tại cơ sở của mình, từ 15 phút trước giờ bắt đầu ca (`CLOCK_IN_EARLY_MINUTES`) tới giờ hết ca. Chưa được xếp ca thì không vào được, tránh người khác vào làm thay. Giờ công tính từ giờ bắt đầu ca dù vào sớm; vào trễ quá 5 phút (`LATE_GRACE_MINUTES`) bị đánh dấu đi muộn. Mỗi người chỉ có một lượt đang mở; CSDL chặn bằng ràng buộc duy nhất nên bấm nhiều lần cùng lúc vẫn chỉ ghi một lượt.
 - **Tự kết thúc ca:** ra ca muộn chỉ tính tới giờ hết ca. Quên ra ca thì tác vụ nền (mỗi phút) tự kết thúc lượt đúng giờ hết ca và đánh dấu "Quên ra ca", nên lương không bị tính dư.
 - **Chỉ thao tác khi đang trong ca:** đặt sân tại quầy, bán dịch vụ, check-in, tạo link thu tiền chỉ làm được khi đang trong ca được phân công (quyền có cờ `requires_shift`). Ngoài ca, giao diện hiện thẻ "Bạn chưa vào ca" kèm giờ ca tới; hết giờ ca thì tự khóa lại.
@@ -401,6 +408,7 @@ DB_NAME=pickleball_booking node scripts/security-test.js http://localhost:3000/a
 DB_NAME=pickleball_booking PAYOS_CHECKSUM_KEY=<giống server> node scripts/finance-test.js http://localhost:3000/api
 DB_NAME=pickleball_booking IOT_DEVICE_KEY=<khóa> node scripts/lighting-test.js http://localhost:3000/api
 DB_NAME=pickleball_booking node scripts/shift-test.js http://localhost:3000/api
+DB_NAME=pickleball_booking_e2e node scripts/shift-template-test.js http://localhost:3000/api
 DB_NAME=pickleball_booking node scripts/forecast-test.js http://localhost:3000/api
 DB_NAME=pickleball_booking node scripts/operations-test.js http://localhost:3000/api
 DB_NAME=pickleball_booking node scripts/member-test.js http://localhost:3000/api

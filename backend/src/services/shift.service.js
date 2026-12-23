@@ -2,7 +2,7 @@ const pool = require('../config/db');
 const HttpError = require('../utils/httpError');
 const fieldLabel = require('../utils/fieldLabel');
 const withTransaction = require('../utils/transaction');
-const { assertDate, toMinutes, hhmm } = require('../utils/time');
+const { assertDate, toMinutes, toTime, hhmm } = require('../utils/time');
 const audit = require('./audit.service');
 const configService = require('./config.service');
 
@@ -11,11 +11,16 @@ const DATETIME_RE = /^\d{4}-\d{2}-\d{2} ([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/;
 // Được vào ca sớm tối đa bao nhiêu phút trước giờ bắt đầu, và trễ quá bao nhiêu phút thì ghi đi trễ (đọc từ system_configs)
 const earlyMinutes = () => configService.getNumber('CLOCK_IN_EARLY_MINUTES', 15);
 const lateGraceMinutes = () => configService.getNumber('LATE_GRACE_MINUTES', 5);
-const EARLY_CLOCK_IN_MINUTES = 15; // chỉ dùng để tìm ca khi quản lý ghi bù
+const MAX_SHIFT_MINUTES = 12 * 60; // Tổng giờ làm một ngày không quá 12 giờ (Điều 107 BLLĐ 2019), cùng giới hạn với hợp đồng trả theo ca
+const MIN_SHIFT_MINUTES = 60;
+const DEADLOCK_RETRY = { retries: 3 };
 
 // Giờ Việt Nam hiện tại dạng 'YYYY-MM-DD HH:MM:SS', không phụ thuộc múi giờ máy chủ
 const nowVN = () => new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 19).replace('T', ' ');
 const addMinutes = (datetime, minutes) => new Date(Date.parse(`${datetime.replace(' ', 'T')}Z`) + minutes * 60000).toISOString().slice(0, 19).replace('T', ' ');
+const dayText = (date) => `${date.slice(8, 10)}/${date.slice(5, 7)}`;
+// Độ dài ca theo phút; giờ kết thúc nhỏ hơn giờ bắt đầu là ca qua nửa đêm
+const shiftLength = (start, end) => (toMinutes(end) - toMinutes(start) + 1440) % 1440;
 const minutesBetween = (a, b) => Math.round((Date.parse(`${b.replace(' ', 'T')}Z`) - Date.parse(`${a.replace(' ', 'T')}Z`)) / 60000);
 const normalizeDateTime = (value, field) => {
   if (typeof value !== 'string' || !DATETIME_RE.test(value.trim())) throw new HttpError(400, 'VALIDATION_ERROR', `${fieldLabel(field)} chưa đúng ngày giờ`);
@@ -52,47 +57,220 @@ async function assertMonthOpen(db, venueId, datetime) {
 }
 
 // ---------- Mẫu ca ----------
-const toTemplate = (r) => ({ id: r.id, venueId: r.venue_id, name: r.name, start: hhmm(r.start_time), end: hhmm(r.end_time), staffNeeded: r.staff_needed, active: Boolean(r.is_active), overnight: r.end_time <= r.start_time });
+// Ca đã xếp giữ riêng tên và giờ của nó (shift_name, starts_at, ends_at), nên sửa hay xóa mẫu ca không làm đổi lịch sử chấm công và lương.
+// Thứ tự khóa luôn là mẫu ca -> nhân sự (theo id) -> ca đã xếp, giống khi xếp ca và vào ca, để các thao tác cùng lúc phải chờ nhau.
+const toTemplate = (r) => ({
+  id: r.id, venueId: r.venue_id, name: r.name, start: hhmm(r.start_time), end: hhmm(r.end_time), staffNeeded: r.staff_needed,
+  active: Boolean(r.is_active), overnight: r.end_time <= r.start_time, upcoming: Number(r.upcoming ?? 0),
+});
 
 async function listTemplates(user, venueId) {
-  const [rows] = await pool.query('SELECT * FROM shift_templates WHERE venue_id = ? ORDER BY is_active DESC, start_time', [scopeVenue(user, venueId)]);
+  const venue = scopeVenue(user, venueId);
+  const [rows] = await pool.query(
+    `SELECT t.*, (SELECT COUNT(*) FROM shift_assignments a WHERE a.template_id = t.id AND a.ends_at > ?) AS upcoming
+       FROM shift_templates t WHERE t.venue_id = ? ORDER BY t.is_active DESC, t.start_time, t.id`,
+    [nowVN(), venue],
+  );
   return rows.map(toTemplate);
 }
 
-async function saveTemplate(user, body, id = null) {
-  const { name, start, end, active = true } = body;
+// Quy tắc vào ca đang áp dụng, để màn cấu hình ca hiện cùng chỗ
+const clockRules = async () => ({ earlyMinutes: await earlyMinutes(), lateGraceMinutes: await lateGraceMinutes() });
+
+async function loadTemplate(user, id, db, lock = '') {
+  const [rows] = await db.query(`SELECT * FROM shift_templates WHERE id = ? ${lock}`, [id]);
+  if (!rows[0]) throw new HttpError(404, 'NOT_FOUND', 'Mẫu ca không còn tồn tại, có thể vừa bị xóa');
+  assertVenue(user, rows[0].venue_id);
+  return toTemplate(rows[0]);
+}
+
+// Kiểm tra dữ liệu nhập. Trường không gửi lên thì giữ giá trị cũ (old), tạo mới thì dùng mặc định.
+function readTemplate(body, old) {
+  const name = body.name === undefined && old ? old.name : body.name;
   if (typeof name !== 'string' || !name.trim() || name.trim().length > 50) throw new HttpError(400, 'VALIDATION_ERROR', 'Tên ca từ 1 đến 50 ký tự');
-  const s = toMinutes(start, 'start');
-  const e = toMinutes(end, 'end');
-  if (s === e) throw new HttpError(400, 'VALIDATION_ERROR', 'Giờ bắt đầu và kết thúc phải khác nhau');
-  let venueId;
-  let staffNeeded = body.staffNeeded === undefined ? null : Number(body.staffNeeded);
-  if (staffNeeded !== null && !(Number.isInteger(staffNeeded) && staffNeeded >= 1 && staffNeeded <= 20)) {
-    throw new HttpError(400, 'VALIDATION_ERROR', 'Số người cần cho ca từ 1 đến 20');
+  const start = toTime(toMinutes(body.start === undefined && old ? old.start : body.start, 'start'));
+  const end = toTime(toMinutes(body.end === undefined && old ? old.end : body.end, 'end'));
+  if (start === end) throw new HttpError(400, 'VALIDATION_ERROR', 'Giờ bắt đầu và kết thúc phải khác nhau');
+  const length = shiftLength(start, end);
+  const timeChanged = !old || old.start !== start || old.end !== end;
+  if (timeChanged && (length < MIN_SHIFT_MINUTES || length > MAX_SHIFT_MINUTES)) {
+    throw new HttpError(400, 'VALIDATION_ERROR', 'Một ca dài từ 1 đến 12 giờ. Cần trực lâu hơn thì chia thành nhiều ca');
   }
-  if (id) {
-    const [rows] = await pool.query('SELECT venue_id, staff_needed FROM shift_templates WHERE id = ?', [id]);
-    if (!rows[0]) throw new HttpError(404, 'NOT_FOUND', 'Không tìm thấy mẫu ca');
-    venueId = rows[0].venue_id;
-    assertVenue(user, venueId);
-    if (staffNeeded === null) staffNeeded = rows[0].staff_needed;
-    // Giảm số người cần thì các ngày sắp tới đã xếp dư người phải được gỡ bớt trước
-    const [over] = await pool.query(
-      `SELECT DATE_FORMAT(work_date, '%d/%m') AS day, COUNT(*) AS n FROM shift_assignments
-        WHERE template_id = ? AND work_date >= ? GROUP BY work_date HAVING COUNT(*) > ? ORDER BY work_date LIMIT 1`,
-      [id, nowVN().slice(0, 10), staffNeeded],
+  const staffNeeded = body.staffNeeded === undefined || body.staffNeeded === null ? old?.staffNeeded ?? 2 : Number(body.staffNeeded);
+  if (!Number.isInteger(staffNeeded) || staffNeeded < 1 || staffNeeded > 20) throw new HttpError(400, 'VALIDATION_ERROR', 'Số người cần cho ca từ 1 đến 20');
+  const active = body.active === undefined ? old?.active ?? true : body.active;
+  if (typeof active !== 'boolean') throw new HttpError(400, 'VALIDATION_ERROR', 'Trạng thái mẫu ca chưa hợp lệ');
+  return { name: name.trim(), start, end, staffNeeded, active, length, timeChanged };
+}
+
+// Các ca chưa kết thúc của một mẫu, chia hai nhóm:
+//   running: đã tới giờ được vào ca hoặc đã có chấm công, không bao giờ bị đổi giờ hay gỡ
+//   upcoming: chưa mở cửa vào ca, đổi giờ hoặc gỡ được
+async function unfinishedShifts(db, templateId, now, early, lock = '') {
+  const [rows] = await db.query(
+    `SELECT a.id, a.user_id, u.full_name, a.work_date, ${DT('a.starts_at')} AS starts_at, ${DT('a.ends_at')} AS ends_at, r.id AS record_id
+       FROM shift_assignments a JOIN users u ON u.id = a.user_id LEFT JOIN attendance_records r ON r.assignment_id = a.id
+      WHERE a.template_id = ? AND a.ends_at > ? ORDER BY a.starts_at, a.id ${lock}`,
+    [templateId, now],
+  );
+  const opensBefore = addMinutes(now, early);
+  const unique = [...new Map(rows.map((r) => [r.id, r])).values()];
+  const isRunning = (r) => r.record_id !== null || r.starts_at <= opensBefore;
+  return { running: unique.filter(isRunning), upcoming: unique.filter((r) => !isRunning(r)) };
+}
+
+// Khóa mọi người có ca chưa kết thúc của mẫu, rồi đọc lại bằng khóa để thấy đúng số liệu mới nhất
+async function lockUnfinished(conn, templateId, now, early) {
+  const [people] = await conn.query('SELECT DISTINCT user_id FROM shift_assignments WHERE template_id = ? AND ends_at > ?', [templateId, now]);
+  if (people.length) await conn.query('SELECT id FROM users WHERE id IN (?) ORDER BY id FOR UPDATE', [people.map((p) => p.user_id)]);
+  return unfinishedShifts(conn, templateId, now, early, 'FOR UPDATE OF a FOR SHARE OF r');
+}
+
+// Đổi giờ thì ca nào dời được, ca nào phải giữ, người nào bị trùng với ca khác
+async function planMove(db, { running, upcoming }, next, now, early, lock = '') {
+  const opensBefore = addMinutes(now, early);
+  const target = upcoming.map((a) => {
+    const startsAt = `${a.work_date} ${next.start}:00`;
+    return { ...a, newStart: startsAt, newEnd: addMinutes(startsAt, next.length) };
+  });
+  // Giờ mới rơi vào lúc đã qua (VD: ca tối nay đổi thành ca sáng): giữ giờ cũ, không biến nhân viên thành đi trễ hay vắng
+  const moved = target.filter((a) => a.newStart > opensBefore);
+  const kept = [...running, ...target.filter((a) => a.newStart <= opensBefore)];
+  const conflicts = [];
+  if (moved.length) {
+    const [all] = await db.query(
+      `SELECT a.id, a.user_id, COALESCE(a.shift_name, '') AS shift_name, ${DT('a.starts_at')} AS starts_at, ${DT('a.ends_at')} AS ends_at
+         FROM shift_assignments a WHERE a.user_id IN (?) AND a.ends_at > ? ${lock}`,
+      [[...new Set(moved.map((a) => a.user_id))], now],
     );
-    if (over[0]) throw new HttpError(409, 'SHIFT_OVER_CAPACITY', `Ngày ${over[0].day} đã xếp ${over[0].n} người cho ca này, gỡ bớt trước khi giảm xuống ${staffNeeded} người`);
-  } else venueId = scopeVenue(user, body.venueId);
-  if (staffNeeded === null) staffNeeded = 2;
-  try {
-    if (id) await pool.query('UPDATE shift_templates SET name = ?, start_time = ?, end_time = ?, staff_needed = ?, is_active = ? WHERE id = ?', [name.trim(), start, end, staffNeeded, Boolean(active), id]);
-    else [{ insertId: id }] = await pool.query('INSERT INTO shift_templates (venue_id, name, start_time, end_time, staff_needed) VALUES (?, ?, ?, ?, ?)', [venueId, name.trim(), start, end, staffNeeded]);
-  } catch (err) {
-    if (err.code === 'ER_DUP_ENTRY') throw new HttpError(409, 'DUPLICATE_NAME', 'Cơ sở đã có ca trùng tên');
-    throw err;
+    const movedById = new Map(moved.map((a) => [a.id, a]));
+    for (const a of moved) {
+      for (const o of all) {
+        if (o.user_id !== a.user_id || o.id === a.id) continue;
+        const other = movedById.get(o.id);
+        if (other && other.id < a.id) continue; // cặp này đã xét
+        const [from, to] = other ? [other.newStart, other.newEnd] : [o.starts_at, o.ends_at];
+        if (from < a.newEnd && to > a.newStart) conflicts.push({ userId: a.user_id, fullName: a.full_name, workDate: a.work_date, otherShift: o.shift_name, otherStart: from, otherEnd: to });
+      }
+    }
   }
-  await audit.log(pool, { actorId: user.id, venueId, actionType: 'SAVE_SHIFT_TEMPLATE', entityType: 'SHIFT_TEMPLATE', entityId: id, newValues: { name: name.trim(), start, end, staffNeeded, active: Boolean(active) } });
+  return { moved, kept, conflicts };
+}
+
+const toShiftRef = (a) => ({ id: a.id, userId: a.user_id, fullName: a.full_name, workDate: a.work_date, startsAt: a.starts_at, endsAt: a.ends_at });
+
+// Xem trước ảnh hưởng khi sửa giờ (gửi start, end) hoặc xóa mẫu ca. Chỉ đọc, lúc lưu hệ thống kiểm tra lại từ đầu.
+async function templateImpact(user, id, { start, end }) {
+  const old = await loadTemplate(user, id, pool);
+  const now = nowVN();
+  const early = await earlyMinutes();
+  const shifts = await unfinishedShifts(pool, id, now, early);
+  const next = readTemplate({ start, end }, old);
+  const plan = next.timeChanged ? await planMove(pool, shifts, next, now, early) : { moved: [], kept: [], conflicts: [] };
+  const [[used]] = await pool.query('SELECT COUNT(*) AS n FROM shift_assignments WHERE template_id = ? AND ends_at <= ?', [id, now]);
+  return {
+    running: shifts.running.map(toShiftRef), upcoming: shifts.upcoming.map(toShiftRef), finished: Number(used.n),
+    moved: plan.moved.length, kept: plan.kept.length, conflicts: plan.conflicts,
+  };
+}
+
+const duplicateName = (err) => (err.code === 'ER_DUP_ENTRY' ? new HttpError(409, 'DUPLICATE_NAME', 'Cơ sở đã có ca trùng tên') : err);
+
+async function createTemplate(user, body) {
+  const venueId = scopeVenue(user, body.venueId);
+  const next = readTemplate(body);
+  await withTransaction(async (conn) => {
+    const [[venue]] = await conn.query('SELECT deleted_at FROM venues WHERE id = ? FOR SHARE', [venueId]);
+    if (!venue || venue.deleted_at) throw new HttpError(404, 'VENUE_NOT_FOUND', 'Không tìm thấy cơ sở');
+    const [res] = await conn.query(
+      'INSERT INTO shift_templates (venue_id, name, start_time, end_time, staff_needed, is_active) VALUES (?, ?, ?, ?, ?, ?)',
+      [venueId, next.name, next.start, next.end, next.staffNeeded, next.active],
+    ).catch((err) => { throw duplicateName(err); });
+    await audit.log(conn, { actorId: user.id, venueId, actionType: 'CREATE_SHIFT_TEMPLATE', entityType: 'SHIFT_TEMPLATE', entityId: res.insertId, newValues: snapshot(next) });
+  });
+  return { templates: await listTemplates(user, venueId) };
+}
+
+const snapshot = ({ name, start, end, staffNeeded, active }) => ({ name, start, end, staffNeeded, active });
+
+// Sửa mẫu ca. applyTo: 'NEW' (mặc định) chỉ áp dụng giờ mới cho lần xếp sau; 'UPCOMING' dời cả các ca đã xếp chưa tới giờ vào ca.
+// base: giá trị người sửa đang nhìn thấy; người khác vừa sửa xong thì báo để tải lại, không ghi đè lên nhau.
+async function updateTemplate(user, id, body) {
+  const applyTo = body.applyTo ?? 'NEW';
+  if (!['NEW', 'UPCOMING'].includes(applyTo)) throw new HttpError(400, 'VALIDATION_ERROR', 'Chưa chọn cách áp dụng giờ mới');
+  const early = await earlyMinutes();
+  const result = await withTransaction(async (conn) => {
+    const old = await loadTemplate(user, id, conn, 'FOR UPDATE');
+    if (body.base && Object.entries(snapshot(old)).some(([k, v]) => body.base[k] !== undefined && body.base[k] !== v)) {
+      throw new HttpError(409, 'SHIFT_TEMPLATE_CHANGED', `${old.name} vừa được người khác sửa. Đã tải lại số liệu mới, kiểm tra rồi sửa tiếp`);
+    }
+    const next = readTemplate(body, old);
+    const now = nowVN();
+    const { venueId } = old;
+
+    // Giảm số người cần thì các ngày đã xếp dư người phải được gỡ bớt trước
+    if (next.staffNeeded < old.staffNeeded) {
+      const [over] = await conn.query(
+        `SELECT work_date, COUNT(*) AS n FROM shift_assignments WHERE template_id = ? AND ends_at > ?
+          GROUP BY work_date HAVING COUNT(*) > ? ORDER BY work_date LIMIT 1`,
+        [id, now, next.staffNeeded],
+      );
+      if (over[0]) throw new HttpError(409, 'SHIFT_OVER_CAPACITY', `Ngày ${dayText(over[0].work_date)} đã xếp ${over[0].n} người cho ca này, gỡ bớt trước khi giảm xuống ${next.staffNeeded} người`);
+    }
+
+    let plan = { moved: [], kept: [] };
+    if (next.timeChanged && applyTo === 'UPCOMING') {
+      plan = await planMove(conn, await lockUnfinished(conn, id, now, early), next, now, early, 'FOR SHARE');
+      if (plan.conflicts.length) {
+        const c = plan.conflicts[0];
+        const more = plan.conflicts.length > 1 ? ` và ${plan.conflicts.length - 1} trường hợp khác` : '';
+        throw new HttpError(409, 'SHIFT_OVERLAP', `Giờ mới làm ${c.fullName} trùng với ${c.otherShift || 'ca khác'} ${c.otherStart.slice(11, 16)}–${c.otherEnd.slice(11, 16)} ngày ${dayText(c.otherStart)}${more}. Chưa thay đổi gì`, { conflicts: plan.conflicts });
+      }
+      if (plan.moved.length) {
+        await conn.query(
+          'UPDATE shift_assignments SET starts_at = TIMESTAMP(work_date, ?), ends_at = TIMESTAMP(work_date, ?) + INTERVAL ? MINUTE WHERE id IN (?)',
+          [next.start, next.start, next.length, plan.moved.map((a) => a.id)],
+        );
+      }
+    }
+    await conn.query('UPDATE shift_templates SET name = ?, start_time = ?, end_time = ?, staff_needed = ?, is_active = ? WHERE id = ?', [next.name, next.start, next.end, next.staffNeeded, next.active, id])
+      .catch((err) => { throw duplicateName(err); });
+    // Đổi tên: ca chưa kết thúc hiện tên mới, ca đã qua giữ tên lúc làm
+    if (next.name !== old.name) await conn.query('UPDATE shift_assignments SET shift_name = ? WHERE template_id = ? AND ends_at > ?', [next.name, id, now]);
+    await audit.log(conn, {
+      actorId: user.id, venueId, actionType: 'SAVE_SHIFT_TEMPLATE', entityType: 'SHIFT_TEMPLATE', entityId: id,
+      oldValues: snapshot(old), newValues: { ...snapshot(next), ...(plan.moved.length && { movedShifts: plan.moved.length }) },
+    });
+    return { venueId, moved: plan.moved.length, kept: plan.kept.length };
+  }, DEADLOCK_RETRY);
+  return { templates: await listTemplates(user, result.venueId), moved: result.moved, kept: result.kept };
+}
+
+// Xóa hẳn mẫu ca. Ca đang diễn ra thì chưa xóa được. Còn ca sắp tới thì phải xác nhận gỡ đúng số ca đã thấy (removeUpcoming).
+// Ca đã làm, chấm công và lương cũ giữ nguyên vì đã lưu riêng tên và giờ ca.
+async function deleteTemplate(user, id, { removeUpcoming } = {}) {
+  const early = await earlyMinutes();
+  const venueId = await withTransaction(async (conn) => {
+    const old = await loadTemplate(user, id, conn, 'FOR UPDATE');
+    const now = nowVN();
+    const { running, upcoming } = await lockUnfinished(conn, id, now, early);
+    if (running.length) {
+      const ends = running.map((a) => a.ends_at).sort().at(-1);
+      throw new HttpError(409, 'SHIFT_TEMPLATE_RUNNING', `${old.name} đang diễn ra (${[...new Set(running.map((a) => a.full_name))].join(', ')}). Xóa được sau ${ends.slice(11, 16)} ngày ${dayText(ends)}, hoặc chọn Ngừng dùng ngay bây giờ`);
+    }
+    if (upcoming.length && Number(removeUpcoming) !== upcoming.length) {
+      throw new HttpError(409, 'SHIFT_TEMPLATE_IN_USE', removeUpcoming === undefined
+        ? `${old.name} còn ${upcoming.length} lượt đã xếp sắp tới. Xác nhận gỡ các lượt này, hoặc chọn Ngừng dùng để giữ lịch`
+        : `Lịch của ${old.name} vừa thay đổi, hiện còn ${upcoming.length} lượt sắp tới. Kiểm tra lại rồi xóa`, { upcoming: upcoming.length });
+    }
+    if (upcoming.length) await conn.query('DELETE FROM shift_assignments WHERE id IN (?)', [upcoming.map((a) => a.id)]);
+    await conn.query('DELETE FROM shift_templates WHERE id = ?', [id]); // ca đã làm: template_id về NULL theo khóa ngoại
+    await audit.log(conn, {
+      actorId: user.id, venueId: old.venueId, actionType: 'DELETE_SHIFT_TEMPLATE', entityType: 'SHIFT_TEMPLATE', entityId: id, oldValues: snapshot(old),
+      ...(upcoming.length && { newValues: { removedShifts: upcoming.map((a) => `${a.full_name} ${dayText(a.work_date)}`) } }),
+    });
+    return old.venueId;
+  }, DEADLOCK_RETRY);
   return { templates: await listTemplates(user, venueId) };
 }
 
@@ -109,9 +287,9 @@ const toAssignment = (r) => ({
 });
 
 const ASSIGNMENT_SELECT = `
-  SELECT a.id, a.user_id, u.full_name, a.template_id, t.name AS shift_name, a.work_date, ${DT('a.starts_at')} AS starts_at, ${DT('a.ends_at')} AS ends_at,
+  SELECT a.id, a.user_id, u.full_name, a.template_id, COALESCE(a.shift_name, t.name) AS shift_name, a.work_date, ${DT('a.starts_at')} AS starts_at, ${DT('a.ends_at')} AS ends_at,
          ${DT('MIN(r.clock_in)')} AS clock_in, ${DT('MAX(r.clock_out)')} AS clock_out
-    FROM shift_assignments a JOIN users u ON u.id = a.user_id JOIN shift_templates t ON t.id = a.template_id
+    FROM shift_assignments a JOIN users u ON u.id = a.user_id LEFT JOIN shift_templates t ON t.id = a.template_id
     LEFT JOIN attendance_records r ON r.assignment_id = a.id`;
 
 async function schedule(user, { venueId, from, to }) {
@@ -126,33 +304,34 @@ async function assign(user, { userId, workDate, templateId }) {
   assertDate(workDate, 'workDate');
   const person = await staffOf(Number(userId));
   assertVenue(user, person.venue_id);
-  const [templates] = await pool.query('SELECT * FROM shift_templates WHERE id = ? AND venue_id = ? AND is_active = TRUE', [Number(templateId), person.venue_id]);
-  if (!templates[0]) throw new HttpError(404, 'NOT_FOUND', 'Không tìm thấy mẫu ca của cơ sở này');
-  const t = templates[0];
-  const startsAt = `${workDate} ${hhmm(t.start_time)}:00`;
-  const length = (toMinutes(t.end_time) - toMinutes(t.start_time) + 1440) % 1440;
-  const endsAt = addMinutes(startsAt, length);
   return withTransaction(async (conn) => {
     // Khóa đúng mẫu ca trước rồi mới tới người: hai người xếp cùng một ca cùng lúc phải chờ nhau, nên không bao giờ vượt số người cần.
+    // Giờ ca, số người, trạng thái đều đọc dưới khóa: Admin đang sửa, ngừng dùng hay xóa mẫu ca thì lượt xếp chờ xong rồi dùng số mới.
     // Luôn khóa theo thứ tự mẫu ca -> người để không tạo vòng chờ (deadlock).
-    const [[locked]] = await conn.query('SELECT staff_needed FROM shift_templates WHERE id = ? FOR UPDATE', [t.id]);
+    const [[row]] = await conn.query('SELECT * FROM shift_templates WHERE id = ? AND venue_id = ? FOR UPDATE', [Number(templateId), person.venue_id]);
+    if (!row) throw new HttpError(404, 'NOT_FOUND', 'Không tìm thấy mẫu ca của cơ sở này');
+    if (!row.is_active) throw new HttpError(409, 'SHIFT_TEMPLATE_INACTIVE', `${row.name} đã ngừng dùng, chọn ca khác`);
+    const t = toTemplate(row);
+    const startsAt = `${workDate} ${t.start}:00`;
+    const endsAt = addMinutes(startsAt, shiftLength(t.start, t.end));
     const [taken] = await conn.query(
       'SELECT u.full_name FROM shift_assignments a JOIN users u ON u.id = a.user_id WHERE a.template_id = ? AND a.work_date = ?',
       [t.id, workDate],
     );
-    if (taken.length >= locked.staff_needed) {
-      throw new HttpError(409, 'SHIFT_FULL', `${t.name} ngày ${workDate.slice(8, 10)}/${workDate.slice(5, 7)} đã đủ ${locked.staff_needed} người (${taken.map((r) => r.full_name).join(', ')})`);
+    if (taken.length >= t.staffNeeded) {
+      throw new HttpError(409, 'SHIFT_FULL', `${t.name} ngày ${dayText(workDate)} đã đủ ${t.staffNeeded} người (${taken.map((r) => r.full_name).join(', ')})`);
     }
     await lockStaff(conn, person.id); // xếp ca cho cùng một người lần lượt
-    const [overlap] = await conn.query('SELECT id FROM shift_assignments WHERE user_id = ? AND starts_at < ? AND ends_at > ?', [person.id, endsAt, startsAt]);
+    // Đọc bằng khóa để thấy cả ca vừa được người khác xếp (hoặc dời giờ) trong lúc chờ
+    const [overlap] = await conn.query('SELECT id FROM shift_assignments WHERE user_id = ? AND starts_at < ? AND ends_at > ? FOR SHARE', [person.id, endsAt, startsAt]);
     if (overlap[0]) throw new HttpError(409, 'SHIFT_OVERLAP', `${person.full_name} đã có ca trùng giờ`);
     const [res] = await conn.query(
-      'INSERT INTO shift_assignments (venue_id, user_id, template_id, work_date, starts_at, ends_at, created_by) VALUES (?, ?, ?, ?, ?, ?, ?)',
-      [person.venue_id, person.id, t.id, workDate, startsAt, endsAt, user.id],
-    );
+      'INSERT INTO shift_assignments (venue_id, user_id, template_id, shift_name, work_date, starts_at, ends_at, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+      [person.venue_id, person.id, t.id, t.name, workDate, startsAt, endsAt, user.id],
+    ).catch((err) => { throw err.code === 'ER_DUP_ENTRY' ? new HttpError(409, 'SHIFT_OVERLAP', `${person.full_name} đã được xếp ${t.name} ngày này`) : err; });
     await audit.log(conn, { actorId: user.id, venueId: person.venue_id, actionType: 'ASSIGN_SHIFT', entityType: 'SHIFT', entityId: res.insertId, newValues: { userId: person.id, workDate, shift: t.name } });
     return { id: res.insertId };
-  });
+  }, DEADLOCK_RETRY);
 }
 
 async function unassign(user, id) {
@@ -182,7 +361,7 @@ const toRecord = (r) => ({
   cashDiff: r.cash_expected === null || r.cash_expected === undefined || r.cash_counted === null || r.cash_counted === undefined ? null : r.cash_counted - r.cash_expected,
 });
 const RECORD_SELECT = `
-  SELECT r.id, r.user_id, u.full_name, r.assignment_id, t.name AS shift_name, ${DT('r.clock_in')} AS clock_in, ${DT('r.clock_out')} AS clock_out,
+  SELECT r.id, r.user_id, u.full_name, r.assignment_id, COALESCE(a.shift_name, t.name) AS shift_name, ${DT('r.clock_in')} AS clock_in, ${DT('r.clock_out')} AS clock_out,
          ${DT('a.starts_at')} AS starts_at, ${DT('a.ends_at')} AS ends_at, r.source, r.auto_closed, r.note, r.cash_expected, r.cash_counted
     FROM attendance_records r JOIN users u ON u.id = r.user_id
     LEFT JOIN shift_assignments a ON a.id = r.assignment_id LEFT JOIN shift_templates t ON t.id = a.template_id`;
@@ -196,8 +375,8 @@ async function openRecord(userId, db = pool) {
 // Kiểm tra cả giờ hết ca, không chờ tác vụ nền tự kết thúc ca.
 async function activeDuty(user, db = pool) {
   const [rows] = await db.query(
-    `SELECT r.id, ${DT('a.ends_at')} AS ends_at, t.name AS shift_name FROM attendance_records r
-       JOIN shift_assignments a ON a.id = r.assignment_id JOIN shift_templates t ON t.id = a.template_id
+    `SELECT r.id, ${DT('a.ends_at')} AS ends_at, COALESCE(a.shift_name, t.name) AS shift_name FROM attendance_records r
+       JOIN shift_assignments a ON a.id = r.assignment_id LEFT JOIN shift_templates t ON t.id = a.template_id
       WHERE r.user_id = ? AND r.venue_id = ? AND r.clock_out IS NULL AND a.ends_at > ?`,
     [user.id, user.venueId ?? 0, nowVN()],
   );
@@ -214,8 +393,8 @@ async function assertOnDuty(user) {
 // Ca sắp tới gần nhất chưa chấm công, để báo cho nhân viên khi chưa vào ca được
 async function nextShift(userId, now, db = pool) {
   const [rows] = await db.query(
-    `SELECT t.name, ${DT('a.starts_at')} AS starts_at, ${DT('a.ends_at')} AS ends_at FROM shift_assignments a
-       JOIN shift_templates t ON t.id = a.template_id LEFT JOIN attendance_records r ON r.assignment_id = a.id
+    `SELECT COALESCE(a.shift_name, t.name) AS name, ${DT('a.starts_at')} AS starts_at, ${DT('a.ends_at')} AS ends_at FROM shift_assignments a
+       LEFT JOIN shift_templates t ON t.id = a.template_id LEFT JOIN attendance_records r ON r.assignment_id = a.id
       WHERE a.user_id = ? AND a.ends_at > ? AND r.id IS NULL ORDER BY a.starts_at LIMIT 1`,
     [userId, now],
   );
@@ -233,7 +412,7 @@ async function clockIn(user) {
       // Chỉ vào ca theo lịch được phân công tại đúng cơ sở của mình, trong khung giờ ca (cho phép sớm vài phút).
       // Không có ca thì không vào được: tránh làm thay người khác hay tự ý vào ca để tính lương.
       const [shifts] = await conn.query(
-        `SELECT a.id, ${DT('a.starts_at')} AS starts_at, t.name FROM shift_assignments a JOIN shift_templates t ON t.id = a.template_id
+        `SELECT a.id, ${DT('a.starts_at')} AS starts_at, COALESCE(a.shift_name, t.name) AS name FROM shift_assignments a LEFT JOIN shift_templates t ON t.id = a.template_id
            LEFT JOIN attendance_records r ON r.assignment_id = a.id
           WHERE a.user_id = ? AND a.venue_id = ? AND a.starts_at <= ? AND a.ends_at > ? AND r.id IS NULL ORDER BY a.starts_at LIMIT 1`,
         [user.id, user.venueId, addMinutes(now, early), now],
@@ -374,10 +553,12 @@ async function addAttendance(user, body) {
   if (!note) throw new HttpError(400, 'VALIDATION_ERROR', 'Cần ghi lý do');
   const clockIn = normalizeDateTime(body.clockIn, 'clockIn');
   const clockOut = normalizeDateTime(body.clockOut, 'clockOut');
+  // Tìm ca ứng với giờ vào: ít nhất 15 phút trước giờ ca, hoặc theo mức vào sớm đang đặt nếu lớn hơn
+  const early = Math.max(15, await earlyMinutes());
   return withTransaction(async (conn) => {
     await lockStaff(conn, person.id);
     await writeRecord(conn, user, person, { clockIn, clockOut });
-    const [shifts] = await conn.query('SELECT id FROM shift_assignments WHERE user_id = ? AND starts_at <= ? AND ends_at > ? LIMIT 1', [person.id, addMinutes(clockIn, EARLY_CLOCK_IN_MINUTES), clockIn]);
+    const [shifts] = await conn.query('SELECT id FROM shift_assignments WHERE user_id = ? AND starts_at <= ? AND ends_at > ? LIMIT 1', [person.id, addMinutes(clockIn, early), clockIn]);
     const [res] = await conn.query(
       'INSERT INTO attendance_records (venue_id, user_id, assignment_id, clock_in, clock_out, source, note, updated_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
       [person.venue_id, person.id, shifts[0]?.id ?? null, clockIn, clockOut, 'MANAGER', note, user.id],
@@ -463,6 +644,6 @@ async function closedRecords(userId, month, db = pool) {
 }
 
 module.exports = {
-  listTemplates, saveTemplate, schedule, assign, unassign, clockIn, clockOut, myStatus, onDuty, assertOnDuty, autoClockOut,
+  listTemplates, clockRules, templateImpact, createTemplate, updateTemplate, deleteTemplate, schedule, assign, unassign, clockIn, clockOut, myStatus, onDuty, assertOnDuty, autoClockOut,
   listAttendance, addAttendance, updateAttendance, listHolidays, addHoliday, removeHoliday, holidaysAround, closedRecords, nowVN,
 };

@@ -8,6 +8,7 @@ import PageHeader from '../../components/PageHeader';
 import StatCard from '../../components/StatCard';
 import { Alert, Badge, Button, Card, Input, Modal, Select, Spinner } from '../../components/ui';
 import { Tabs } from '../finance/Finance';
+import ShiftTemplates from './ShiftTemplates';
 
 const clock = (dt) => dt?.slice(11, 16) ?? '';
 const nowVN = () => new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 19).replace('T', ' ');
@@ -169,11 +170,12 @@ function Records({ venueId, query }) {
   const { notify } = useFeedback();
   const [month, setMonth] = useState(todayVN().slice(0, 7));
   const [records, setRecords] = useState(null);
+  const [lateGrace, setLateGrace] = useState(5);
   const [staff, setStaff] = useState([]);
   const [editing, setEditing] = useState(null);
   const load = useCallback(() => {
     if (!venueId) return;
-    api(`/shifts/attendance?month=${month}${query}`).then((d) => setRecords(d.records)).catch((e) => notify.error(e.message));
+    api(`/shifts/attendance?month=${month}${query}`).then((d) => { setRecords(d.records); setLateGrace(d.rules.lateGraceMinutes); }).catch((e) => notify.error(e.message));
     api(`/shifts/schedule?from=${todayVN()}&to=${todayVN()}${query}`).then((d) => setStaff(d.staff.filter((s) => s.userId !== user.id))).catch(() => {});
   }, [venueId, month, query, notify, user.id]);
   useEffect(() => { load(); }, [load]);
@@ -221,7 +223,7 @@ function Records({ venueId, query }) {
                   </td>
                   <td className="px-4 py-2 text-xs text-slate-600">
                     <div className="flex flex-wrap items-center gap-1">
-                      {r.lateMinutes > 5 && <Badge tone="amber">Trễ {r.lateMinutes} phút</Badge>}
+                      {r.lateMinutes > lateGrace && <Badge tone="amber">Trễ {r.lateMinutes} phút</Badge>}
                       {r.autoClosed && <Badge tone="red">Quên ra ca</Badge>}
                       <span>{r.source === 'MANAGER' ? r.note : r.autoClosed ? 'Tự kết thúc lúc hết ca' : 'Tự chấm'}</span>
                     </div>
@@ -238,59 +240,7 @@ function Records({ venueId, query }) {
   );
 }
 
-function Templates({ venueId, query }) {
-  const { notify } = useFeedback();
-  const [templates, setTemplates] = useState(null);
-  const [form, setForm] = useState({ name: '', start: '06:00', end: '14:00', staffNeeded: 2 });
-  const load = useCallback(() => { if (venueId) api(`/shifts/templates${query.replace('&', '?')}`).then((d) => setTemplates(d.templates)).catch((e) => notify.error(e.message)); }, [venueId, query, notify]);
-  useEffect(() => { load(); }, [load]);
-  async function save(body, id) {
-    try {
-      const d = await api(id ? `/shifts/templates/${id}` : '/shifts/templates', { method: id ? 'PUT' : 'POST', body: { ...body, venueId } });
-      setTemplates(d.templates);
-      notify.success(id ? 'Đã cập nhật mẫu ca' : 'Đã thêm mẫu ca');
-      if (!id) setForm({ name: '', start: '06:00', end: '14:00', staffNeeded: 2 });
-    } catch (e) { notify.error(e.message); }
-  }
-  return (
-    <div className="grid gap-6 xl:grid-cols-[1fr_340px]">
-      <Card className="p-0">
-        {!templates ? <Spinner /> : templates.map((t) => (
-          <div key={t.id} className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 px-4 py-3 first:border-0">
-            <div>
-              <p className="font-semibold">{t.name} {!t.active && <Badge tone="slate">Ngừng dùng</Badge>}</p>
-              <p className="text-sm tabular-nums text-slate-600">{t.start}–{t.end}{t.overnight ? ' (qua đêm)' : ''} · cần {t.staffNeeded} người</p>
-            </div>
-            <div className="flex items-center gap-2">
-              <label className="flex items-center gap-1 text-sm text-slate-600">
-                Số người
-                <select className="h-8 rounded-md border border-slate-200 px-1" value={t.staffNeeded} onChange={(e) => save({ name: t.name, start: t.start, end: t.end, active: t.active, staffNeeded: Number(e.target.value) }, t.id)} aria-label={`Số người cần cho ${t.name}`}>
-                  {Array.from({ length: 10 }, (_, i) => i + 1).map((n) => <option key={n} value={n}>{n}</option>)}
-                </select>
-              </label>
-              <Button kind="secondary" className="px-3 py-1 text-sm" onClick={() => save({ name: t.name, start: t.start, end: t.end, active: !t.active }, t.id)}>{t.active ? 'Ngừng dùng' : 'Dùng lại'}</Button>
-            </div>
-          </div>
-        ))}
-      </Card>
-      <Card className="self-start">
-        <h2 className="mb-3 font-semibold">Thêm mẫu ca</h2>
-        <div className="flex flex-col gap-3">
-          <Input label="Tên ca" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
-          <div className="grid grid-cols-2 gap-3">
-            <Input label="Bắt đầu" type="time" value={form.start} onChange={(e) => setForm({ ...form, start: e.target.value })} />
-            <Input label="Kết thúc" type="time" value={form.end} onChange={(e) => setForm({ ...form, end: e.target.value })} />
-          </div>
-          <Input label="Số người cần cho ca" type="number" min="1" max="20" value={form.staffNeeded} onChange={(e) => setForm({ ...form, staffNeeded: Number(e.target.value) })} />
-          <Button onClick={() => save(form)} disabled={!form.name.trim()}>Thêm mẫu ca</Button>
-          <p className="text-xs text-slate-600">Giờ kết thúc nhỏ hơn giờ bắt đầu là ca qua nửa đêm. Ban đêm tính từ 22h đến 6h (Điều 106 BLLĐ 2019). Xếp đủ số người cần thì ca đó không nhận thêm người, kể cả khi hai người cùng xếp một lúc.</p>
-        </div>
-      </Card>
-    </div>
-  );
-}
-
-// Ca làm: xếp lịch theo tuần, xem ai đang trong ca, sửa chấm công, quản lý mẫu ca
+// Ca làm: xếp lịch theo tuần, xem ai đang trong ca, sửa chấm công, cấu hình mẫu ca
 export default function ShiftPlanner() {
   const scope = useVenueScope();
   const [tab, setTab] = useState('week');
@@ -301,11 +251,11 @@ export default function ShiftPlanner() {
       <PageHeader title="Ca làm & chấm công" subtitle="Xếp ca theo tuần, theo dõi vào ra ca, giờ công đổ thẳng vào bảng lương" scope={scope} />
       {!scope.venueId ? <Alert kind="warning">Chọn một cơ sở để xếp ca.</Alert> : (
         <>
-          <Tabs tabs={[['week', 'Lịch tuần'], ['duty', 'Đang trong ca'], ['records', 'Chấm công'], ['templates', 'Mẫu ca']]} value={tab} onChange={setTab} />
+          <Tabs tabs={[['week', 'Lịch tuần'], ['duty', 'Đang trong ca'], ['records', 'Chấm công'], ['templates', 'Cấu hình ca']]} value={tab} onChange={setTab} />
           {tab === 'week' && <Week key={scope.venueId} {...props} />}
           {tab === 'duty' && <OnDuty key={scope.venueId} {...props} />}
           {tab === 'records' && <Records key={scope.venueId} {...props} />}
-          {tab === 'templates' && <Templates key={scope.venueId} {...props} />}
+          {tab === 'templates' && <ShiftTemplates key={scope.venueId} {...props} />}
         </>
       )}
     </div>

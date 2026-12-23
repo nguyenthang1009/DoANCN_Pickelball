@@ -711,9 +711,10 @@ CREATE TABLE shift_assignments (
     id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     venue_id INT UNSIGNED NOT NULL,
     user_id INT UNSIGNED NOT NULL,
-    template_id INT UNSIGNED NOT NULL,
+    template_id INT UNSIGNED NULL,                -- NULL: mẫu ca đã bị xóa, ca đã làm vẫn giữ tên và giờ bên dưới
+    shift_name VARCHAR(50) NULL,                  -- Tên ca lúc làm, đổi tên hay xóa mẫu ca không đổi lịch sử
     work_date DATE NOT NULL,
-    starts_at DATETIME NOT NULL,                  -- Chốt giờ ca lúc xếp, sửa mẫu ca không đổi lịch cũ
+    starts_at DATETIME NOT NULL,                  -- Chốt giờ lúc xếp; sửa mẫu ca chỉ dời khi người sửa chọn và ca chưa tới giờ vào
     ends_at DATETIME NOT NULL,
     created_by INT UNSIGNED NOT NULL,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -721,7 +722,7 @@ CREATE TABLE shift_assignments (
     CONSTRAINT chk_assignment_times CHECK (ends_at > starts_at),
     CONSTRAINT fk_assign_venue FOREIGN KEY (venue_id) REFERENCES venues(id) ON DELETE RESTRICT,
     CONSTRAINT fk_assign_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE RESTRICT,
-    CONSTRAINT fk_assign_template FOREIGN KEY (template_id) REFERENCES shift_templates(id) ON DELETE RESTRICT,
+    CONSTRAINT fk_assign_shift_template FOREIGN KEY (template_id) REFERENCES shift_templates(id) ON DELETE SET NULL,
     CONSTRAINT fk_assign_creator FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE RESTRICT,
     INDEX idx_assign_venue_date (venue_id, work_date)
 ) ENGINE=InnoDB;

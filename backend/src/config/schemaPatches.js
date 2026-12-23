@@ -7,7 +7,7 @@ const PATCHES = [
   { table: 'users', column: 'locale', ddl: "ALTER TABLE users ADD COLUMN locale ENUM('vi', 'en') NOT NULL DEFAULT 'vi' AFTER can_review" },
   { table: 'users', column: 'booking_reminder', ddl: 'ALTER TABLE users ADD COLUMN booking_reminder BOOLEAN NOT NULL DEFAULT TRUE AFTER locale' },
   { table: 'bookings', column: 'reminded_at', ddl: 'ALTER TABLE bookings ADD COLUMN reminded_at TIMESTAMP NULL' },
-  // Cột đã có nhưng thiếu giá trị: needs là chuỗi phải có trong kiểu cột
+  // Cột đã có nhưng thiếu giá trị: needs là chuỗi phải có trong kiểu cột; nullable: cột phải cho phép NULL
   { table: 'email_outbox', column: 'template', needs: "'REMINDER'", ddl: "ALTER TABLE email_outbox MODIFY template ENUM('TICKET', 'CANCELLED', 'REFUND_FIX', 'REFUNDED', 'REMINDER') NOT NULL" },
   { table: 'venues', column: 'deleted_at', ddl: 'ALTER TABLE venues ADD COLUMN deleted_at TIMESTAMP NULL AFTER is_active' },
   { table: 'users', column: 'email_verified_at', ddl: 'ALTER TABLE users ADD COLUMN email_verified_at TIMESTAMP NULL AFTER locale', after: 'UPDATE users SET email_verified_at = NOW()' },
@@ -22,6 +22,9 @@ const PATCHES = [
   { table: 'users', column: 'light_pref', ddl: "ALTER TABLE users ADD COLUMN light_pref ENUM('PLAY', 'REST') NULL AFTER locale" },
   // Tài khoản đã xóa vĩnh viễn nhưng còn chứng từ: dòng giữ lại chỉ để các bảng khác không mất liên kết
   { table: 'users', column: 'deleted_at', ddl: 'ALTER TABLE users ADD COLUMN deleted_at TIMESTAMP NULL AFTER is_active' },
+  // Ca đã xếp giữ riêng tên ca và không còn phụ thuộc mẫu ca, để Admin sửa tên, xóa mẫu ca mà lịch sử chấm công không đổi
+  { table: 'shift_assignments', column: 'shift_name', ddl: 'ALTER TABLE shift_assignments ADD COLUMN shift_name VARCHAR(50) NULL AFTER template_id', after: 'UPDATE shift_assignments a JOIN shift_templates t ON t.id = a.template_id SET a.shift_name = t.name' },
+  { table: 'shift_assignments', column: 'template_id', nullable: true, ddl: 'ALTER TABLE shift_assignments DROP FOREIGN KEY fk_assign_template, MODIFY template_id INT UNSIGNED NULL, ADD CONSTRAINT fk_assign_shift_template FOREIGN KEY (template_id) REFERENCES shift_templates(id) ON DELETE SET NULL' },
 ];
 const TABLES = [
   `CREATE TABLE IF NOT EXISTS email_verifications (
@@ -43,12 +46,12 @@ const TABLES = [
 
 async function applySchemaPatches() {
   for (const p of PATCHES) {
-    const [[row]] = await pool.query('SELECT COUNT(*) AS n, MAX(column_type) AS type FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = ? AND column_name = ?', [p.table, p.column]);
-    if (Number(row.n) && (!p.needs || String(row.type).includes(p.needs))) continue;
+    const [[row]] = await pool.query('SELECT COUNT(*) AS n, MAX(column_type) AS type, MAX(is_nullable) AS nullable FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = ? AND column_name = ?', [p.table, p.column]);
+    if (Number(row.n) && (!p.needs || String(row.type).includes(p.needs)) && (!p.nullable || row.nullable === 'YES')) continue;
     try {
       await pool.query(p.ddl);
       if (p.after) await pool.query(p.after);
-      console.log(`Đã ${p.needs ? 'cập nhật' : 'thêm'} cột ${p.table}.${p.column}`);
+      console.log(`Đã ${p.needs || p.nullable ? 'cập nhật' : 'thêm'} cột ${p.table}.${p.column}`);
     } catch (err) {
       // Tài khoản CSDL không có quyền ALTER (thường gặp ở máy chủ thật): báo rõ câu lệnh để người quản trị chạy tay
       throw new Error(`Thiếu cột ${p.table}.${p.column} và không tự thêm được (${err.code}). Chạy lệnh sau trong MySQL rồi khởi động lại: ${p.ddl}${p.after ? `; ${p.after}` : ''}`);

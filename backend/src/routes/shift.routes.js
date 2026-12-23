@@ -15,14 +15,16 @@ router.post('/me/clock-in', can('attendance.self'), send((req) => shifts.clockIn
 router.post('/me/clock-out', can(), send((req) => shifts.clockOut(req.user, req.body || {})));
 
 // Quản lý xếp ca, xem ai đang trong ca, sửa chấm công
-router.get('/templates', can('shift.manage'), send(async (req) => ({ templates: await shifts.listTemplates(req.user, req.query.venueId) })));
-router.post('/templates', can('shift.manage'), send((req) => shifts.saveTemplate(req.user, req.body || {})));
-router.put('/templates/:id', can('shift.manage'), send((req) => shifts.saveTemplate(req.user, req.body || {}, id(req))));
+router.get('/templates', can('shift.manage'), send(async (req) => ({ templates: await shifts.listTemplates(req.user, req.query.venueId), rules: await shifts.clockRules() })));
+router.post('/templates', can('shift.manage'), send((req) => shifts.createTemplate(req.user, req.body || {})));
+router.get('/templates/:id/impact', can('shift.manage'), send((req) => shifts.templateImpact(req.user, id(req), req.query)));
+router.put('/templates/:id', can('shift.manage'), send((req) => shifts.updateTemplate(req.user, id(req), req.body || {})));
+router.delete('/templates/:id', can('shift.manage'), send((req) => shifts.deleteTemplate(req.user, id(req), req.body || {})));
 router.get('/schedule', can('shift.manage'), send((req) => shifts.schedule(req.user, req.query)));
 router.post('/schedule', can('shift.manage'), send((req) => shifts.assign(req.user, req.body || {})));
 router.delete('/schedule/:id', can('shift.manage'), send((req) => shifts.unassign(req.user, id(req))));
 router.get('/on-duty', can('shift.manage'), send(async (req) => ({ onDuty: await shifts.onDuty(req.user, req.query.venueId) })));
-router.get('/attendance', can('shift.manage'), send(async (req) => ({ records: await shifts.listAttendance(req.user, req.query) })));
+router.get('/attendance', can('shift.manage'), send(async (req) => ({ records: await shifts.listAttendance(req.user, req.query), rules: await shifts.clockRules() })));
 router.post('/attendance', can('shift.manage'), send((req) => shifts.addAttendance(req.user, req.body || {})));
 router.patch('/attendance/:id', can('shift.manage'), send((req) => shifts.updateAttendance(req.user, id(req), req.body || {})));
 
