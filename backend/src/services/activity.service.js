@@ -54,7 +54,7 @@ async function list(query = {}) {
     from: start, to: end, page, pageSize: size, total: Number(total),
     items: rows.map((r) => ({
       id: r.id, at: toVN(r.at), action: r.action_type, entityType: r.entity_type, entityId: r.entity_id,
-      entityLabel: r.booking_code || r.target_user || r.court_name || r.service_name || null,
+      entityLabel: (r.action_type === 'DELETE_USER' && parse(r.old_values)?.fullName) || r.booking_code || r.target_user || r.court_name || r.service_name || null,
       actor: r.actor_id ? { id: r.actor_id, name: r.actor_name, role: r.actor_role } : null,
       venue: r.venue_id ? { id: r.venue_id, name: r.venue_name } : null,
       oldValues: parse(r.old_values), newValues: parse(r.new_values), reason: r.reason,
@@ -64,7 +64,7 @@ async function list(query = {}) {
 
 // Danh sách người và loại thao tác để làm bộ lọc
 async function filters() {
-  const [actors] = await pool.query("SELECT id, full_name, role, venue_id FROM users WHERE role IN ('ADMIN', 'MANAGER', 'STAFF') ORDER BY role, full_name");
+  const [actors] = await pool.query("SELECT id, IF(deleted_at IS NULL, full_name, CONCAT(full_name, ' (đã xóa)')) AS full_name, role, venue_id FROM users WHERE role IN ('ADMIN', 'MANAGER', 'STAFF') ORDER BY role, full_name");
   const [actions] = await pool.query('SELECT action_type, COUNT(*) AS n FROM audit_logs GROUP BY action_type ORDER BY action_type');
   return {
     actors: actors.map((a) => ({ id: a.id, name: a.full_name, role: a.role, venueId: a.venue_id })),

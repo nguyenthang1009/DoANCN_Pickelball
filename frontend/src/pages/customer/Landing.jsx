@@ -9,6 +9,8 @@ import { summaryLine } from '../../lib/policyText';
 import HeroSlider from '../../components/HeroSlider';
 import { Ball, CountUp, Reveal } from '../../components/motion';
 import ReviewSlider from '../../components/ReviewSlider';
+import ContactPanel from '../../components/ContactPanel';
+import { Icon } from '../../components/icons';
 import { Button, Select } from '../../components/ui';
 
 const SLIDES = [
@@ -34,9 +36,10 @@ const FACTS = [
 ];
 
 const SERVICES = [
-  [msg('Thuê vợt'), msg('Có sẵn vợt cho người mới và khách quên mang vợt.')],
-  [msg('Bóng thi đấu'), msg('Mua bóng ngay tại quầy khi cần thay bóng mới.')],
-  [msg('Nước uống'), msg('Nước suối, nước điện giải cho giờ nghỉ giữa trận.')],
+  ['paddle', msg('Thuê vợt'), msg('Có sẵn vợt cho người mới và khách quên mang vợt.')],
+  ['ball', msg('Bóng thi đấu'), msg('Mua bóng ngay tại quầy khi cần thay bóng mới.')],
+  ['drink', msg('Nước uống'), msg('Nước suối, nước điện giải cho giờ nghỉ giữa trận.')],
+  ['bell', msg('Gọi món khi đang chơi'), msg('Đặt nước, thuê vợt ngay trên điện thoại, không phải rời sân.')],
 ];
 
 // Sơ đồ sân Pickleball: đường biên, lưới, vùng cấm vô-lê và đường giữa sân; các nét tự vẽ khi cuộn tới
@@ -137,6 +140,8 @@ export default function Landing() {
     [t('Giữ chỗ rồi mà chưa thanh toán thì sao?'), limits ? t('Ô được giữ cho bạn trong {{n}} phút. Hết thời gian mà chưa thanh toán, ô tự mở lại cho người khác.', { n: limits.holdMinutes }) : t('Ô được giữ trong một khoảng thời gian ngắn, hết hạn sẽ tự mở lại cho người khác.')],
     [t('Tôi có thể hủy đơn không?'), limits?.cancelPolicy ? `${t('Hủy được tới trước giờ chơi ở mục Lịch đặt, hủy càng sớm hoàn càng nhiều:')} ${limits.cancelPolicy.slice(0, 4).map((item) => { const p = summaryLine(item); return `${p.label.toLowerCase()}: ${p.refund.toLowerCase()}`; }).join('; ')}. ${t('Cơ sở hủy (bảo trì, sự cố) luôn hoàn 100%.')}` : t('Hủy được tới trước giờ chơi, hủy càng sớm hoàn càng nhiều.')],
     [t('Có đặt trực tiếp tại quầy được không?'), t('Được. Lễ tân đặt sân, nhận tiền mặt hoặc VietQR và bán kèm dịch vụ ngay tại quầy.')],
+    [t('Đến sân tôi cần đưa gì cho lễ tân?'), t('Chỉ cần mã QR trên vé điện tử. Mở vé ở mục Lịch đặt hoặc trong thư xác nhận gửi tới email của bạn.')],
+    [t('Chưa có vợt, chưa biết chơi thì đến được không?'), t('Được. Quầy lễ tân có vợt cho thuê, bóng và nước uống. Bạn chỉ cần mang giày thể thao và quần áo thoải mái.')],
   ];
 
   return (
@@ -288,20 +293,24 @@ export default function Landing() {
       </Section>
 
       <Section id="dich-vu" eyebrow={msg('Dịch vụ tại sân')} title={msg('Đến tay không vẫn chơi được')}>
-        <div className="grid gap-8 lg:grid-cols-[1fr_1.1fr] lg:items-center">
+        <div className="grid gap-8 lg:grid-cols-[1fr_1.1fr]">
+          {/* Hai cột cao bằng nhau: thẻ dịch vụ và ảnh cùng giãn theo chiều cao chung */}
           <div className="flex flex-col gap-4">
-            {SERVICES.map(([title, text], i) => (
-              <Reveal key={title} from="left" delay={i * 100} className="lift rounded-xl border border-slate-200 bg-white p-5">
-                <h3 className="text-xl font-semibold">{t(title)}</h3>
-                <p className="mt-1 text-slate-600">{t(text)}</p>
+            {SERVICES.map(([icon, title, text], i) => (
+              <Reveal key={title} from="left" delay={i * 100} className="lift flex flex-1 items-center gap-4 rounded-xl border border-slate-200 bg-white p-5">
+                <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-teal-50 text-teal-700"><Icon name={icon} className="h-6 w-6" /></span>
+                <div>
+                  <h3 className="text-xl font-semibold">{t(title)}</h3>
+                  <p className="mt-1 text-slate-600">{t(text)}</p>
+                </div>
               </Reveal>
             ))}
             <p className="text-sm text-slate-600">{t('Giá dịch vụ được niêm yết tại quầy và có thể khác nhau giữa các cơ sở.')}</p>
           </div>
           <Reveal from="right">
-            <div className="grid grid-cols-2 gap-3">
-              <img src={media('section.services').src} style={media('section.services').style} alt={media('section.services').alt} loading="lazy" className="col-span-2 aspect-[2/1] w-full rounded-xl object-cover" />
-              <img src={media('section.break').src} style={media('section.break').style} alt={media('section.break').alt} loading="lazy" className="col-span-2 aspect-[2/1] w-full rounded-xl object-cover" />
+            <div className="grid h-full gap-4 lg:min-h-[34rem] lg:grid-rows-2">
+              <div className="relative aspect-[2/1] overflow-hidden rounded-xl lg:aspect-auto"><img src={media('section.services').src} style={media('section.services').style} alt={media('section.services').alt} loading="lazy" className="absolute inset-0 h-full w-full object-cover" /></div>
+              <div className="relative aspect-[2/1] overflow-hidden rounded-xl lg:aspect-auto"><img src={media('section.break').src} style={media('section.break').style} alt={media('section.break').alt} loading="lazy" className="absolute inset-0 h-full w-full object-cover" /></div>
             </div>
           </Reveal>
         </div>
@@ -313,15 +322,18 @@ export default function Landing() {
       </Section>
 
       <Section id="hoi-dap" eyebrow={msg('Câu hỏi thường gặp')} title={msg('Trước khi đặt sân')} className="bg-white">
-        <div className="max-w-3xl divide-y divide-slate-200 border-y border-slate-200">
-          {faqs.map(([q, a]) => (
-            <details key={q} className="group py-4">
+        <div className="grid items-start gap-8 lg:grid-cols-[1.5fr_1fr] lg:gap-12">
+        <div className="divide-y divide-slate-200 border-y border-slate-200">
+          {faqs.map(([q, a], i) => (
+            <details key={q} open={i === 0} className="group py-4">
               <summary className="flex cursor-pointer list-none items-center justify-between gap-4 font-semibold">
                 {q}<span className="text-xl text-teal-700 transition group-open:rotate-45" aria-hidden="true">+</span>
               </summary>
               <p className="mt-2 text-slate-600">{a}</p>
             </details>
           ))}
+        </div>
+        <Reveal from="right"><ContactPanel venues={venues} /></Reveal>
         </div>
       </Section>
 

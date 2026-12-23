@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { courtName, dayMonth, venueName } from '../../lib/format';
 import { usePlaying } from '../../lib/playing';
 import OrderPanel from '../../components/OrderPanel';
+import LightPanel from '../../components/LightPanel';
 import { Icon } from '../../components/icons';
 import { Card } from '../../components/ui';
 
@@ -39,6 +40,7 @@ export default function Order() {
         <h1 className="sport-title text-3xl">{shortCourt(playing.courtName)}</h1>
         <p className="text-sm text-teal-50">{venueName(playing.venueName)} · {playing.startTime}–{playing.endTime} · {t('mã {{code}}', { code: playing.bookingCode })}</p>
       </div>
+      <LightPanel bookingCode={playing.bookingCode} />
       <OrderPanel booking={{ bookingCode: playing.bookingCode }} standalone />
     </div>
   );

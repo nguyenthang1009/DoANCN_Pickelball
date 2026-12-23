@@ -15,37 +15,48 @@ import ForgotPassword from './pages/auth/ForgotPassword';
 import ResetPassword from './pages/auth/ResetPassword';
 import VerifyEmail from './pages/auth/VerifyEmail';
 import { DutyGate } from './lib/duty';
+import { sessionHint } from './lib/api';
 
-// Trang nội bộ tải riêng (Chart.js, quét QR nặng) để trang đặt sân của khách nhẹ hơn
-const Pos = lazy(() => import('./pages/staff/Pos'));
-const CheckIn = lazy(() => import('./pages/staff/CheckIn'));
-const SellServices = lazy(() => import('./pages/staff/SellServices'));
-const DayBookings = lazy(() => import('./pages/staff/DayBookings'));
-const Shift = lazy(() => import('./pages/staff/Shift'));
-const Dashboard = lazy(() => import('./pages/manager/Dashboard'));
-const Courts = lazy(() => import('./pages/manager/Courts'));
-const Services = lazy(() => import('./pages/manager/Services'));
-const Refunds = lazy(() => import('./pages/manager/Refunds'));
-const Venues = lazy(() => import('./pages/admin/Venues'));
-const Users = lazy(() => import('./pages/admin/Users'));
-const Roles = lazy(() => import('./pages/admin/Roles'));
-const SiteContent = lazy(() => import('./pages/admin/SiteContent'));
-const LegalParameters = lazy(() => import('./pages/admin/LegalParameters'));
-const Invoices = lazy(() => import('./pages/staff/Invoices'));
-const MyPayslips = lazy(() => import('./pages/staff/MyPayslips'));
-const InvoiceDetail = lazy(() => import('./pages/shared/InvoiceDetail'));
-const Finance = lazy(() => import('./pages/finance/Finance'));
-const Payroll = lazy(() => import('./pages/finance/Payroll'));
-const Lighting = lazy(() => import('./pages/manager/Lighting'));
-const ShiftPlanner = lazy(() => import('./pages/manager/ShiftPlanner'));
-const Forecast = lazy(() => import('./pages/finance/Forecast'));
-const Activity = lazy(() => import('./pages/admin/Activity'));
-const MyAttendance = lazy(() => import('./pages/staff/MyAttendance'));
-const Account = lazy(() => import('./pages/customer/Account'));
-const Order = lazy(() => import('./pages/customer/Order'));
-const OnlineOrders = lazy(() => import('./pages/staff/OnlineOrders'));
-const Reviews = lazy(() => import('./pages/manager/Reviews'));
-const Configs = lazy(() => import('./pages/admin/Configs'));
+// Trang nội bộ tải riêng (Chart.js, quét QR nặng) để trang đặt sân của khách nhẹ hơn.
+// page() ghi nhớ đường dẫn của từng trang để lúc tải lại (F5) tải sẵn mã trang đang mở.
+const ROUTE_CHUNKS = {};
+const page = (paths, importer) => {
+  for (const p of [paths].flat().filter(Boolean)) ROUTE_CHUNKS[p] = importer;
+  return lazy(importer);
+};
+const Pos = page('/pos', () => import('./pages/staff/Pos'));
+const CheckIn = page('/check-in', () => import('./pages/staff/CheckIn'));
+const SellServices = page('/ban-dich-vu', () => import('./pages/staff/SellServices'));
+const DayBookings = page('/don-hom-nay', () => import('./pages/staff/DayBookings'));
+const Shift = page('/doanh-thu-ca', () => import('./pages/staff/Shift'));
+const Dashboard = page('/quan-ly/tong-quan', () => import('./pages/manager/Dashboard'));
+const Courts = page('/quan-ly/san', () => import('./pages/manager/Courts'));
+const Services = page('/quan-ly/dich-vu', () => import('./pages/manager/Services'));
+const Refunds = page('/quan-ly/hoan-tien', () => import('./pages/manager/Refunds'));
+const Venues = page('/quan-tri/co-so', () => import('./pages/admin/Venues'));
+const Users = page('/quan-tri/tai-khoan', () => import('./pages/admin/Users'));
+const Roles = page('/quan-tri/phan-quyen', () => import('./pages/admin/Roles'));
+const SiteContent = page('/quan-tri/noi-dung', () => import('./pages/admin/SiteContent'));
+const LegalParameters = page('/quan-tri/tham-so', () => import('./pages/admin/LegalParameters'));
+const Invoices = page('/hoa-don-co-so', () => import('./pages/staff/Invoices'));
+const MyPayslips = page('/phieu-luong', () => import('./pages/staff/MyPayslips'));
+const InvoiceDetail = page(null, () => import('./pages/shared/InvoiceDetail'));
+const Finance = page('/tai-chinh', () => import('./pages/finance/Finance'));
+const Payroll = page('/tien-luong', () => import('./pages/finance/Payroll'));
+const Lighting = page('/chieu-sang', () => import('./pages/manager/Lighting'));
+const ShiftPlanner = page('/ca-lam', () => import('./pages/manager/ShiftPlanner'));
+const Forecast = page('/du-bao', () => import('./pages/finance/Forecast'));
+const Activity = page('/quan-tri/nhat-ky', () => import('./pages/admin/Activity'));
+const MyAttendance = page('/cham-cong', () => import('./pages/staff/MyAttendance'));
+const Account = page('/tai-khoan', () => import('./pages/customer/Account'));
+const Order = page('/goi-mon', () => import('./pages/customer/Order'));
+const OnlineOrders = page('/don-goi-mon', () => import('./pages/staff/OnlineOrders'));
+const Reviews = page('/quan-ly/danh-gia', () => import('./pages/manager/Reviews'));
+const Configs = page('/quan-tri/van-hanh', () => import('./pages/admin/Configs'));
+
+// Tải lại trang: tải mã của trang đang mở song song với bước hỏi máy chủ ai đang đăng nhập, thay vì đợi xong mới tải.
+// Chỉ làm khi trình duyệt từng đăng nhập. Lỗi ở bước tải sẵn này bỏ qua: khi trang thật sự cần, lazy() tự báo lỗi như bình thường.
+if (sessionHint.get()) ROUTE_CHUNKS[window.location.pathname]?.().catch(() => {});
 
 // Phân quyền giao diện theo mã chức năng; backend vẫn kiểm tra lại mọi API
 const guard = (any, el) => <RequireAccess any={any}><Suspense fallback={<PageLoader />}>{el}</Suspense></RequireAccess>;

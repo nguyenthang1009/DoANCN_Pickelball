@@ -15,6 +15,8 @@ router.patch('/users/:id', can('user.manage'), users.setActive);
 router.patch('/users/:id/role', can('user.manage'), roles.assign);
 router.patch('/users/:id/profile', can('user.manage'), users.updateProfile);
 router.post('/users/:id/reset-password', can('user.manage'), users.resetPassword);
+router.get('/users/:id/delete-check', can('user.manage'), users.deleteCheck);
+router.delete('/users/:id', can('user.manage'), users.remove);
 
 // Nhật ký hoạt động và cảnh báo bất thường của nhân sự
 // Tham số vận hành: giới hạn đặt sân, số người chơi và phụ thu, ca trực
@@ -23,9 +25,11 @@ router.get('/configs', can('config.manage'), async (req, res) => res.json({ conf
 router.put('/configs', can('config.manage'), async (req, res) => res.json({ configs: await configs.update(req.body?.changes, req.user) }));
 // Ngày tính giá lễ: ngày lễ luật định lấy từ gói quy định, Admin thêm ngày riêng
 const priceDays = require('../services/priceDay.service');
-router.get('/price-days', can('config.manage'), async (req, res) => res.json({ days: await priceDays.upcoming() }));
-router.put('/price-days', can('config.manage'), async (req, res) => res.json({ days: await priceDays.save(req.body || {}, req.user) }));
-router.delete('/price-days/:date', can('config.manage'), async (req, res) => res.json({ days: await priceDays.remove(req.params.date, req.user) }));
+router.get('/price-days', can('config.manage'), async (req, res) => res.json(await priceDays.upcoming()));
+router.put('/price-days', can('config.manage'), async (req, res) => res.json(await priceDays.save(req.body || {}, req.user)));
+router.patch('/price-days/:date', can('config.manage'), async (req, res) => res.json(await priceDays.edit(req.params.date, req.body || {}, req.user)));
+router.delete('/price-days/:date', can('config.manage'), async (req, res) => res.json(await priceDays.remove(req.params.date, req.user)));
+router.post('/price-days/:date/hide', can('config.manage'), async (req, res) => res.json(await priceDays.hide(req.params.date, req.user)));
 router.get('/activity', can('audit.view'), async (req, res) => res.json(await activity.list(req.query)));
 router.get('/activity/filters', can('audit.view'), async (req, res) => res.json(await activity.filters()));
 router.get('/activity/alerts', can('audit.view'), async (req, res) => res.json(await activity.alerts(req.query)));

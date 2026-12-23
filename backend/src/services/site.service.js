@@ -7,7 +7,28 @@ const audit = require('./audit.service');
 
 const UPLOAD_DIR = path.join(__dirname, '..', '..', 'uploads', 'site');
 const PUBLIC_PREFIX = '/uploads/site/';
-const SETTING_KEYS = ['project_name', 'project_type', 'team_members', 'advisor', 'tech_stack', 'deployment', 'seller_name', 'seller_tax_code', 'seller_address', 'hotline'];
+const SETTING_KEYS = ['project_name', 'project_type', 'team_members', 'advisor', 'tech_stack', 'deployment', 'seller_name', 'seller_tax_code', 'seller_address', 'hotline', 'zalo', 'facebook'];
+
+// Kênh liên hệ thành đường dẫn khách bấm vào, nên chỉ nhận đúng số Zalo hoặc trang của Zalo, Facebook
+function cleanZalo(value) {
+  const v = value.trim();
+  if (!v) return '';
+  const phone = v.replace(/[\s.-]/g, '').replace(/^\+?84/, '0');
+  if (/^0\d{9}$/.test(phone)) return phone;
+  const link = v.match(/^(?:https?:\/\/)?zalo\.me\/([\w./-]+)$/i);
+  if (link) return `https://zalo.me/${link[1]}`;
+  throw new HttpError(400, 'VALIDATION_ERROR', 'Zalo: nhập số điện thoại 10 số hoặc đường dẫn zalo.me/…');
+}
+
+function cleanFacebook(value) {
+  const v = value.trim();
+  if (!v) return '';
+  if (/^[A-Za-z0-9.]{3,50}$/.test(v) && !/\.(com|me)$/i.test(v)) return `https://www.facebook.com/${v}`;
+  const link = v.match(/^(?:https?:\/\/)?((?:www\.|m\.|web\.)?facebook\.com|fb\.com|m\.me)\/([\w.%/-]+(?:\?[\w.%&=-]*)?)$/i);
+  if (link) return `https://${link[1].toLowerCase()}/${link[2]}`;
+  throw new HttpError(400, 'VALIDATION_ERROR', 'Facebook: nhập đường dẫn facebook.com/…, m.me/… hoặc tên trang');
+}
+const CLEANERS = { zalo: cleanZalo, facebook: cleanFacebook };
 
 // Vị trí ảnh của hệ thống. Ảnh riêng của khách hàng không thuộc nhóm này nên Admin không có API nào chạm tới.
 const assertKey = (key) => {
@@ -86,9 +107,10 @@ async function resetImage(key, actor) {
 async function saveSettings(values, actor) {
   const entries = Object.entries(values || {}).filter(([k]) => SETTING_KEYS.includes(k));
   if (!entries.length || entries.some(([, v]) => typeof v !== 'string' || v.length > 1000)) throw new HttpError(400, 'VALIDATION_ERROR', 'Nội dung không hợp lệ');
+  for (const entry of entries) entry[1] = (CLEANERS[entry[0]] ?? ((v) => v.trim()))(entry[1]);
   await pool.query(
     'INSERT INTO site_settings (setting_key, setting_value, updated_by) VALUES ? ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value), updated_by = VALUES(updated_by)',
-    [entries.map(([k, v]) => [k, v.trim(), actor.id])],
+    [entries.map(([k, v]) => [k, v, actor.id])],
   );
   await audit.log(pool, { actorId: actor.id, actionType: 'UPDATE_SITE_SETTINGS', entityType: 'SITE_SETTINGS', entityId: 0, newValues: Object.fromEntries(entries) });
   return settingsMap();

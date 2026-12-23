@@ -156,7 +156,7 @@ async function update(id, patch, actor) {
 
     // US-A01: gán Manager cho cơ sở; UNIQUE(manager_id) đảm bảo một Manager chỉ quản lý một cơ sở
     if (next.managerId !== null && next.managerId !== old.managerId) {
-      const [users] = await conn.query('SELECT id, role FROM users WHERE id = ?', [next.managerId]);
+      const [users] = await conn.query('SELECT id, role FROM users WHERE id = ? AND deleted_at IS NULL FOR UPDATE', [next.managerId]);
       if (!users[0] || users[0].role !== 'MANAGER') throw new HttpError(400, 'VALIDATION_ERROR', 'managerId phải là tài khoản có vai trò MANAGER');
       await conn.query('UPDATE users SET venue_id = ? WHERE id = ?', [id, next.managerId]);
     }

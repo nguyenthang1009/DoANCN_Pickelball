@@ -12,6 +12,8 @@ const WARNING_COOLDOWN_MS = 30000; // nháy cảnh báo tối đa một lần m�
 const TIMEOUT_MS = 3000; // bóng thật thường trả lời trong 100-200 ms, Wi-Fi chập chờn có lúc chậm hơn nhiều
 
 const bulbs = new Map(); // ip -> { level, warning, sentAt, online, error }
+const seen = new Map(); // ip -> đèn trả lời lần tìm gần nhất (có mã id cố định của bóng)
+const blocked = new Map(); // ip -> lý do ngừng gửi lệnh (địa chỉ đã thuộc thiết bị khác)
 let nextId = 1;
 
 // Chỉ cho kết nối tới địa chỉ trong mạng nội bộ, tránh dùng máy chủ để dò máy ngoài Internet
@@ -44,7 +46,11 @@ function discover(timeoutMs = 2500) {
       socket.bind(0, address, () => { try { socket.send(message, 1982, '239.255.255.250'); } catch { /* card không gửi được multicast */ } });
       return socket;
     });
-    setTimeout(() => { sockets.forEach((s) => { try { s.close(); } catch { /* đã đóng */ } }); resolve([...found.values()]); }, timeoutMs);
+    setTimeout(() => {
+      sockets.forEach((s) => { try { s.close(); } catch { /* đã đóng */ } });
+      for (const b of found.values()) seen.set(b.ip, b);
+      resolve([...found.values()]);
+    }, timeoutMs);
   });
 }
 
@@ -73,7 +79,14 @@ function sendOnce(ip, commands) {
       const lines = buffer.split('\r\n');
       buffer = lines.pop();
       for (const line of lines) {
-        const reply = JSON.parse(line);
+        // Thiết bị khác (máy in, camera) mở cùng cổng sẽ trả dữ liệu lạ: báo lỗi thay vì làm sập máy chủ
+        let reply;
+        try { reply = JSON.parse(line); } catch {
+          socket.destroy();
+          reject(Object.assign(new Error('Thiết bị trả lời không đúng giao thức đèn Yeelight'), { refused: true, notBulb: true }));
+          return;
+        }
+        if (!reply || typeof reply !== 'object') continue;
         if (reply.error) {
           socket.destroy();
           const quota = /quota/i.test(reply.error.message || '');
@@ -107,6 +120,7 @@ function commandsFor(level, startWarning) {
 
 // Đẩy kết quả điều khiển xuống đèn. Trả về trạng thái kết nối để hiện trên giao diện.
 async function apply(ip, { level, warning }) {
+  if (blocked.has(ip)) return status(ip);
   const prev = bulbs.get(ip) || {};
   const startWarning = warning && !prev.warning && Date.now() - (prev.warnedAt || 0) >= WARNING_COOLDOWN_MS;
   const changed = prev.level === undefined || startWarning
@@ -122,12 +136,13 @@ async function apply(ip, { level, warning }) {
 }
 
 function status(ip) {
+  if (blocked.has(ip)) return { online: false, level: null, error: blocked.get(ip), sentAt: null, blocked: true };
   const b = bulbs.get(ip);
   return b ? { online: b.online, level: b.level ?? null, error: b.error, sentAt: b.sentAt ? new Date(b.sentAt).toISOString() : null } : { online: null, level: null, error: null, sentAt: null };
 }
 
 // Đổi địa chỉ đèn thì quên trạng thái cũ để lần sau gửi lại đầy đủ
-const forget = (ip) => bulbs.delete(ip);
+const forget = (ip) => { bulbs.delete(ip); blocked.delete(ip); };
 
 // Đọc trạng thái hiện tại của đèn
 async function readProps(ip) {
@@ -136,4 +151,26 @@ async function readProps(ip) {
   return Object.fromEntries(keys.map((k, i) => [k, values[i]]));
 }
 
-module.exports = { apply, status, forget, isLanAddress, commandsFor, discover, send, readProps };
+// Xác minh thiết bị ở địa chỉ này là đèn Yeelight trước khi gán cho sân: hỏi trạng thái (get_prop)
+// và kiểm tra câu trả lời đúng dạng của đèn: bật/tắt và độ sáng 1-100. Máy in, camera, điện thoại
+// không mở cổng 55443 hoặc không trả lời đúng dạng này.
+async function identify(ip) {
+  let values;
+  try {
+    [values] = await sendOnce(ip, [['get_prop', ['power', 'bright', 'name']]]);
+  } catch (err) {
+    // Trả lỗi đúng dạng Yeelight (VD quá hạn mức lệnh) vẫn là đèn, chỉ đang bận
+    throw Object.assign(new Error(err.message), { code: err.notBulb ? 'NOT_A_BULB' : err.refused ? 'BULB_BUSY' : 'BULB_UNREACHABLE' });
+  }
+  const bright = Number(values?.[1]);
+  if (!Array.isArray(values) || !['on', 'off'].includes(values[0]) || !Number.isInteger(bright) || bright < 1 || bright > 100) {
+    throw Object.assign(new Error('Thiết bị trả lời không đúng dạng của đèn'), { code: 'NOT_A_BULB' });
+  }
+  return { power: values[0], bright, name: values[2] || '', id: seen.get(ip)?.id ?? null, model: seen.get(ip)?.model ?? null };
+}
+
+const seenAt = (ip) => seen.get(ip) ?? null;
+const block = (ip, reason) => blocked.set(ip, reason);
+const unblock = (ip) => blocked.delete(ip);
+
+module.exports = { apply, status, forget, isLanAddress, commandsFor, discover, send, readProps, identify, seenAt, block, unblock };

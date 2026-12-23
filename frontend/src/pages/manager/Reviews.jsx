@@ -109,7 +109,7 @@ export default function Reviews() {
             <Card key={r.id} className="flex flex-col gap-2">
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div>
-                  <div className="flex items-center gap-2"><StarDisplay value={r.rating} /><b>{r.author}</b>{!r.customerCanReview && <Badge tone="red">Đã khóa quyền đánh giá</Badge>}</div>
+                  <div className="flex items-center gap-2"><StarDisplay value={r.rating} /><b>{r.author}</b>{!r.customerCanReview && !r.customerDeleted && <Badge tone="red">Đã khóa quyền đánh giá</Badge>}</div>
                   <p className="text-xs text-slate-600">{r.courtName?.replace(/\s*\(.*\)/, '')} · {r.venueName} · chơi ngày {dayMonth(r.playedOn)} · đơn {r.bookingCode}{admin && r.customerPhone ? ` · ${r.customerPhone}` : ''}</p>
                 </div>
                 <Badge tone={STATUS[r.status][0]}>{STATUS[r.status][1]}</Badge>
@@ -129,7 +129,7 @@ export default function Reviews() {
                   {r.status === 'VISIBLE' && <Button kind="ghost" className="px-3 py-1 text-sm text-red-700" onClick={() => hide(r)}>{admin ? 'Ẩn' : 'Tạm ẩn'}</Button>}
                   {r.status === 'PENDING_REVIEW' && admin && <Button kind="secondary" className="px-3 py-1 text-sm" onClick={() => hide(r)}>Xác nhận ẩn</Button>}
                   {(r.status === 'PENDING_REVIEW' || (r.status === 'HIDDEN' && admin)) && <Button kind="secondary" className="px-3 py-1 text-sm" onClick={() => restore(r)}>Hiện lại</Button>}
-                  {admin && (r.customerCanReview
+                  {admin && !r.customerDeleted && (r.customerCanReview
                     ? <Button kind="ghost" className="px-3 py-1 text-sm text-red-700" onClick={() => lockUser(r)}>Khóa quyền đánh giá</Button>
                     : <Button kind="ghost" className="px-3 py-1 text-sm" onClick={() => unlockUser(r)}>Mở quyền đánh giá</Button>)}
                 </span>

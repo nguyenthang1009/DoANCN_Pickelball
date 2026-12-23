@@ -32,7 +32,7 @@ Nếu đăng nhập rồi mà không thấy bóng: kiểm tra lại vùng máy c
 
 - **Máy chạy backend** (laptop) phải bắt **cùng mạng Wi-Fi** (cùng modem) với bóng đèn. Bóng chỉ dùng Wi-Fi 2,4 GHz; laptop bắt Wi-Fi 5 GHz của cùng modem vẫn được.
 - Trong Windows, đặt mạng Wi-Fi đó là **Private** (Cài đặt → Mạng và Internet → Wi-Fi → chọn mạng → Private network). Lần đầu chạy, Windows hỏi có cho Node.js dùng mạng không thì chọn **Cho phép** ở mạng Private.
-- Nên **cố định IP** cho bóng: vào trang quản lý modem, phần DHCP, đặt địa chỉ cố định theo địa chỉ MAC của bóng. Không làm thì khi modem khởi động lại, bóng có thể đổi IP và phải gán lại.
+- Nên **cố định IP** cho bóng: vào trang quản lý modem, phần DHCP, đặt địa chỉ cố định theo địa chỉ MAC của bóng (DHCP reservation). Hệ thống đã tự theo kịp khi bóng đổi IP (mục 5), nhưng cố định IP vẫn là cách chắc chắn nhất, các hệ thống chiếu sáng thật đều làm vậy.
 
 ## 4. Kiểm tra đèn bằng script
 
@@ -68,6 +68,15 @@ Script in ra đầu vào, luật nào kích hoạt, trọng tâm và độ sáng
 4. Chấm cạnh tên đèn chuyển **xanh**, ghi "Đèn 192.168.x.x" là đã kết nối. Chấm **đỏ** là mất kết nối; dòng chữ đỏ bên dưới cho biết lý do.
 
 Từ đây, mỗi lần kết quả Fuzzy của Sân 01 thay đổi, đèn đổi theo trong khoảng 1–2 giây.
+
+### Làm sao biết thiết bị ở địa chỉ đó là đèn, không phải máy in?
+
+- **Tìm đèn trong mạng** không quét mọi thiết bị: hệ thống gửi câu hỏi riêng của Yeelight (`ST: wifi_bulb`, cổng 1982). Chỉ bóng Yeelight trả lời, kèm đời máy, danh sách lệnh và **mã bóng** cố định. Máy in, camera, TV, điện thoại không trả lời câu hỏi này.
+- **Bấm Lưu thì hệ thống xác minh:** hỏi trạng thái thiết bị ở địa chỉ đó (lệnh `get_prop` qua cổng 55443) và chỉ lưu khi câu trả lời đúng dạng của đèn (bật/tắt, độ sáng 1–100). Không có thiết bị thì báo "Không kết nối được thiết bị…"; thiết bị trả lời sai giao thức (máy in, camera) thì báo "Thiết bị … không phải đèn Yeelight".
+- **Router đổi IP:** khi chọn đèn từ danh sách tìm thấy, hệ thống lưu cả mã bóng (gõ IP tay thì hệ thống học mã khi thấy bóng ở đúng IP). Cứ 5 phút, và mỗi lần bấm Tìm đèn, hệ thống dò lại:
+  - thấy đúng bóng ở IP mới: tự đổi địa chỉ và ghi nhật ký `LIGHTING_BULB_MOVED`;
+  - IP cũ giờ là một bóng khác: ngừng gửi lệnh tới IP đó để không bật nhầm đèn, thẻ sân báo "Địa chỉ đèn đã đổi"; bấm Tìm đèn và gán lại;
+  - IP cũ giờ là máy in hay thiết bị không phải đèn: lệnh không tới được, thẻ sân báo mất kết nối, thiết bị kia không bị ảnh hưởng.
 
 **Một bóng chỉ gán cho một sân.** Muốn chuyển bóng sang sân khác thì xóa IP ở sân cũ, bấm Lưu, rồi mới gán cho sân mới. Hai sân cùng điều khiển một bóng sẽ gửi lệnh ngược nhau (sân không có đơn bảo tắt, sân có khách bảo bật), đèn tắt bật liên tục; hệ thống đã chặn việc này.
 
@@ -108,7 +117,10 @@ Bóng có model `xiaomi.light.*`, `mijia.light.*` hoặc không hiện trong app
 | Script không tìm thấy đèn | Chưa bật LAN Control; laptop khác mạng Wi-Fi với đèn; tường lửa chặn Node.js; mạng Wi-Fi đang để Public |
 | `ECONNREFUSED` khi kiểm tra IP | Đèn có trong mạng nhưng chưa bật LAN Control |
 | `timeout` khi kiểm tra IP | Sai IP hoặc khác mạng. Xem lại IP trong Mi Home |
-| Chấm đỏ "Đèn mất kết nối" trên web | Đèn bị tắt công tắc điện, đổi IP, hoặc laptop đổi mạng Wi-Fi |
+| Chấm đỏ "Đèn mất kết nối" trên web | Đèn bị tắt công tắc điện, đổi IP, hoặc laptop đổi mạng Wi-Fi. Bấm **Tìm đèn trong mạng**: nếu bóng đã đổi IP, hệ thống tự cập nhật |
+| "Thiết bị … không phải đèn Yeelight" khi Lưu | IP đó là máy in, camera hay thiết bị khác. Dùng nút Tìm đèn để chọn đúng đèn |
+| "Không kết nối được thiết bị…" khi Lưu | Sai IP, đèn đang tắt nguồn hoặc chưa bật LAN Control |
+| "Địa chỉ đèn đã đổi" trên thẻ sân | Router đã cấp IP cũ cho một bóng khác. Bấm Tìm đèn, chọn lại đúng bóng, Lưu |
 | Đèn tắt bật liên tục | Cùng một bóng đang gán cho hai sân (phiên bản cũ chưa chặn): gỡ bóng ở một sân |
 | "Đèn nhận quá nhiều lệnh trong một phút" | Bóng giới hạn khoảng 60 lệnh mỗi phút. Chờ khoảng 1 phút là đèn nhận lệnh lại |
 | Đèn phản hồi chậm hoặc bỏ qua lệnh | Đang mở thêm nhiều app điều khiển cùng lúc; đóng app Yeelight, Mi Home trên điện thoại khi trình diễn |

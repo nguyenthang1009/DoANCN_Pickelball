@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { api } from '../../lib/api';
 import { useDebounced, usePaged } from '../../lib/usePaged';
@@ -10,6 +10,84 @@ import ActionMenu, { MenuItem } from '../../components/ActionMenu';
 import { Alert, Badge, Button, Card, Input, Modal, Select, Spinner } from '../../components/ui';
 
 const ROLE = { ADMIN: 'Admin', MANAGER: 'Quản lý', STAFF: 'Lễ tân', CUSTOMER: 'Khách hàng' };
+
+// Hộp xóa vĩnh viễn: hỏi máy chủ những việc còn dang dở, hết việc mới cho gõ lại email để xóa
+function DeleteUser({ user, onClose, onDone }) {
+  const [check, setCheck] = useState(null);
+  const [error, setError] = useState('');
+  const [typed, setTyped] = useState('');
+  const [busy, setBusy] = useState(false);
+  const isCustomer = user.role === 'CUSTOMER';
+  const load = useCallback(() => {
+    setCheck(null);
+    setError('');
+    api(`/admin/users/${user.id}/delete-check`).then(setCheck).catch((e) => setError(e.message));
+  }, [user.id]);
+  useEffect(() => { load(); }, [load]);
+  const matched = typed.trim().toLowerCase() === user.email.toLowerCase();
+
+  async function remove(e) {
+    e.preventDefault();
+    if (!matched || busy) return;
+    setBusy(true);
+    setError('');
+    try {
+      await api(`/admin/users/${user.id}`, { method: 'DELETE', body: { confirmEmail: typed.trim() } });
+      onDone(user);
+    } catch (err) {
+      // Trong lúc mở hộp có thể phát sinh đơn hoặc ca mới: hiện lại danh sách việc còn dang dở
+      if (err.details?.blockers) setCheck((c) => ({ ...c, blockers: err.details.blockers }));
+      else setError(err.message);
+      setBusy(false);
+    }
+  }
+
+  const blocked = check?.blockers.length > 0;
+  return (
+    <Modal
+      title={`Xóa vĩnh viễn ${user.fullName}?`}
+      onClose={onClose}
+      footer={<>
+        <Button kind="secondary" type="button" onClick={onClose}>{blocked ? 'Đóng' : 'Giữ lại'}</Button>
+        {blocked
+          ? <Button kind="ghost" type="button" onClick={load}>Kiểm tra lại</Button>
+          : <Button kind="danger" type="submit" form="delete-user" loading={busy} disabled={!check || !matched}>Xóa vĩnh viễn</Button>}
+      </>}
+    >
+      {error && <Alert>{error}</Alert>}
+      {!check && !error && <Spinner label={isCustomer ? 'Đang kiểm tra đơn đặt, hoàn tiền, gọi món…' : 'Đang kiểm tra ca trực, lương, cơ sở đang quản lý…'} />}
+      {check && blocked && (
+        <div>
+          <p className="text-sm text-slate-700">Chưa xóa được vì còn việc chưa xong. Xử lý từng mục rồi bấm “Kiểm tra lại”. Cần chặn đăng nhập ngay thì dùng nút “Khóa”.</p>
+          <ul className="mt-3 space-y-2">
+            {check.blockers.map((b) => (
+              <li key={b.code} className="flex gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-900">
+                <span aria-hidden="true" className="font-bold">✕</span><span>{b.text}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {check && !blocked && (
+        <form id="delete-user" onSubmit={remove} className="space-y-3 text-sm text-slate-700">
+          <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 font-medium text-red-900">Không khôi phục được. Tài khoản bị đăng xuất ngay; email và số điện thoại này đăng ký lại được.</p>
+          {check.keepsHistory ? (
+            <div>
+              <p>Tài khoản đã có dữ liệu trong hệ thống nên phần chứng từ được giữ lại:</p>
+              <ul className="mt-2 list-disc space-y-1 pl-5">
+                <li><b>Xóa:</b> {isCustomer ? 'họ tên, ' : ''}email, số điện thoại, mật khẩu, ảnh đại diện{isCustomer ? ', sân yêu thích' : ''}.</li>
+                {isCustomer
+                  ? <li><b>Giữ:</b> đơn đặt, hóa đơn đã xuất (kèm tên người mua), sổ sách. Đánh giá hiện là “Khách ẩn danh”.</li>
+                  : <li><b>Giữ:</b> họ tên trên phiếu lương, chấm công, đơn đã bán, sổ sách và nhật ký.</li>}
+              </ul>
+            </div>
+          ) : <p>Tài khoản chưa phát sinh dữ liệu nào nên sẽ bị xóa hẳn khỏi hệ thống.</p>}
+          <Input label={`Gõ lại email “${user.email}” để xác nhận`} value={typed} onChange={(e) => setTyped(e.target.value)} autoComplete="off" spellCheck={false} />
+        </form>
+      )}
+    </Modal>
+  );
+}
 
 // US-A02, US-A03: Admin tạo tài khoản nội bộ (mật khẩu tạm, bắt đổi lần đầu), khóa / mở khóa
 export default function Users() {
@@ -24,6 +102,7 @@ export default function Users() {
   const [created, setCreated] = useState(null);
   const [editing, setEditing] = useState(null);
   const [creating, setCreating] = useState(false);
+  const [deleting, setDeleting] = useState(null);
   const [search, setSearch] = useState('');
   const [active, setActive] = useState('');
   const q = useDebounced(search);
@@ -99,6 +178,13 @@ export default function Users() {
     } catch (e) { notify.error(e.message); }
   }
 
+  function finishDelete(u) {
+    setDeleting(null);
+    if (created?.user.id === u.id) setCreated(null); // mật khẩu tạm của tài khoản vừa xóa không còn dùng được
+    notify.success(`Đã xóa vĩnh viễn ${u.fullName}`);
+    load();
+  }
+
   const assignedRole = roles.find((r) => r.id === Number(assigning?.roleId));
 
   async function assign() {
@@ -121,7 +207,7 @@ export default function Users() {
 
   return (
     <div>
-      <PageHeader title="Tài khoản" subtitle="Tạo tài khoản nhân sự, khóa / mở khóa">
+      <PageHeader title="Tài khoản" subtitle="Tạo tài khoản nhân sự, khóa / mở khóa, xóa vĩnh viễn">
         <Select label="Vai trò" value={filter} onChange={(e) => setFilter(e.target.value)}>
           <option value="">Tất cả</option>
           {Object.entries(ROLE).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
@@ -149,12 +235,13 @@ export default function Users() {
                     <td className="px-4 py-3 text-right">{u.id !== me.id && (
                       <div className="flex items-center justify-end gap-1 whitespace-nowrap">
                         <Button kind="secondary" className="px-3 py-1 text-sm" onClick={() => toggle(u)}>{u.isActive ? 'Khóa' : 'Mở khóa'}</Button>
-                        {u.role !== 'CUSTOMER' && (can('audit.view') || can('user.manage') || roles.length > 0) && (
+                        {(can('user.manage') || (u.role !== 'CUSTOMER' && (can('audit.view') || roles.length > 0))) && (
                           <ActionMenu>
-                            {can('user.manage') && <MenuItem onClick={() => setEditing({ user: u, fullName: u.fullName, phone: u.phone, venueId: u.venueId ?? '' })}>Sửa thông tin</MenuItem>}
-                            {roles.length > 0 && <MenuItem onClick={() => setAssigning({ user: u, roleId: u.roleId, venueId: u.venueId ?? '' })}>Đổi vai trò</MenuItem>}
-                            {can('user.manage') && <MenuItem onClick={() => resetPassword(u)}>Đặt lại mật khẩu</MenuItem>}
-                            {can('audit.view') && <MenuItem as={Link} to={`/quan-tri/nhat-ky?actor=${u.id}`}>Xem nhật ký</MenuItem>}
+                            {u.role !== 'CUSTOMER' && can('user.manage') && <MenuItem onClick={() => setEditing({ user: u, fullName: u.fullName, phone: u.phone, venueId: u.venueId ?? '' })}>Sửa thông tin</MenuItem>}
+                            {u.role !== 'CUSTOMER' && roles.length > 0 && <MenuItem onClick={() => setAssigning({ user: u, roleId: u.roleId, venueId: u.venueId ?? '' })}>Đổi vai trò</MenuItem>}
+                            {u.role !== 'CUSTOMER' && can('user.manage') && <MenuItem onClick={() => resetPassword(u)}>Đặt lại mật khẩu</MenuItem>}
+                            {u.role !== 'CUSTOMER' && can('audit.view') && <MenuItem as={Link} to={`/quan-tri/nhat-ky?actor=${u.id}`}>Xem nhật ký</MenuItem>}
+                            {can('user.manage') && <MenuItem danger onClick={() => setDeleting(u)}>Xóa vĩnh viễn</MenuItem>}
                           </ActionMenu>
                         )}
                       </div>
@@ -186,6 +273,7 @@ export default function Users() {
           </form>
         </Modal>
       )}
+      {deleting && <DeleteUser user={deleting} onClose={() => setDeleting(null)} onDone={finishDelete} />}
       {editing && (
         <Modal
           title={`Sửa thông tin: ${editing.user.fullName}`}

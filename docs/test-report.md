@@ -159,6 +159,7 @@ Lỗi phát hiện và đã sửa:
 | --- | --- | --- |
 | Trọng tâm lệch tới 0,16 điểm % so với scikit-fuzzy | So sánh với scikit-fuzzy | Tích phân theo hình thang thay cho cộng hình chữ nhật |
 | Điện tiết kiệm trong ngày hiện 0,00 kWh khi chưa đủ 10 Wh | Xem giao diện thật | Tính tới 1 Wh, dưới 1 kWh hiện bằng Wh |
+| Vừa tới giờ chơi, tỷ lệ tiết kiệm điện hiện số âm lớn (-748,9%) | Xem giao diện thật ngày 10/12/2026 | Điện đèn dẫn đường trước giờ chơi bị so với cách cũ chỉ tính giờ chơi. Nay tiết kiệm chỉ so trong giờ chơi, điện ngoài giờ chơi ghi riêng; chưa có giờ chơi thì ghi "Chưa có". Thêm 4 kiểm tra |
 | Lệnh xuống đèn bị gửi hai lần, nhật ký ghi trùng | `lighting-test.js` khi chạy cả bộ | Vòng điều khiển định kỳ và thao tác trên màn hình cùng tính lại một cơ sở. Nay mỗi cơ sở chỉ tính một lần tại một thời điểm. Thử lại với 10 yêu cầu cùng lúc và vòng điều khiển 1 giây: đèn nhận đúng một lượt lệnh; chạy bộ kiểm thử 3 lần liền đều 51/51 |
 | Mở trang chiếu sáng khoảng một phút thì bị đẩy ra trang đăng nhập, đăng nhập lại báo "thao tác quá nhanh" | Người dùng thử thật | Đọc danh sách đèn cũng phát sự kiện "đèn đã đổi", trang nhận được lại đọc tiếp nên thành vòng lặp vô hạn, vượt 600 request/phút. Đồng thời làm mới phiên bị chặn 429 bị hiểu nhầm là phiên hết hạn. Sửa: chỉ phát khi thật sự có thay đổi hoặc vừa có thao tác ghi; trang gom thông báo trong 1,5 giây; 429 hay mất mạng không đăng xuất; số đo cảm biến có giới hạn riêng. Thêm 3 kiểm tra; đo lại trên trình duyệt: 16 request trong 40 giây |
 
@@ -463,7 +464,26 @@ Lỗi tìm thấy trong đợt này và đã sửa:
 
 Chưa xử lý, cần biết: email đăng ký chưa xác minh chủ sở hữu; đăng ký bằng email đã có vẫn báo trùng; giới hạn tần suất nằm trong bộ nhớ một tiến trình; chưa có xác thực hai lớp cho Admin; chưa thuê bên ngoài kiểm thử xâm nhập.
 
-## 17. Chưa kiểm thử được
+## 17. Cấu hình ca
+
+Ngày chạy: 23/12/2026. `scripts/shift-template-test.js`: 51 kiểm tra, đạt hết. Chạy lại các bài liên quan, mỗi bài trên một CSDL vừa khởi tạo: shift 85, operations 63, member 76, integrity 32, venue-manage 49, user-delete 52, đạt hết. Nâng cấp CSDL từ bản cũ: đạt, chạy lần hai không đổi gì.
+
+| Tình huống | Kết quả | |
+| --- | --- | --- |
+| Dời giờ làm nhân viên trùng ca khác | `409 SHIFT_OVERLAP`, mẫu ca và lịch giữ nguyên | Đạt |
+| Đổi giờ khi lễ tân đang trong ca | Ca đang làm giữ giờ vào, giờ hết ca; ca sắp tới dời | Đạt |
+| Xóa mẫu ca đang có người làm | `409 SHIFT_TEMPLATE_RUNNING` | Đạt |
+| Xóa mẫu ca đã có chấm công cũ | Chấm công giữ tên ca, số phút công | Đạt |
+| Vừa xếp vừa đổi giờ (10 lần), vừa xếp vừa xóa (10 lần) cùng lúc | Không lượt nào lệch giờ hay mồ côi | Đạt |
+| Vào ca đúng lúc Admin sửa và xóa mẫu ca (8 lần) | Lượt chấm công luôn còn ca, đúng giờ | Đạt |
+
+Lỗi có từ trước, sửa trong đợt này: hai người cùng lúc xếp một nhân viên vào hai ca chồng giờ có thể lọt cả hai, vì bước kiểm tra trùng đọc số liệu cũ; nay đọc có khóa. Bảng chấm công ghi đi trễ theo mốc cố định 5 phút; nay theo mức Admin đặt.
+
+**Sửa, xóa ngày tính giá lễ** (23/12/2026): `scripts/customer-care-test.js` thêm 24 kiểm tra, tổng 88, đạt hết. Xóa ngày lễ thì sân về giá thường (cuối tuần vẫn giá cuối tuần), vẫn là ngày lễ khi tính lương; khôi phục thì về giá lễ. Ngày tự thêm đổi được tên và ngày, không dời được sang ngày đã có, kể cả khi hai người cùng dời một lúc; ngày lễ nhà nước không đổi ngày được và tên dùng tính lương giữ nguyên. Quản lý không sửa, không xóa được.
+
+**Trang chủ: đánh giá, liên hệ** (23/12/2026): `scripts/member-test.js` 79/79, `scripts/finance-test.js` 136/136. Đánh giá 4 sao nhận xét ngắn vẫn hiện, 3 sao không hiện; số lượt từng mức sao khớp tổng. Zalo, Facebook được chuẩn hóa khi lưu; đường dẫn chạy mã hoặc trang giả mạo bị từ chối.
+
+## 18. Chưa kiểm thử được
 
 - **PayOS thật**: chưa có `PAYOS_CLIENT_ID`, `PAYOS_API_KEY`, `PAYOS_CHECKSUM_KEY`. Cách ký chữ ký làm theo SDK chính thức của payOS; cần chạy thử với tài khoản PayOS sandbox trước khi demo.
 - **Quét QR bằng camera**: trình duyệt kiểm thử không có camera; đã kiểm luồng nhập mã tay và API quét QR (`/checkin/lookup` với chuỗi QR).

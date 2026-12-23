@@ -70,10 +70,13 @@ Các thao tác xóa, sửa của quản lý và Admin bị chặn ở backend kh
 | Đổi địa chỉ cơ sở | Không làm được khi còn đơn chưa chơi, vì vé đã gửi khách ghi địa chỉ cũ. Đổi tên thì luôn được, hóa đơn đã xuất giữ tên cũ |
 | Xóa cơ sở | Phải tạm ngừng trước và gõ lại đúng tên. Bị chặn khi còn: đơn từ hôm nay trở đi, đơn chờ hoàn tiền, khoản thanh toán trong 24 giờ chưa có kết quả, yêu cầu gọi món chưa xử lý, người đang trong ca, ca đã xếp từ hôm nay, lương chưa chi trả, tài khoản nhân viên còn thuộc cơ sở. Cơ sở chưa từng có giao dịch thì xóa hẳn; đã có thì ẩn đi nhưng giữ đơn, hóa đơn, sổ sách, lương (chứng từ kế toán lưu tối thiểu 10 năm) và khôi phục được |
 | Chỉnh đèn tay | Khi sân đang có khách, chỉnh tay chỉ tăng sáng được, không tắt hay giảm dưới mức Fuzzy tính |
+| Xóa vĩnh viễn tài khoản | Chỉ Admin, phải gõ lại đúng email, không tự xóa mình, không khôi phục được. Bị chặn khi còn: đơn đã thanh toán từ hôm nay, đơn chờ hoàn tiền, khoản thanh toán trong 24 giờ chưa có kết quả, món chưa giao, đang quản lý cơ sở, đang trong ca, ca đã xếp từ hôm nay, lương chưa chi trả. Tài khoản chưa phát sinh gì thì xóa hẳn khỏi CSDL. Đã có dữ liệu thì xóa thông tin cá nhân và khả năng đăng nhập (nhân sự giữ họ tên cho phiếu lương, nhật ký), còn đơn, hóa đơn, sổ cái, lương giữ nguyên. Cả hai trường hợp email và số điện thoại đăng ký lại được |
 | Khóa tài khoản nhân sự | Đang trong ca thì lượt chấm công kết thúc ngay lúc khóa |
 | Đổi vai trò, chuyển cơ sở | Không làm được khi nhân sự đang trong ca |
 | Ra ca | Luôn được phép khi đang có lượt mở, kể cả khi vai trò vừa bị gỡ quyền chấm công |
 | Xóa ca đã xếp | Ca đã có chấm công thì không xóa được |
+| Sửa giờ mẫu ca | Người sửa chọn: chỉ áp dụng cho lượt xếp sau, hoặc dời cả lịch sắp tới. Lượt đã tới giờ vào ca, đang làm, đã làm không bao giờ bị đổi giờ. Dời mà làm ai trùng ca khác thì chặn, không đổi gì |
+| Xóa mẫu ca | Không xóa được khi ca đang diễn ra. Còn lượt sắp tới thì phải xác nhận gỡ đúng số lượt đó. Chấm công, lương cũ giữ nguyên tên và giờ ca. Muốn giữ lịch thì chọn Ngừng dùng |
 | Xóa bảng lương | Chỉ bảng còn nháp |
 
 ## API
@@ -88,12 +91,16 @@ Các thao tác xóa, sửa của quản lý và Admin bị chặn ở backend kh
 | GET, POST | `/admin/users` | ADMIN |
 | PATCH | `/admin/users/:id` | ADMIN (khóa / mở khóa) |
 | PATCH | `/admin/users/:id/role` | ADMIN (đổi vai trò) |
+| GET | `/admin/users/:id/delete-check` | ADMIN (việc còn dang dở trước khi xóa) |
+| DELETE | `/admin/users/:id` (body `confirmEmail`) | ADMIN (xóa vĩnh viễn) |
 | GET, PUT | `/admin/configs` | ADMIN (tham số vận hành) |
 | GET | `/legal/overview`, `/legal/notice`; POST `/legal/packs/:code/ack` | MANAGER (cơ sở mình), ADMIN |
 | PUT; POST | `/legal/choices/:key`; `/legal/packs` (`?preview=1` xem trước), `/legal/overrides`, `/legal/overrides/:code/reset` | ADMIN |
 | GET, PUT | `/payroll/settings` | MANAGER (cơ sở mình), ADMIN |
 | POST | `/auth/forgot-password`, `/auth/reset-password` | Công khai, giới hạn tần suất (chỉ tài khoản khách) |
-| GET, PUT; DELETE | `/admin/price-days`, `/admin/price-days/:date` | ADMIN |
+| GET, PUT; DELETE | `/admin/price-days`, `/admin/price-days/:date` | ADMIN (DELETE: bỏ ngày sự kiện, hoặc khôi phục ngày lễ về giá lễ) |
+| POST | `/admin/price-days/:date/hide` | ADMIN (xóa ngày lễ luật định khỏi bảng giá) |
+| PATCH | `/admin/price-days/:date` | ADMIN (sửa tên, cách tính giá; ngày tự thêm đổi được cả ngày) |
 | PUT | `/bookings/:code/refund-info`, `/bookings/:code/refund-qr` | Chủ đơn đang chờ hoàn tiền |
 | GET | `/bookings/:code/refund-qr` | Chủ đơn; MANAGER của cơ sở, ADMIN |
 | POST; GET | `/bookings/:code/refund-fix`; `/bookings/refunds/history` | MANAGER (cơ sở mình), ADMIN |
@@ -144,6 +151,8 @@ Các thao tác xóa, sửa của quản lý và Admin bị chặn ở backend kh
 | POST | `/checkin/lookup` | STAFF, MANAGER đang trong ca (quét QR hoặc nhập mã đơn) |
 | POST | `/payments/payos/webhook` | PayOS (xác thực bằng chữ ký HMAC) |
 | POST | `/payments/mock/:code/pay` | Chỉ chế độ mock |
+| GET, POST; PUT, DELETE | `/shifts/templates`, `/shifts/templates/:id` | MANAGER (cơ sở mình), ADMIN (`applyTo` NEW / UPCOMING khi sửa giờ; `removeUpcoming` số lượt gỡ khi xóa) |
+| GET | `/shifts/templates/:id/impact?start=&end=` | MANAGER, ADMIN (xem trước lượt bị ảnh hưởng, người trùng ca) |
 | GET | `/reports/shift?date=` | STAFF (ca của mình), MANAGER (cơ sở), ADMIN (toàn hệ thống) |
 | GET | `/reports/revenue?from=&to=&venueId=` | MANAGER (cơ sở mình), ADMIN |
 
@@ -172,7 +181,7 @@ Mô hình ERP thu nhỏ, tiền lưu VND số nguyên, không dùng số thực:
 
 Hóa đơn hiện là chứng từ nội bộ, chưa phải hóa đơn điện tử có mã của cơ quan thuế; muốn dùng thật cần kết nối nhà cung cấp hóa đơn điện tử. Các tham số thuế là giá trị tham khảo, cần kế toán xác nhận.
 
-Admin thay ảnh hệ thống, chọn điểm lấy nét khi cắt ảnh theo khổ màn hình và sửa thông tin đồ án ở mục Ảnh & nội dung. Ảnh tải lên nằm ở `backend/uploads/` (không commit).
+Admin thay ảnh hệ thống, chọn điểm lấy nét khi cắt ảnh theo khổ màn hình và sửa thông tin đồ án ở mục Ảnh & nội dung. Tab Thông tin có nhóm Liên hệ trên trang chủ (điện thoại, Zalo, Facebook), hiện cạnh phần câu hỏi thường gặp; kênh để trống thì không hiện, đường dẫn chỉ nhận trang của Zalo và Facebook. Ảnh tải lên nằm ở `backend/uploads/` (không commit).
 
 ## Gói quy định pháp luật
 
@@ -204,7 +213,7 @@ Cơ sở dữ liệu tạo trước bản này cần chạy lại `bash scripts/
 
 ## Giá ngày lễ
 
-Ngày lễ tính giá cuối tuần. Danh sách ngày lễ lấy từ gói quy định pháp luật nên Tết, 30/4, 2/9 tự có, không nhập hai nơi. Admin thêm ngày sự kiện riêng hoặc cho một ngày lễ tính giá thường ở Quy tắc vận hành, mục Ngày tính giá lễ. Ngày nghỉ nội bộ của công ty không làm tăng giá sân. Đơn đã đặt giữ nguyên giá.
+Ngày lễ tính giá cuối tuần. Danh sách ngày lễ lấy từ gói quy định pháp luật nên Tết, 30/4, 2/9 tự có, không nhập hai nơi. Admin thêm ngày sự kiện riêng cho một ngày lễ tính giá thường, hoặc xóa ngày khỏi danh sách ở Quy tắc vận hành, mục Ngày tính giá lễ. Mỗi ngày sửa được: ngày tự thêm đổi tên và ngày, ngày lễ luật định đổi tên hiển thị và cách tính giá (không đổi ngày). Ngày lễ luật định đã xóa không tự quay lại khi gói quy định cập nhật và khôi phục được bất cứ lúc nào; xóa chỉ ảnh hưởng giá sân, lương ngày lễ của nhân viên không đổi. Ngày nghỉ nội bộ của công ty không làm tăng giá sân. Đơn đã đặt giữ nguyên giá.
 
 ## Thư gửi khách, quên mật khẩu, triển khai
 
@@ -254,7 +263,7 @@ Dành cho Admin: dự báo doanh thu từng ngày và tăng trưởng 30 ngày t
 - **Thêm vào lịch, chỉ đường:** vé còn hiệu lực có nút Google Calendar, tải tệp `.ics` cho lịch iPhone, Outlook (nhắc trước 1 giờ) và mở Google Maps tới địa chỉ cơ sở. Không cần khóa API.
 - **Đặt lại:** đơn đã tới ngày chơi có nút "Đặt lại", mở ma trận tuần kế tiếp cùng thứ, chọn sẵn sân, giờ và số người như lần trước. Khung đã có người đặt hoặc sân ngừng nhận khách thì báo để khách chọn khung khác, không tự giữ chỗ.
 - **Đánh giá sau buổi chơi:** chỉ đơn đã nhận sân, đã hết giờ chơi, trong 30 ngày, mỗi đơn một lần. Sao chung bắt buộc; sao cho sân, phục vụ và nhận xét không bắt buộc. Có nút "Bỏ qua" (không nhắc lại) và "Để sau". Nhận xét không được chứa đường link hay số điện thoại. Tên công khai rút gọn (VD "Hàng P.").
-- **Trang chủ:** dải đánh giá tích cực (từ 4 sao, có nhận xét) chạy ngang, dừng khi rê chuột; tắt hiệu ứng động thì cuộn tay.
+- **Trang chủ:** đánh giá 4 và 5 sao có nhận xét tự luân phiên, xen kẽ hai 5 sao rồi một 4 sao, dừng khi rê chuột; bên cạnh có điểm trung bình, số lượt từng mức sao (tính cả đánh giá thấp), lọc riêng 5 sao hoặc 4 sao.
 - **Kiểm duyệt:** Quản lý xem, trả lời công khai, tạm ẩn (chờ Admin xem lại) và gỡ lệnh tạm ẩn của mình. Admin ẩn hẳn, hiện lại, khóa hoặc mở quyền đánh giá của một tài khoản. Mọi thao tác ghi nhật ký.
 - **Gọi món khi đang chơi:** khách đã nhận sân, còn trong giờ chơi gọi nước, thuê vợt ở trang **Gọi món** (`/goi-mon`). Hệ thống tự tìm buổi đang chơi của tài khoản: thanh trên cùng có nút "Gọi món" và mọi trang có nút nổi "Gọi nước, vợt" kèm số đơn chờ giao, không phải mở vé. Lễ tân đang trong ca thấy đơn ngay ở mục "Đơn gọi món", mang ra sân, thu tiền mặt hoặc chuyển khoản rồi bấm giao, lúc đó mới ghi hóa đơn bán hàng. Tối đa 3 đơn chờ mỗi buổi; khách hủy được khi chưa giao; lễ tân từ chối phải ghi lý do.
 
@@ -273,6 +282,8 @@ Admin chỉnh trên giao diện (chỉ các khóa cho phép, có giới hạn h�
 | Nhiều khách (và lễ tân tại quầy) cùng bấm một ô | Khóa duy nhất `active_slot_lock` trên từng ô 30 phút của từng sân: CSDL chỉ nhận đúng một đơn, người sau nhận "Khung giờ vừa có người giữ chỗ" và ma trận tự tải lại |
 | Hai người cùng xếp người vào một ca đã đủ người | Mỗi mẫu ca có số người cần (`staff_needed`). Xếp ca khóa dòng mẫu ca (`SELECT … FOR UPDATE`) rồi mới đếm, người sau phải chờ và nhận `SHIFT_FULL` |
 | Hai nhân viên cùng bấm vào ca trực chỉ cần một người | Chỉ người đã được xếp mới vào ca được (`NO_ASSIGNED_SHIFT`); mỗi người một lượt mở nhờ khóa duy nhất `open_user_id` |
+| Admin sửa giờ, ngừng dùng hay xóa mẫu ca đúng lúc có người xếp ca hoặc vào ca | Mọi bên khóa theo cùng thứ tự mẫu ca, nhân sự, ca đã xếp rồi đọc lại số liệu. Lượt xếp chờ xong dùng giờ mới; lượt đã vào ca giữ nguyên giờ |
+| Hai người cùng xếp một nhân viên vào hai ca chồng giờ | Khóa dòng nhân sự, kiểm tra trùng bằng đọc có khóa nên thấy cả lượt vừa ghi; người sau nhận `SHIFT_OVERLAP` |
 | Hai lễ tân cùng bấm giao một đơn gọi món | Khóa dòng đơn gọi món; người sau thấy đơn đã xử lý, tiền chỉ ghi một lần |
 | Khách đặt sân đúng lúc Admin đổi giờ, tạm ngừng hay xóa cơ sở | Đặt sân đọc lại giờ mở cửa và trạng thái cơ sở, sân dưới khóa chia sẻ (`FOR SHARE`); Admin khóa dòng cơ sở (`FOR UPDATE`) trước khi đếm đơn. Một bên phải chờ bên kia xong, nên không đơn nào lọt ra ngoài giờ mới hay vào cơ sở đã ngừng |
 | Khách bấm gửi đơn gọi món dồn dập | Khóa đơn đặt sân ngay câu lệnh đầu tiên của transaction rồi mới đếm đơn chờ, nên không lọt quá 3 đơn |
@@ -313,7 +324,8 @@ Hủy càng sớm hoàn càng nhiều: người hủy sớm không mất tiền,
 
 ## Ca làm và chấm công
 
-- **Xếp ca:** mẫu ca theo cơ sở (sáng, chiều, đêm trực) kèm số người cần, lịch tuần cho từng nhân sự, chặn xếp trùng giờ và chặn xếp dư người kể cả khi hai người xếp cùng lúc. Ca chốt giờ lúc xếp nên sửa mẫu ca không đổi lịch cũ.
+- **Xếp ca:** mẫu ca theo cơ sở (sáng, chiều, đêm trực) kèm số người cần, lịch tuần cho từng nhân sự, chặn xếp trùng giờ và chặn xếp dư người kể cả khi hai người xếp cùng lúc. Ca đã xếp lưu riêng tên và giờ nên sửa, xóa mẫu ca không đổi lịch sử.
+- **Cấu hình ca** (tab trong Ca làm & chấm công; Admin mọi cơ sở, Quản lý cơ sở mình): thêm, sửa, ngừng dùng, xóa mẫu ca. Mỗi ca dài 1 đến 12 giờ, có thể qua nửa đêm. Trước khi lưu thấy ngay bao nhiêu lượt sẽ dời, ai bị trùng ca. Hai người cùng sửa thì người sau được báo tải lại, không ghi đè. CSDL cũ tự nâng cấp khi khởi động backend.
 - **Chấm công:** nhân viên chỉ vào ca được khi đã được xếp ca hôm đó tại cơ sở của mình, từ 15 phút trước giờ bắt đầu ca (`CLOCK_IN_EARLY_MINUTES`) tới giờ hết ca. Chưa được xếp ca thì không vào được, tránh người khác vào làm thay. Giờ công tính từ giờ bắt đầu ca dù vào sớm; vào trễ quá 5 phút (`LATE_GRACE_MINUTES`) bị đánh dấu đi muộn. Mỗi người chỉ có một lượt đang mở; CSDL chặn bằng ràng buộc duy nhất nên bấm nhiều lần cùng lúc vẫn chỉ ghi một lượt.
 - **Tự kết thúc ca:** ra ca muộn chỉ tính tới giờ hết ca. Quên ra ca thì tác vụ nền (mỗi phút) tự kết thúc lượt đúng giờ hết ca và đánh dấu "Quên ra ca", nên lương không bị tính dư.
 - **Chỉ thao tác khi đang trong ca:** đặt sân tại quầy, bán dịch vụ, check-in, tạo link thu tiền chỉ làm được khi đang trong ca được phân công (quyền có cờ `requires_shift`). Ngoài ca, giao diện hiện thẻ "Bạn chưa vào ca" kèm giờ ca tới; hết giờ ca thì tự khóa lại.
@@ -398,6 +410,7 @@ DB_NAME=pickleball_booking node scripts/security-test.js http://localhost:3000/a
 DB_NAME=pickleball_booking PAYOS_CHECKSUM_KEY=<giống server> node scripts/finance-test.js http://localhost:3000/api
 DB_NAME=pickleball_booking IOT_DEVICE_KEY=<khóa> node scripts/lighting-test.js http://localhost:3000/api
 DB_NAME=pickleball_booking node scripts/shift-test.js http://localhost:3000/api
+DB_NAME=pickleball_booking_e2e node scripts/shift-template-test.js http://localhost:3000/api
 DB_NAME=pickleball_booking node scripts/forecast-test.js http://localhost:3000/api
 DB_NAME=pickleball_booking node scripts/operations-test.js http://localhost:3000/api
 DB_NAME=pickleball_booking node scripts/member-test.js http://localhost:3000/api
@@ -408,6 +421,7 @@ DB_NAME=pickleball_booking node scripts/customer-care-test.js http://localhost:3
 DB_NAME=pickleball_booking node scripts/attack-test.js http://localhost:3000/api
 DB_NAME=pickleball_booking node scripts/paging-test.js http://localhost:3000/api
 DB_NAME=pickleball_booking_e2e node scripts/venue-manage-test.js http://localhost:3000/api
+DB_NAME=pickleball_booking_e2e node scripts/user-delete-test.js http://localhost:3000/api
 DB_NAME=pickleball_booking_e2e node scripts/reminder-test.js http://localhost:3000/api
 DB_NAME=pickleball_booking node scripts/production-test.js
 ```

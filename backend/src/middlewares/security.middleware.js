@@ -71,6 +71,14 @@ const uploadLimiter = limiter({
   keyGenerator: (req) => `user:${req.user.id}`,
 });
 
+// Đổi cảnh đèn: bấm liên tục làm đèn chớp tắt và đầy nhật ký, mỗi tài khoản tối đa 30 lần trong 10 phút
+const lightingLimiter = limiter({
+  windowMs: 10 * 60 * 1000,
+  limit: 30,
+  message: 'Bạn đổi đèn quá nhiều lần, vui lòng thử lại sau ít phút',
+  keyGenerator: (req) => `user:${req.user.id}`,
+});
+
 // Chống CSRF lớp thứ hai (lớp đầu là cookie SameSite): request ghi dữ liệu kèm cookie phiên phải đến từ nguồn được phép
 function verifyOrigin(req, res, next) {
   if (['GET', 'HEAD', 'OPTIONS'].includes(req.method)) return next();
@@ -82,4 +90,4 @@ function verifyOrigin(req, res, next) {
   return next();
 }
 
-module.exports = { apiLimiter, deviceLimiter, loginLimiter, authLimiter, resetLimiter, mailIpLimiter, uploadLimiter, verifyOrigin };
+module.exports = { apiLimiter, deviceLimiter, loginLimiter, authLimiter, resetLimiter, mailIpLimiter, uploadLimiter, lightingLimiter, verifyOrigin };

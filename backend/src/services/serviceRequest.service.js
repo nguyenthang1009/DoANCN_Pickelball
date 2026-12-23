@@ -56,7 +56,7 @@ async function hydrate(rows) {
 }
 
 const REQUEST_SELECT = `
-  SELECT q.*, b.booking_code, c.name AS court_name, u.full_name AS customer_name, u.phone AS customer_phone, h.full_name AS handler_name,
+  SELECT q.*, b.booking_code, c.name AS court_name, u.full_name AS customer_name, IF(u.deleted_at IS NULL, u.phone, NULL) AS customer_phone, h.full_name AS handler_name,
          (SELECT TIME_FORMAT(MAX(s.end_time), '%H:%i') FROM booking_slots s WHERE s.booking_id = q.booking_id) AS end_time
     FROM service_requests q JOIN bookings b ON b.id = q.booking_id JOIN courts c ON c.id = q.court_id
     JOIN users u ON u.id = q.customer_id LEFT JOIN users h ON h.id = q.handled_by`;

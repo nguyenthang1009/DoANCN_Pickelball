@@ -58,7 +58,7 @@ async function login({ identifier, password, ip }) {
   assertRequired({ identifier, password }, ['identifier', 'password']);
   const key = String(identifier).trim().toLowerCase();
   const [rows] = await pool.query(
-    'SELECT id, full_name, email, phone, role, venue_id, is_active, must_change_password, created_at, password_hash, locale, email_verified_at FROM users WHERE email = ? OR phone = ? LIMIT 1',
+    'SELECT id, full_name, email, phone, role, venue_id, is_active, must_change_password, created_at, password_hash, locale, email_verified_at FROM users WHERE (email = ? OR phone = ?) AND deleted_at IS NULL LIMIT 1',
     [key, key],
   );
   // MySQL so chuỗi không phân biệt dấu và bỏ qua ký tự rỗng: "stàff@" khớp "staff@". Phải trùng đúng từng ký tự,

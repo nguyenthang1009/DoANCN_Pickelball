@@ -143,6 +143,13 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR
   check('Bỏ qua thì không nhắc nữa', !(await call('/reviews/pending', { token: customer })).data.pending.some((p) => p.bookingCode === skipped.bookingCode));
   const hl = await call('/reviews/highlights');
   check('Trang chủ hiện đánh giá tích cực, ẩn tên đầy đủ', hl.data.reviews.some((r) => r.id === created.data.review.id && r.author === 'Hàng P.' && r.customerPhone === undefined));
+  const dist = hl.data.distribution;
+  check('Trang chủ kèm số lượt theo từng mức sao', dist.map((d) => d.stars).join() === '5,4,3,2,1' && dist.reduce((n, d) => n + d.count, 0) === hl.data.total, JSON.stringify(dist));
+  await db.query("UPDATE reviews SET rating = 4, comment = 'Ổn' WHERE id = ?", [created.data.review.id]);
+  check('Đánh giá 4 sao nhận xét ngắn vẫn hiện ở trang chủ', (await call('/reviews/highlights')).data.reviews.some((r) => r.id === created.data.review.id && r.rating === 4));
+  await db.query("UPDATE reviews SET rating = 3 WHERE id = ?", [created.data.review.id]);
+  check('Đánh giá 3 sao không hiện ở trang chủ', !(await call('/reviews/highlights')).data.reviews.some((r) => r.id === created.data.review.id));
+  await db.query('UPDATE reviews SET rating = 5, comment = ? WHERE id = ?', [created.data.review.comment, created.data.review.id]);
   const rid = created.data.review.id;
   expectError('Lễ tân không quản lý đánh giá', await call('/reviews/manage', { token: staff }), 403, 'FORBIDDEN');
   const rep = await call(`/reviews/${rid}/reply`, { method: 'PATCH', token: manager, body: { reply: 'Cảm ơn bạn, hẹn gặp lại!' } });

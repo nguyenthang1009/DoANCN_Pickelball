@@ -89,7 +89,7 @@ async function updateProfile(user, { fullName, phone }) {
   if (phone !== undefined && !isPhone(phone)) throw new HttpError(400, 'VALIDATION_ERROR', 'Số điện thoại gồm 10 số, bắt đầu bằng 0');
   if (name === undefined && phone === undefined) throw new HttpError(400, 'VALIDATION_ERROR', 'Chưa có thông tin nào để lưu');
   try {
-    await pool.query('UPDATE users SET full_name = COALESCE(?, full_name), phone = COALESCE(?, phone) WHERE id = ?', [name ?? null, phone ?? null, user.id]);
+    await pool.query('UPDATE users SET full_name = COALESCE(?, full_name), phone = COALESCE(?, phone) WHERE id = ? AND deleted_at IS NULL', [name ?? null, phone ?? null, user.id]);
   } catch (err) {
     userService.rethrowDuplicate(err);
   }
@@ -118,7 +118,7 @@ async function setAvatar(user, buffer) {
   const url = `${AVATAR_PREFIX}${crypto.randomBytes(12).toString('hex')}.${ext}`;
   await fs.promises.writeFile(path.join(AVATAR_DIR, path.basename(url)), buffer);
   const old = await userService.findById(user.id);
-  await pool.query('UPDATE users SET avatar_url = ? WHERE id = ?', [url, user.id]);
+  await pool.query('UPDATE users SET avatar_url = ? WHERE id = ? AND deleted_at IS NULL', [url, user.id]);
   removeAvatarFile(old.avatarUrl);
   return userService.findById(user.id);
 }
@@ -151,4 +151,4 @@ async function removeFavorite(user, courtId) {
   return favorites(user.id);
 }
 
-module.exports = { profile, updateProfile, setLocale, setReminder, setAvatar, removeAvatar, favorites, addFavorite, removeFavorite, AVATAR_DIR };
+module.exports = { profile, updateProfile, setLocale, setReminder, setAvatar, removeAvatar, removeAvatarFile, favorites, addFavorite, removeFavorite, AVATAR_DIR };

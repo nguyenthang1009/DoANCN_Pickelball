@@ -316,6 +316,15 @@ html {
   box-shadow: 8px 0 30px rgb(15 23 42 / 0.25);
 }
 
+/* Vạch xám của khung trang nội bộ lúc đang kiểm tra đăng nhập */
+.skeleton-bar {
+  background: linear-gradient(90deg, rgb(255 255 255 / 0.06), rgb(255 255 255 / 0.14), rgb(255 255 255 / 0.06));
+  background-size: 200% 100%;
+  animation: skeleton-shine 1.4s ease-in-out infinite;
+}
+@keyframes skeleton-shine { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+@media (prefers-reduced-motion: reduce) { .skeleton-bar { animation: none; } }
+
 .staff-link {
   position: relative;
   isolation: isolate;
@@ -592,8 +601,27 @@ main table tbody tr:hover {
   transition: x1 0.4s ease, x2 0.4s ease, x 0.4s ease;
 }
 
+/* Ô đèn của khách: bóng đèn tròn sáng theo độ sáng thật, đổi mượt khi chọn cảnh */
+.light-meter {
+  position: relative;
+  width: 3rem;
+  height: 3rem;
+  flex-shrink: 0;
+  border-radius: 9999px;
+  background: radial-gradient(circle at 50% 45%, rgb(254 249 195 / calc(0.25 + var(--glow) * 0.75)), rgb(253 224 71 / calc(var(--glow) * 0.9)) 45%, #334155 46%);
+  box-shadow: 0 0 calc(var(--glow) * 28px) calc(var(--glow) * 6px) rgb(253 224 71 / calc(var(--glow) * 0.55));
+  transition: box-shadow 0.8s ease, background 0.8s ease;
+}
+.light-meter span {
+  position: absolute;
+  inset: 0.85rem;
+  border-radius: 9999px;
+  background: rgb(255 255 255 / calc(var(--glow) * 0.9));
+}
+
 @media (prefers-reduced-motion: reduce) {
   .court-warning, .lamp-glow { animation: none; }
+  .light-meter { transition: none; }
 }
 
 /* Ca trực: dải trạng thái ở đầu trang nhân sự và khung chặn trang thao tác tại quầy */
@@ -601,6 +629,7 @@ main table tbody tr:hover {
 @media (min-width: 1024px) { .duty-bar { padding-left: 2rem; padding-right: 2rem; } }
 .duty-bar-on { background: #ecfdf5; color: #065f46; border-color: #a7f3d0; }
 .duty-bar-off { background: linear-gradient(90deg, #fffbeb, #fef3c7); color: #92400e; border-color: #fde68a; }
+.duty-bar-pending { background: #f8fafc; border-color: #e2e8f0; color: transparent; }
 .duty-dot { width: 0.55rem; height: 0.55rem; border-radius: 9999px; background: #10b981; box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.6); animation: duty-pulse 2s infinite; flex-shrink: 0; }
 .duty-bar-link { margin-left: auto; flex-shrink: 0; border-radius: 9999px; background: #0f766e; color: #fff; padding: 0.25rem 0.85rem; font-weight: 600; }
 .duty-bar-link:hover { background: #115e59; }
@@ -853,10 +882,11 @@ main table tbody tr:hover {
 .type-caret-idle { opacity: 0.35; }
 .review-reply { animation: rise-in 0.35s ease-out backwards; }
 .review-paused { position: absolute; left: 1.5rem; bottom: 0.25rem; border-radius: 9999px; background: #0f172a; color: #fff; padding: 0.15rem 0.6rem; font-size: 0.7rem; font-weight: 600; opacity: 0.8; }
-.review-dot { position: relative; border-radius: 9999px; padding: 2px; opacity: 0.55; transition: opacity 0.25s, transform 0.25s; }
-.review-dot:hover, .review-dot:focus-visible { opacity: 1; transform: translateY(-2px); outline: none; }
-.review-dot-on { opacity: 1; box-shadow: 0 0 0 2px #0f766e; }
-.review-dot-progress { position: absolute; left: 10%; right: 10%; bottom: -6px; height: 3px; border-radius: 3px; background: #84cc16; transform-origin: left; animation: dot-progress linear both; }
+.review-row { position: relative; display: flex; width: 100%; align-items: center; gap: 0.75rem; overflow: hidden; border-radius: 0.9rem; border: 1px solid #e2e8f0; background: #fff; padding: 0.6rem 0.8rem; text-align: left; transition: border-color 0.2s, background 0.2s; }
+.review-row:hover { border-color: #99f6e4; background: #f0fdfa; }
+.review-row:focus-visible { outline: 3px solid #0f766e; outline-offset: 1px; }
+.review-row-on { border-color: #0f766e; background: #f0fdfa; }
+.review-row-progress { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: #84cc16; transform-origin: left; animation: dot-progress linear both; }
 @keyframes review-bob { 0%, 100% { transform: translateY(0) rotate(-0.4deg); } 50% { transform: translateY(-10px) rotate(0.4deg); } }
 @keyframes review-in { from { opacity: 0; transform: translateY(18px) scale(0.97); filter: blur(3px); } to { opacity: 1; transform: none; filter: none; } }
 @keyframes review-out { to { opacity: 0; transform: translateY(-14px) scale(0.98); filter: blur(3px); } }
@@ -864,7 +894,7 @@ main table tbody tr:hover {
 @keyframes glow-breathe { 50% { opacity: 0.55; transform: scale(0.96); } }
 @keyframes dot-progress { from { transform: scaleX(0); } to { transform: scaleX(1); } }
 @media (prefers-reduced-motion: reduce) {
-  .review-float, .review-enter, .review-leave, .review-glow, .type-caret, .review-dot-progress { animation: none; }
+  .review-float, .review-enter, .review-leave, .review-glow, .type-caret, .review-row-progress { animation: none; }
 }
 
 /* Tìm kiếm, lọc, chuyển trang dùng chung cho các danh sách dài */

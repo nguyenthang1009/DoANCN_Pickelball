@@ -8,6 +8,7 @@ import { downloadIcs, googleCalendarUrl, mapsUrl } from '../../lib/calendar';
 import { useBookingWatch } from '../../lib/socket';
 import { Alert, Card, CheckinBadge, PaymentBadge, Spinner } from '../../components/ui';
 import OrderPanel from '../../components/OrderPanel';
+import LightPanel from '../../components/LightPanel';
 import CancelPolicy from '../../components/CancelPolicy';
 
 const Row = ({ label, children }) => (
@@ -97,6 +98,7 @@ export default function Ticket() {
               </div>
             </Card>
           )}
+          {booking.checkinStatus === 'CHECKED_IN' && <LightPanel bookingCode={booking.bookingCode} />}
           {booking.checkinStatus === 'CHECKED_IN' && <OrderPanel booking={booking} />}
           {booking.checkinStatus === 'PENDING' && (
             <>

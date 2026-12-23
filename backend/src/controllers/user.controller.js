@@ -1,4 +1,5 @@
 const userService = require('../services/user.service');
+const userDelete = require('../services/userDelete.service');
 
 async function listUsers(req, res) {
   const { role, venueId, q, active, page, size } = req.query;
@@ -35,4 +36,12 @@ async function resetPassword(req, res) {
   res.json(await userService.resetPassword(Number(req.params.id), req.user));
 }
 
-module.exports = { listUsers, createInternalUser, listVenueStaff, setActive, listAllVenues, updateProfile, resetPassword };
+async function deleteCheck(req, res) {
+  res.json(await userDelete.deleteCheck(Number(req.params.id), req.user));
+}
+
+async function remove(req, res) {
+  res.json(await userDelete.remove(Number(req.params.id), req.body || {}, req.user));
+}
+
+module.exports = { deleteCheck, remove, listUsers, createInternalUser, listVenueStaff, setActive, listAllVenues, updateProfile, resetPassword };

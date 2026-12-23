@@ -22,6 +22,7 @@ CREATE TABLE venues (
     manager_id INT UNSIGNED NULL UNIQUE,         -- US-A01: Mỗi cơ sở tối đa 1 Manager
     is_active BOOLEAN NOT NULL DEFAULT TRUE,
     deleted_at TIMESTAMP NULL,                   -- Đã xóa nhưng còn giao dịch: ẩn đi, giữ hóa đơn và sổ sách
+    light_customer_control BOOLEAN NOT NULL DEFAULT TRUE, -- Khách đã nhận sân được tự chọn cảnh đèn sân của mình
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
 ) ENGINE=InnoDB;
@@ -38,11 +39,13 @@ CREATE TABLE users (
     role ENUM('ADMIN', 'MANAGER', 'STAFF', 'CUSTOMER') NOT NULL DEFAULT 'CUSTOMER',
     venue_id INT UNSIGNED NULL,                  -- G7, BR15: Cơ sở được gán cho Staff/Manager
     is_active BOOLEAN NOT NULL DEFAULT TRUE,     -- G7, US-A03: Khóa/Mở khóa tài khoản
+    deleted_at TIMESTAMP NULL,                   -- Đã xóa vĩnh viễn nhưng còn chứng từ: thông tin cá nhân đã xóa, giữ dòng cho khóa ngoại
     must_change_password BOOLEAN NOT NULL DEFAULT FALSE, -- US-S10: Đổi MK lần đầu với nội bộ
     avatar_url VARCHAR(255) NULL,                -- Ảnh đại diện trên trang cá nhân
     can_review BOOLEAN NOT NULL DEFAULT TRUE,    -- Admin khóa quyền đánh giá khi vi phạm tiêu chuẩn cộng đồng
     locale ENUM('vi', 'en') NOT NULL DEFAULT 'vi', -- Ngôn ngữ khách chọn: website và thư gửi khách (trang nội bộ luôn tiếng Việt)
     email_verified_at TIMESTAMP NULL,            -- Khách nhập đúng mã OTP gửi qua email; chưa xác thực thì chưa đăng nhập được
+    light_pref ENUM('PLAY', 'REST') NULL,        -- Cảnh đèn khách chọn gần nhất, lần sau nhận sân đèn tự theo
     password_reset_token VARCHAR(255) NULL,      -- US-C03: Đặt lại mật khẩu
     password_reset_expires TIMESTAMP NULL,
     token_valid_after INT UNSIGNED NOT NULL DEFAULT 0, -- Giây Unix: token truy cập cấp trước mốc này không dùng được nữa (đổi, đặt lại mật khẩu)
@@ -290,6 +293,7 @@ CREATE TABLE holidays (
     holiday_date DATE PRIMARY KEY,                -- Ngày tính giá riêng; ngày lễ luật định nằm ở public_holidays
     name VARCHAR(150) NOT NULL,
     is_holiday BOOLEAN NOT NULL DEFAULT TRUE,     -- FALSE: ngày lễ nhưng vẫn tính giá thường
+    is_hidden BOOLEAN NOT NULL DEFAULT FALSE,     -- TRUE: Admin đã xóa ngày lễ này khỏi bảng giá, khôi phục được; không ảnh hưởng lương
     created_by INT UNSIGNED NULL,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT fk_holidays_creator FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL
@@ -643,6 +647,12 @@ CREATE TABLE court_lighting (
     mode ENUM('AUTO', 'MANUAL') NOT NULL DEFAULT 'AUTO',
     manual_level TINYINT UNSIGNED NULL,
     bulb_ip VARCHAR(15) NULL,                     -- Đèn Yeelight trong mạng nội bộ
+    bulb_id VARCHAR(32) NULL,                     -- Mã cố định của bóng (từ lúc tìm đèn): router đổi IP vẫn nhận ra đúng bóng
+    scene ENUM('PLAY', 'REST', 'OFF') NULL,       -- Cảnh người dùng chọn: thi đấu, khởi động / nghỉ, tắt; NULL: tự động
+    scene_by ENUM('CUSTOMER', 'STAFF') NULL,      -- Lễ tân ưu tiên hơn khách
+    scene_booking VARCHAR(20) NULL,               -- Cảnh của khách chỉ có hiệu lực trong đúng đơn đó
+    scene_actor INT UNSIGNED NULL,
+    scene_until TIMESTAMP NULL,                   -- Hết hạn thì tự về tự động, không ai phải nhớ tắt
     state ENUM('ACTIVE', 'PREPARING', 'IDLE', 'MAINTENANCE') NULL,
     level TINYINT UNSIGNED NOT NULL DEFAULT 0,    -- Độ sáng đang áp dụng (%)
     warning BOOLEAN NOT NULL DEFAULT FALSE,
@@ -702,9 +712,10 @@ CREATE TABLE shift_assignments (
     id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     venue_id INT UNSIGNED NOT NULL,
     user_id INT UNSIGNED NOT NULL,
-    template_id INT UNSIGNED NOT NULL,
+    template_id INT UNSIGNED NULL,                -- NULL: mẫu ca đã bị xóa, ca đã làm vẫn giữ tên và giờ bên dưới
+    shift_name VARCHAR(50) NULL,                  -- Tên ca lúc làm, đổi tên hay xóa mẫu ca không đổi lịch sử
     work_date DATE NOT NULL,
-    starts_at DATETIME NOT NULL,                  -- Chốt giờ ca lúc xếp, sửa mẫu ca không đổi lịch cũ
+    starts_at DATETIME NOT NULL,                  -- Chốt giờ lúc xếp; sửa mẫu ca chỉ dời khi người sửa chọn và ca chưa tới giờ vào
     ends_at DATETIME NOT NULL,
     created_by INT UNSIGNED NOT NULL,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -712,7 +723,7 @@ CREATE TABLE shift_assignments (
     CONSTRAINT chk_assignment_times CHECK (ends_at > starts_at),
     CONSTRAINT fk_assign_venue FOREIGN KEY (venue_id) REFERENCES venues(id) ON DELETE RESTRICT,
     CONSTRAINT fk_assign_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE RESTRICT,
-    CONSTRAINT fk_assign_template FOREIGN KEY (template_id) REFERENCES shift_templates(id) ON DELETE RESTRICT,
+    CONSTRAINT fk_assign_shift_template FOREIGN KEY (template_id) REFERENCES shift_templates(id) ON DELETE SET NULL,
     CONSTRAINT fk_assign_creator FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE RESTRICT,
     INDEX idx_assign_venue_date (venue_id, work_date)
 ) ENGINE=InnoDB;

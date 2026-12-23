@@ -68,6 +68,6 @@ export default function ActionMenu({ label = 'Thao tác', children }) {
 }
 
 // Một mục trong menu: nút hoặc liên kết (as={Link})
-export function MenuItem({ as: Tag = 'button', className = '', ...props }) {
-  return <Tag role="menuitem" type={Tag === 'button' ? 'button' : undefined} className={`rounded-lg px-3 py-2 text-left text-sm font-medium text-slate-700 transition-colors hover:bg-teal-50 hover:text-teal-800 ${className}`} {...props} />;
+export function MenuItem({ as: Tag = 'button', danger = false, className = '', ...props }) {
+  return <Tag role="menuitem" type={Tag === 'button' ? 'button' : undefined} className={`rounded-lg px-3 py-2 text-left text-sm font-medium transition-colors ${danger ? 'text-red-700 hover:bg-red-50 hover:text-red-800' : 'text-slate-700 hover:bg-teal-50 hover:text-teal-800'} ${className}`} {...props} />;
 }
