@@ -22,6 +22,8 @@ const PATCHES = [
   { table: 'users', column: 'light_pref', ddl: "ALTER TABLE users ADD COLUMN light_pref ENUM('PLAY', 'REST') NULL AFTER locale" },
   // Tài khoản đã xóa vĩnh viễn nhưng còn chứng từ: dòng giữ lại chỉ để các bảng khác không mất liên kết
   { table: 'users', column: 'deleted_at', ddl: 'ALTER TABLE users ADD COLUMN deleted_at TIMESTAMP NULL AFTER is_active' },
+  // Ngày lễ luật định Admin đã xóa khỏi bảng giá lễ
+  { table: 'holidays', column: 'is_hidden', ddl: 'ALTER TABLE holidays ADD COLUMN is_hidden BOOLEAN NOT NULL DEFAULT FALSE AFTER is_holiday' },
   // Ca đã xếp giữ riêng tên ca và không còn phụ thuộc mẫu ca, để Admin sửa tên, xóa mẫu ca mà lịch sử chấm công không đổi
   { table: 'shift_assignments', column: 'shift_name', ddl: 'ALTER TABLE shift_assignments ADD COLUMN shift_name VARCHAR(50) NULL AFTER template_id', after: 'UPDATE shift_assignments a JOIN shift_templates t ON t.id = a.template_id SET a.shift_name = t.name' },
   { table: 'shift_assignments', column: 'template_id', nullable: true, ddl: 'ALTER TABLE shift_assignments DROP FOREIGN KEY fk_assign_template, MODIFY template_id INT UNSIGNED NULL, ADD CONSTRAINT fk_assign_shift_template FOREIGN KEY (template_id) REFERENCES shift_templates(id) ON DELETE SET NULL' },

@@ -27,7 +27,7 @@ const ACTIONS = {
   SAVE_CONTRACT: ['Lập, sửa hợp đồng lương', 'amber', 'money'], CREATE_PAYROLL: ['Tạo bảng lương', 'slate', 'money'], DELETE_PAYROLL: ['Xóa bảng lương nháp', 'amber', 'money'],
   SYNC_ATTENDANCE: ['Tính lương từ chấm công', 'slate', 'money'], APPROVE_PAYROLL: ['Duyệt bảng lương', 'teal', 'money'], PAY_PAYROLL: ['Chi trả lương', 'teal', 'money'],
   ADD_LEGAL_PARAMETER: ['Đổi mục pháp lý', 'amber', 'money'], APPLY_LEGAL_PACK: ['Nhận gói quy định', 'teal', 'money'], LEGAL_OVERRIDE: ['Chỉnh tay số pháp lý', 'red', 'money'],
-  LEGAL_RESET: ['Về số chuẩn pháp lý', 'green', 'money'], LEGAL_CHOICE: ['Chọn lịch nghỉ lễ', 'slate', 'money'], SAVE_PRICE_DAY: ['Đặt ngày tính giá lễ', 'amber', 'catalog'], REMOVE_PRICE_DAY: ['Bỏ ngày tính giá riêng', 'slate', 'catalog'], SAVE_PAYROLL_SETUP: ['Thiết lập lương cơ sở', 'slate', 'money'], UPDATE_SITE_SETTINGS: ['Sửa thông tin website', 'slate', 'catalog'],
+  LEGAL_RESET: ['Về số chuẩn pháp lý', 'green', 'money'], LEGAL_CHOICE: ['Chọn lịch nghỉ lễ', 'slate', 'money'], SAVE_PRICE_DAY: ['Đặt ngày tính giá lễ', 'amber', 'catalog'], REMOVE_PRICE_DAY: ['Bỏ ngày tính giá riêng', 'slate', 'catalog'], EDIT_PRICE_DAY: ['Sửa ngày tính giá lễ', 'amber', 'catalog'], HIDE_PRICE_DAY: ['Xóa ngày tính giá lễ', 'red', 'catalog'], SAVE_PAYROLL_SETUP: ['Thiết lập lương cơ sở', 'slate', 'money'], UPDATE_SITE_SETTINGS: ['Sửa thông tin website', 'slate', 'catalog'],
   REPLACE_SITE_IMAGE: ['Đổi ảnh website', 'slate', 'catalog'], RESET_SITE_IMAGE: ['Khôi phục ảnh website', 'slate', 'catalog'],
   UPDATE_CONFIG: ['Đổi quy tắc vận hành', 'amber', 'money'],
   DELIVER_ONLINE_ORDER: ['Giao món khách gọi', 'teal', 'booking'], REJECT_ONLINE_ORDER: ['Từ chối món khách gọi', 'amber', 'booking'],

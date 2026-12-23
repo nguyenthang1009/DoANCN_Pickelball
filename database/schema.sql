@@ -293,6 +293,7 @@ CREATE TABLE holidays (
     holiday_date DATE PRIMARY KEY,                -- Ngày tính giá riêng; ngày lễ luật định nằm ở public_holidays
     name VARCHAR(150) NOT NULL,
     is_holiday BOOLEAN NOT NULL DEFAULT TRUE,     -- FALSE: ngày lễ nhưng vẫn tính giá thường
+    is_hidden BOOLEAN NOT NULL DEFAULT FALSE,     -- TRUE: Admin đã xóa ngày lễ này khỏi bảng giá, khôi phục được; không ảnh hưởng lương
     created_by INT UNSIGNED NULL,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT fk_holidays_creator FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL

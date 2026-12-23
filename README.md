@@ -98,7 +98,9 @@ Các thao tác xóa, sửa của quản lý và Admin bị chặn ở backend kh
 | PUT; POST | `/legal/choices/:key`; `/legal/packs` (`?preview=1` xem trước), `/legal/overrides`, `/legal/overrides/:code/reset` | ADMIN |
 | GET, PUT | `/payroll/settings` | MANAGER (cơ sở mình), ADMIN |
 | POST | `/auth/forgot-password`, `/auth/reset-password` | Công khai, giới hạn tần suất (chỉ tài khoản khách) |
-| GET, PUT; DELETE | `/admin/price-days`, `/admin/price-days/:date` | ADMIN |
+| GET, PUT; DELETE | `/admin/price-days`, `/admin/price-days/:date` | ADMIN (DELETE: bỏ ngày sự kiện, hoặc khôi phục ngày lễ về giá lễ) |
+| POST | `/admin/price-days/:date/hide` | ADMIN (xóa ngày lễ luật định khỏi bảng giá) |
+| PATCH | `/admin/price-days/:date` | ADMIN (sửa tên, cách tính giá; ngày tự thêm đổi được cả ngày) |
 | PUT | `/bookings/:code/refund-info`, `/bookings/:code/refund-qr` | Chủ đơn đang chờ hoàn tiền |
 | GET | `/bookings/:code/refund-qr` | Chủ đơn; MANAGER của cơ sở, ADMIN |
 | POST; GET | `/bookings/:code/refund-fix`; `/bookings/refunds/history` | MANAGER (cơ sở mình), ADMIN |
@@ -211,7 +213,7 @@ Cơ sở dữ liệu tạo trước bản này cần chạy lại `bash scripts/
 
 ## Giá ngày lễ
 
-Ngày lễ tính giá cuối tuần. Danh sách ngày lễ lấy từ gói quy định pháp luật nên Tết, 30/4, 2/9 tự có, không nhập hai nơi. Admin thêm ngày sự kiện riêng hoặc cho một ngày lễ tính giá thường ở Quy tắc vận hành, mục Ngày tính giá lễ. Ngày nghỉ nội bộ của công ty không làm tăng giá sân. Đơn đã đặt giữ nguyên giá.
+Ngày lễ tính giá cuối tuần. Danh sách ngày lễ lấy từ gói quy định pháp luật nên Tết, 30/4, 2/9 tự có, không nhập hai nơi. Admin thêm ngày sự kiện riêng cho một ngày lễ tính giá thường, hoặc xóa ngày khỏi danh sách ở Quy tắc vận hành, mục Ngày tính giá lễ. Mỗi ngày sửa được: ngày tự thêm đổi tên và ngày, ngày lễ luật định đổi tên hiển thị và cách tính giá (không đổi ngày). Ngày lễ luật định đã xóa không tự quay lại khi gói quy định cập nhật và khôi phục được bất cứ lúc nào; xóa chỉ ảnh hưởng giá sân, lương ngày lễ của nhân viên không đổi. Ngày nghỉ nội bộ của công ty không làm tăng giá sân. Đơn đã đặt giữ nguyên giá.
 
 ## Thư gửi khách, quên mật khẩu, triển khai
 
