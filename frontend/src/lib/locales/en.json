@@ -590,5 +590,20 @@
   "Lần sau nhận sân, đèn tự theo cảnh {{scene}} bạn hay chọn": "Next time you check in, the lights will start in {{scene}}, your usual choice",
   "Trang này gặp lỗi khi hiển thị": "This page could not be displayed",
   "Dữ liệu của bạn không bị ảnh hưởng. Tải lại trang hoặc chọn mục khác trên menu.": "Your data is not affected. Reload the page or pick another item from the menu.",
-  "Tải lại trang": "Reload page"
+  "Tải lại trang": "Reload page",
+  "Chưa có vợt, chưa biết chơi thì đến được không?": "I have no paddle and have never played. Can I still come?",
+  "Được. Quầy lễ tân có vợt cho thuê, bóng và nước uống. Bạn chỉ cần mang giày thể thao và quần áo thoải mái.": "Yes. The front desk has paddles to rent, balls and drinks. Just bring sports shoes and comfortable clothes.",
+  "Đến sân tôi cần đưa gì cho lễ tân?": "What do I show at the front desk?",
+  "Chỉ cần mã QR trên vé điện tử. Mở vé ở mục Lịch đặt hoặc trong thư xác nhận gửi tới email của bạn.": "Just the QR code on your e-ticket. Open it under My bookings or in the confirmation email we sent you.",
+  "Chưa thấy câu trả lời?": "Still have a question?",
+  "Liên hệ với chúng tôi qua kênh bạn tiện nhất.": "Reach us on whichever channel suits you best.",
+  "Ghé quầy lễ tân, chúng tôi hỗ trợ bạn ngay tại sân.": "Stop by the front desk and we will help you on the spot.",
+  "Gọi điện thoại": "Call us",
+  "Nhắn Zalo": "Message on Zalo",
+  "Nhắn Facebook": "Message on Facebook",
+  "Chỉ đường tới {{name}}": "Directions to {{name}}",
+  "{{stars}} sao: {{n}} đánh giá": "{{stars}} stars: {{n}} reviews",
+  "Lọc theo số sao": "Filter by stars",
+  "Gọi món khi đang chơi": "Order while you play",
+  "Đặt nước, thuê vợt ngay trên điện thoại, không phải rời sân.": "Order drinks or rent a paddle from your phone without leaving the court."
 }

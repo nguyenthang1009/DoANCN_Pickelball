@@ -285,6 +285,15 @@ async function testLegalAndSite(db, tokens) {
   await call('/admin/site/settings', { method: 'PUT', token: admin, body: { settings: { seller_tax_code: '0312345678', team_members: 'Thành viên A' } } });
   expectError('Quản lý không sửa được thông tin website', await call('/admin/site/settings', { method: 'PUT', token: manager, body: { settings: { project_name: 'x' } } }), 403, 'FORBIDDEN');
   same('Thông tin đồ án cập nhật', (await call('/site/content')).data.settings.team_members, 'Thành viên A');
+  const contact = (settings) => call('/admin/site/settings', { method: 'PUT', token: admin, body: { settings } });
+  await contact({ hotline: '0901234567', zalo: '+84 901 234 567', facebook: 'facebook.com/sanpickleball' });
+  const shown = (await call('/site/content')).data.settings;
+  same('Kênh liên hệ được chuẩn hóa trước khi hiện ở trang chủ', [shown.hotline, shown.zalo, shown.facebook].join(' '), '0901234567 0901234567 https://facebook.com/sanpickleball');
+  expectError('Facebook không nhận đường dẫn chạy mã', await contact({ facebook: 'javascript:alert(1)' }), 400, 'VALIDATION_ERROR');
+  expectError('Facebook không nhận trang giả mạo', await contact({ facebook: 'https://facebook.com.trang-gia.vn/x' }), 400, 'VALIDATION_ERROR');
+  expectError('Zalo không nhận trang khác', await contact({ zalo: 'https://trang-gia.vn/zalo.me/x' }), 400, 'VALIDATION_ERROR');
+  same('Bị từ chối thì giữ nguyên kênh cũ', (await call('/site/content')).data.settings.facebook, 'https://facebook.com/sanpickleball');
+  await contact({ hotline: '', zalo: '', facebook: '' });
   same('Hóa đơn cũ giữ nguyên thông tin bên bán đã chốt', (await call(`/invoices/${oldInvoice.invoice_no}`, { token: admin })).data.invoice.seller.taxCode, '');
 }
 

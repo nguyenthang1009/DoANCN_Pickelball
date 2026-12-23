@@ -481,6 +481,8 @@ Lỗi có từ trước, sửa trong đợt này: hai người cùng lúc xếp 
 
 **Sửa, xóa ngày tính giá lễ** (23/12/2026): `scripts/customer-care-test.js` thêm 24 kiểm tra, tổng 88, đạt hết. Xóa ngày lễ thì sân về giá thường (cuối tuần vẫn giá cuối tuần), vẫn là ngày lễ khi tính lương; khôi phục thì về giá lễ. Ngày tự thêm đổi được tên và ngày, không dời được sang ngày đã có, kể cả khi hai người cùng dời một lúc; ngày lễ nhà nước không đổi ngày được và tên dùng tính lương giữ nguyên. Quản lý không sửa, không xóa được.
 
+**Trang chủ: đánh giá, liên hệ** (23/12/2026): `scripts/member-test.js` 79/79, `scripts/finance-test.js` 136/136. Đánh giá 4 sao nhận xét ngắn vẫn hiện, 3 sao không hiện; số lượt từng mức sao khớp tổng. Zalo, Facebook được chuẩn hóa khi lưu; đường dẫn chạy mã hoặc trang giả mạo bị từ chối.
+
 ## 18. Chưa kiểm thử được
 
 - **PayOS thật**: chưa có `PAYOS_CLIENT_ID`, `PAYOS_API_KEY`, `PAYOS_CHECKSUM_KEY`. Cách ký chữ ký làm theo SDK chính thức của payOS; cần chạy thử với tài khoản PayOS sandbox trước khi demo.

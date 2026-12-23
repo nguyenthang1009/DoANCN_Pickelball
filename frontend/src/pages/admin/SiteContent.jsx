@@ -91,7 +91,8 @@ function Images() {
 
 const FIELDS = [
   ['Đồ án', [['project_name', 'Tên đề tài'], ['project_type', 'Loại đồ án'], ['team_members', 'Thành viên thực hiện (cách nhau bằng dấu phẩy)'], ['advisor', 'Giảng viên hướng dẫn'], ['tech_stack', 'Công nghệ sử dụng'], ['deployment', 'Triển khai']]],
-  ['Bên bán trên hóa đơn', [['seller_name', 'Tên đơn vị'], ['seller_tax_code', 'Mã số thuế'], ['seller_address', 'Địa chỉ'], ['hotline', 'Điện thoại']]],
+  ['Bên bán trên hóa đơn', [['seller_name', 'Tên đơn vị'], ['seller_tax_code', 'Mã số thuế'], ['seller_address', 'Địa chỉ']]],
+  ['Liên hệ trên trang chủ', [['hotline', 'Điện thoại (hiện cả trên hóa đơn)', 'VD: 0901234567'], ['zalo', 'Zalo', 'Số điện thoại hoặc zalo.me/…'], ['facebook', 'Facebook', 'facebook.com/… hoặc m.me/…']]],
 ];
 
 function Settings() {
@@ -102,7 +103,7 @@ function Settings() {
 
   async function save(e) {
     e.preventDefault();
-    const ok = await confirm({ title: 'Lưu thông tin website?', message: 'Hóa đơn phát hành từ giờ dùng thông tin mới, hóa đơn cũ giữ nguyên.', confirmText: 'Lưu' });
+    const ok = await confirm({ title: 'Lưu thông tin website?', message: 'Trang chủ và hóa đơn phát hành từ giờ dùng thông tin mới, hóa đơn cũ giữ nguyên.', confirmText: 'Lưu' });
     if (!ok) return;
     try { await api('/admin/site/settings', { method: 'PUT', body: { settings: form } }); await refresh(); notify.success('Đã lưu thông tin website'); } catch (err) { notify.error(err.message); }
   }
@@ -112,7 +113,7 @@ function Settings() {
       {FIELDS.map(([title, fields]) => (
         <Card key={title} className="flex flex-col gap-3">
           <h2 className="text-lg font-semibold">{title}</h2>
-          {fields.map(([key, label]) => <Input key={key} label={label} value={form[key] ?? ''} onChange={(e) => setForm({ ...form, [key]: e.target.value })} />)}
+          {fields.map(([key, label, placeholder]) => <Input key={key} label={label} placeholder={placeholder} value={form[key] ?? ''} onChange={(e) => setForm({ ...form, [key]: e.target.value })} />)}
         </Card>
       ))}
       <div><Button type="submit">Lưu thông tin</Button></div>
@@ -122,10 +123,10 @@ function Settings() {
 
 // Admin quản lý mọi ảnh hệ thống và thông tin đồ án. Ảnh riêng của khách hàng không nằm trong màn hình này.
 export default function SiteContent() {
-  const [tab, setTab] = useState('images');
+  const [tab, setTab] = useState(() => (new URLSearchParams(window.location.search).get('tab') === 'settings' ? 'settings' : 'images'));
   return (
     <div>
-      <PageHeader title="Ảnh & nội dung" subtitle="Thay ảnh, chỉnh điểm lấy nét, cập nhật thông tin đồ án và hóa đơn" />
+      <PageHeader title="Ảnh & nội dung" subtitle="Thay ảnh, chỉnh điểm lấy nét, cập nhật thông tin đồ án, hóa đơn và liên hệ" />
       <Tabs tabs={[['images', 'Ảnh hệ thống'], ['settings', 'Thông tin']]} value={tab} onChange={setTab} />
       {tab === 'images' ? <Images /> : <Settings />}
     </div>

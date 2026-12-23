@@ -206,7 +206,9 @@ INSERT INTO site_settings (setting_key, setting_value) VALUES
 ('seller_name', 'Hệ thống sân Pickleball'),
 ('seller_tax_code', ''),
 ('seller_address', ''),
-('hotline', '');
+('hotline', ''),
+('zalo', ''),
+('facebook', '');
 
 
 -- 14. Chiếu sáng thông minh: quyền và tham số

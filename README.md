@@ -181,7 +181,7 @@ Mô hình ERP thu nhỏ, tiền lưu VND số nguyên, không dùng số thực:
 
 Hóa đơn hiện là chứng từ nội bộ, chưa phải hóa đơn điện tử có mã của cơ quan thuế; muốn dùng thật cần kết nối nhà cung cấp hóa đơn điện tử. Các tham số thuế là giá trị tham khảo, cần kế toán xác nhận.
 
-Admin thay ảnh hệ thống, chọn điểm lấy nét khi cắt ảnh theo khổ màn hình và sửa thông tin đồ án ở mục Ảnh & nội dung. Ảnh tải lên nằm ở `backend/uploads/` (không commit).
+Admin thay ảnh hệ thống, chọn điểm lấy nét khi cắt ảnh theo khổ màn hình và sửa thông tin đồ án ở mục Ảnh & nội dung. Tab Thông tin có nhóm Liên hệ trên trang chủ (điện thoại, Zalo, Facebook), hiện cạnh phần câu hỏi thường gặp; kênh để trống thì không hiện, đường dẫn chỉ nhận trang của Zalo và Facebook. Ảnh tải lên nằm ở `backend/uploads/` (không commit).
 
 ## Gói quy định pháp luật
 
@@ -263,7 +263,7 @@ Dành cho Admin: dự báo doanh thu từng ngày và tăng trưởng 30 ngày t
 - **Thêm vào lịch, chỉ đường:** vé còn hiệu lực có nút Google Calendar, tải tệp `.ics` cho lịch iPhone, Outlook (nhắc trước 1 giờ) và mở Google Maps tới địa chỉ cơ sở. Không cần khóa API.
 - **Đặt lại:** đơn đã tới ngày chơi có nút "Đặt lại", mở ma trận tuần kế tiếp cùng thứ, chọn sẵn sân, giờ và số người như lần trước. Khung đã có người đặt hoặc sân ngừng nhận khách thì báo để khách chọn khung khác, không tự giữ chỗ.
 - **Đánh giá sau buổi chơi:** chỉ đơn đã nhận sân, đã hết giờ chơi, trong 30 ngày, mỗi đơn một lần. Sao chung bắt buộc; sao cho sân, phục vụ và nhận xét không bắt buộc. Có nút "Bỏ qua" (không nhắc lại) và "Để sau". Nhận xét không được chứa đường link hay số điện thoại. Tên công khai rút gọn (VD "Hàng P.").
-- **Trang chủ:** dải đánh giá tích cực (từ 4 sao, có nhận xét) chạy ngang, dừng khi rê chuột; tắt hiệu ứng động thì cuộn tay.
+- **Trang chủ:** đánh giá 4 và 5 sao có nhận xét tự luân phiên, xen kẽ hai 5 sao rồi một 4 sao, dừng khi rê chuột; bên cạnh có điểm trung bình, số lượt từng mức sao (tính cả đánh giá thấp), lọc riêng 5 sao hoặc 4 sao.
 - **Kiểm duyệt:** Quản lý xem, trả lời công khai, tạm ẩn (chờ Admin xem lại) và gỡ lệnh tạm ẩn của mình. Admin ẩn hẳn, hiện lại, khóa hoặc mở quyền đánh giá của một tài khoản. Mọi thao tác ghi nhật ký.
 - **Gọi món khi đang chơi:** khách đã nhận sân, còn trong giờ chơi gọi nước, thuê vợt ở trang **Gọi món** (`/goi-mon`). Hệ thống tự tìm buổi đang chơi của tài khoản: thanh trên cùng có nút "Gọi món" và mọi trang có nút nổi "Gọi nước, vợt" kèm số đơn chờ giao, không phải mở vé. Lễ tân đang trong ca thấy đơn ngay ở mục "Đơn gọi món", mang ra sân, thu tiền mặt hoặc chuyển khoản rồi bấm giao, lúc đó mới ghi hóa đơn bán hàng. Tối đa 3 đơn chờ mỗi buổi; khách hủy được khi chưa giao; lễ tân từ chối phải ghi lý do.
 

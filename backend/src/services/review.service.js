@@ -138,13 +138,21 @@ async function mine(user, query = {}) {
   return { reviews, ...meta(n, pg) };
 }
 
-// Trang chủ: đánh giá tích cực có nhận xét, mới nhất trước
+// Trang chủ: đánh giá 4 và 5 sao có nhận xét, xen kẽ hai 5 sao rồi một 4 sao để mức nào cũng được hiện.
+// Nhận xét đủ ý (từ 10 ký tự) đứng trước, sau đó mới nhất trước. Số lượt theo từng mức sao tính trên mọi đánh giá công khai.
 async function highlights() {
-  const [rows] = await pool.query(
-    `${REVIEW_SELECT} WHERE r.status = 'VISIBLE' AND r.rating >= 4 AND CHAR_LENGTH(r.comment) >= 10 AND v.is_active = TRUE ORDER BY r.created_at DESC LIMIT 12`,
-  );
-  const [[sum]] = await pool.query("SELECT COUNT(*) AS n, ROUND(AVG(rating), 1) AS avg FROM reviews WHERE status = 'VISIBLE'");
-  return { reviews: rows.map((r) => toReview(r)), total: Number(sum.n), average: sum.avg === null ? null : Number(sum.avg) };
+  const top = async (rating) => (await pool.query(
+    `${REVIEW_SELECT} WHERE r.status = 'VISIBLE' AND r.rating = ? AND CHAR_LENGTH(TRIM(r.comment)) > 0 AND v.is_active = TRUE ORDER BY CHAR_LENGTH(r.comment) >= 10 DESC, r.created_at DESC, r.id DESC LIMIT 12`,
+    [rating],
+  ))[0];
+  const [five, four] = await Promise.all([top(5), top(4)]);
+  const rows = [];
+  while (rows.length < 12 && (five.length || four.length)) rows.push(...five.splice(0, 2), ...four.splice(0, 1));
+  const [[sum]] = await pool.query("SELECT COUNT(*) AS n, ROUND(AVG(rating), 1) AS avg, SUM(rating = 5) AS s5, SUM(rating = 4) AS s4, SUM(rating = 3) AS s3, SUM(rating = 2) AS s2, SUM(rating = 1) AS s1 FROM reviews WHERE status = 'VISIBLE'");
+  return {
+    reviews: rows.slice(0, 12).map((r) => toReview(r)), total: Number(sum.n), average: sum.avg === null ? null : Number(sum.avg),
+    distribution: [5, 4, 3, 2, 1].map((s) => ({ stars: s, count: Number(sum[`s${s}`] ?? 0) })),
+  };
 }
 
 async function venueSummary(venueId) {
